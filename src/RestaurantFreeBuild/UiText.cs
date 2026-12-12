@@ -94,6 +94,7 @@ public static class UiText
 		{ "mode.compare", new[] { "Compare", "Сравнить", "Vergleich", "对比" } },
 		{ "mode.draft", new[] { "Draft", "Набросок", "Entwurf", "草稿" } },
 		{ "top.changes", new[] { "{0} changes", "Изменений: {0}", "{0} Änderungen", "改动 {0}" } },
+		{ "top.oneChange", new[] { "1 change", "Изменений: 1", "1 Änderung", "改动 1" } },
 		{ "top.noChanges", new[] { "No changes", "Нет изменений", "Keine Änderungen", "暂无改动" } },
 		{ "top.rooms", new[] { "Rooms: {0}", "Комнат: {0}", "Räume: {0}", "房间 {0}" } },
 		{ "top.cost", new[] { "Cost: {0}", "Цена: {0}", "Kosten: {0}", "费用 {0}" } },

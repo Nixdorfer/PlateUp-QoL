@@ -529,12 +529,53 @@ public static class EditHud
 		}
 	}
 
+	private static readonly List<Camera> HiddenUiCameras = new List<Camera>();
+
+	/// <summary>
+	/// The game's HUD (coins, expected groups, progress stars, day label, player cards) is drawn
+	/// by its own "UI Camera" (culling mask = UI layer only) on top of overlay canvases, so it
+	/// covered the editor's bars and panels. Edit mode is modal: that camera is switched off while
+	/// the editor is open and switched back on when it closes.
+	/// </summary>
+	private static void SetVanillaHudHidden(bool hidden)
+	{
+		if (hidden)
+		{
+			int ui = LayerMask.NameToLayer("UI");
+			if (ui < 0)
+			{
+				return;
+			}
+			foreach (Camera c in Camera.allCameras)
+			{
+				if (c != null && c.enabled && c != Camera.main && c.targetTexture == null && c.cullingMask == 1 << ui && !HiddenUiCameras.Contains(c))
+				{
+					c.enabled = false;
+					HiddenUiCameras.Add(c);
+				}
+			}
+			return;
+		}
+		foreach (Camera c in HiddenUiCameras)
+		{
+			if (c != null)
+			{
+				c.enabled = true;
+			}
+		}
+		HiddenUiCameras.Clear();
+	}
+
+	/// <summary>Number of game UI cameras currently switched off by edit mode (self-test).</summary>
+	public static int HiddenVanillaHud => HiddenUiCameras.Count;
+
 	public static void SetEditVisible(bool visible)
 	{
 		if (EditGroup != null)
 		{
 			EditGroup.SetActive(visible);
 		}
+		SetVanillaHudHidden(visible);
 		if (!visible)
 		{
 			ReleaseSelection();
@@ -691,7 +732,7 @@ public static class EditHud
 			seg.Label.GetComponent<Outline>().enabled = !sel;
 		}
 		List<string> parts = new List<string>();
-		parts.Add(busy ? UiText.Get("top.busy") : ((changes == 0) ? UiText.Get("top.noChanges") : UiText.Format("top.changes", changes)));
+		parts.Add(busy ? UiText.Get("top.busy") : ((changes == 0) ? UiText.Get("top.noChanges") : ((changes == 1) ? UiText.Get("top.oneChange") : UiText.Format("top.changes", changes))));
 		parts.Add(UiText.Format("top.rooms", EditMode.RoomCount));
 		if (costs)
 		{

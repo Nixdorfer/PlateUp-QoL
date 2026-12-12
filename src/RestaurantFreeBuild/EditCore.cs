@@ -477,13 +477,15 @@ public static class EditOps
 		{
 			ops.Add(new EditOp { Kind = 'S', A = new LayoutPosition(la.MinX, la.MinY), B = new LayoutPosition(la.MaxX, la.MaxY), Value = 0 });
 		}
-		foreach (KeyValuePair<LayoutPosition, Room> t in after.Tiles.OrderBy(t => t.Key.x).ThenBy(t => t.Key.y))
+		// Indoor tiles that leave the lot (turned outdoor and cut off in the same draft) get an
+		// explicit outdoor op too: the lot cut only removes outdoor ground.
+		foreach (LayoutPosition p in after.Tiles.Keys.Concat(before.Tiles.Keys.Where(k => !after.Tiles.ContainsKey(k))).OrderBy(p => p.x).ThenBy(p => p.y))
 		{
-			bool now = Editing.Interior(t.Value);
-			bool was = before.Tiles.TryGetValue(t.Key, out Room r) && Editing.Interior(r);
+			bool now = after.Tiles.TryGetValue(p, out Room a) && Editing.Interior(a);
+			bool was = before.Tiles.TryGetValue(p, out Room r) && Editing.Interior(r);
 			if (now != was)
 			{
-				ops.Add(new EditOp { Kind = 'T', A = t.Key, B = t.Key, Value = now ? 1 : 0 });
+				ops.Add(new EditOp { Kind = 'T', A = p, B = p, Value = now ? 1 : 0 });
 			}
 		}
 		bool hasA = Shape.TryEntrance(after, out LayoutPosition ai, out LayoutPosition ao);

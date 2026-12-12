@@ -8,6 +8,8 @@ using HarmonyLib;
 using Kitchen;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
+using Unity.Collections;
+using Unity.Entities;
 using UnityEngine;
 
 namespace RestaurantFreeBuild;
@@ -305,8 +307,11 @@ public class SelfTestRunner : MonoBehaviour
 		EditMode.Tick();
 	}
 
-	/// <summary>Diagnostics: materials/shaders on the restaurant's wall renderers (magenta = broken shader).</summary>
-	private static void LogWallMaterials(string label)
+	/// <summary>
+	/// Wall renderers of the restaurant with a missing (destroyed) material = magenta walls.
+	/// Logs the material mix and checks that no slot is empty.
+	/// </summary>
+	private static void CheckWallMaterials(string label)
 	{
 		try
 		{
@@ -316,23 +321,89 @@ public class SelfTestRunner : MonoBehaviour
 				return;
 			}
 			Dictionary<string, int> seen = new Dictionary<string, int>();
+			int missing = 0;
 			foreach (MeshRenderer r in view.GetComponentsInChildren<MeshRenderer>())
 			{
-				if (r == null || (r.gameObject.name + "/" + (r.transform.parent != null ? r.transform.parent.name : "")).IndexOf("wall", StringComparison.OrdinalIgnoreCase) < 0)
+				if (r == null || !r.enabled || (r.gameObject.name + "/" + (r.transform.parent != null ? r.transform.parent.name : "")).IndexOf("wall", StringComparison.OrdinalIgnoreCase) < 0)
 				{
 					continue;
 				}
 				foreach (Material m in r.sharedMaterials)
 				{
-					string key = (r.transform.parent != null ? r.transform.parent.name + "/" : "") + r.gameObject.name + ":" + (m == null ? "null" : m.name + "|" + (m.shader == null ? "noshader" : m.shader.name + (m.shader.isSupported ? "" : "(unsupported)")));
+					if (m == null)
+					{
+						missing++;
+					}
+					string key = m == null ? "null" : m.name;
 					seen[key] = seen.TryGetValue(key, out int n) ? n + 1 : 1;
 				}
 			}
-			SelfTest.Line("INFO wall materials " + label + ": " + string.Join("; ", seen.OrderByDescending(k => k.Value).Take(12).Select(k => k.Key + " x" + k.Value)));
+			SelfTest.Line("INFO wall materials " + label + ": " + string.Join("; ", seen.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + " x" + k.Value)));
+			SelfTest.Check("visual.wall-materials-" + label, missing == 0, missing + " empty material slots (magenta walls)");
 		}
 		catch (Exception ex)
 		{
 			SelfTest.Line("INFO wall materials " + label + " failed: " + ex.Message);
+		}
+	}
+
+	/// <summary>
+	/// A fresh run opens the day-1 popups (recipe card, setting card) that wait for a key press and
+	/// cover the middle of every screenshot. Close them like a player would: accept a generic
+	/// choice, dismiss an informational popup.
+	/// </summary>
+	private static int DismissPopups()
+	{
+		World world = Pointer.PointerNet.GameWorld;
+		if (world == null)
+		{
+			return 0;
+		}
+		EntityManager em = world.EntityManager;
+		using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadWrite<CPopup>());
+		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+		int n = 0;
+		foreach (Entity e in all)
+		{
+			if (em.HasComponent<CGenericChoicePopup>(e))
+			{
+				CGenericChoicePopup c = em.GetComponentData<CGenericChoicePopup>(e);
+				if (c.Decision == GenericChoiceDecision.None)
+				{
+					c.Decision = GenericChoiceDecision.Accept;
+					em.SetComponentData(e, c);
+					n++;
+				}
+				continue;
+			}
+			CPopup p = em.GetComponentData<CPopup>(e);
+			if (!p.Dismiss)
+			{
+				p.Dismiss = true;
+				em.SetComponentData(e, p);
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/// <summary>Diagnostics: root canvases and cameras (who draws over the HUD).</summary>
+	private static void LogCanvases()
+	{
+		try
+		{
+			foreach (Canvas c in UnityEngine.Object.FindObjectsOfType<Canvas>().Where(c => c.isRootCanvas && c.isActiveAndEnabled))
+			{
+				SelfTest.Line("INFO canvas " + c.name + " mode=" + c.renderMode + " order=" + c.sortingOrder + " layer=" + c.sortingLayerName + " cam=" + (c.worldCamera != null ? c.worldCamera.name : "-") + " go-layer=" + LayerMask.LayerToName(c.gameObject.layer));
+			}
+			foreach (Camera c in Camera.allCameras)
+			{
+				SelfTest.Line("INFO camera " + c.name + " depth=" + c.depth + " rt=" + (c.targetTexture != null ? c.targetTexture.name : "-") + " mask=" + c.cullingMask);
+			}
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO canvas dump failed: " + ex.Message);
 		}
 	}
 
@@ -659,6 +730,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Line("INFO cameraMarkers on new bounds=" + cs.BoundMarkersAt(ecs.GetWorldBounds()));
 		EditMode.SetDraftView(DraftMode.Original);
 		EditMode.FlushLayers();
+		CheckWallMaterials("shape-applied");
 		yield return SelfTest.Shot("15-shape-applied");
 		// f) shrink back to the original size: first turn the tile added outside the original lot
 		// outdoor again, then the added columns/rows are free outdoor ground
@@ -675,6 +747,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("size.shrink-applied", EditMode.LastReply != null && EditMode.LastReply.Ok && Shape.LotOf(cs.Read()).Width == lot0.Width && Shape.LotOf(cs.Read()).Height == lot0.Height, EditMode.LastReply?.Error);
 		yield return Wait(1.5f);
 		EditMode.FlushLayers();
+		CheckWallMaterials("size-shrunk");
 		yield return SelfTest.Shot("16-size-shrunk");
 		// g) undo all → the night's layout again
 		EditMode.UndoAll();
@@ -689,6 +762,7 @@ public class SelfTestRunner : MonoBehaviour
 		BuildingInfo.Changed -= onChanged;
 		EditMode.SetDraftView(DraftMode.Compare);
 		EditMode.FlushLayers();
+		CheckWallMaterials("shape-undo-all");
 		yield return SelfTest.Shot("17-shape-undo-all");
 		if (LayoutDigest.Of(cs.Read()) != digest0)
 		{
@@ -757,6 +831,16 @@ public class SelfTestRunner : MonoBehaviour
 		}
 		yield return Wait(2f);
 		SelfTest.Line("PHASE restaurant at night");
+		for (int round = 0; round < 8; round++)
+		{
+			int dismissed = DismissPopups();
+			if (dismissed == 0 && round > 0)
+			{
+				break;
+			}
+			SelfTest.Line("INFO closed " + dismissed + " vanilla popup(s) (day-1 cards)");
+			yield return Wait(1.5f);
+		}
 		LayoutView view = LayoutViews.FindRestaurant();
 		LayoutBlueprint original = new LayoutBlueprint(view.Builder.Blueprint);
 		string originalDigest = LayoutDigest.Of(original);
@@ -789,8 +873,10 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("enter.captures-mouse-flag", EditMode.CapturesMouse);
 		SelfTest.Check("hud.tool-buttons", EditHud.ToolCount == EditTools.All.Count, EditHud.ToolCount.ToString());
 		SelfTest.Check("hud.no-old-launcher", GameObject.Find("FreeBuild Canvas") == null);
+		SelfTest.Check("hud.vanilla-hud-hidden", EditHud.HiddenVanillaHud > 0, EditHud.HiddenVanillaHud + " UI camera(s) off");
 		SelfTest.Check("overlay.rooms-counted", EditMode.RoomCount == originalRooms, EditMode.RoomCount + " vs " + originalRooms);
-		LogWallMaterials("before-apply");
+		CheckWallMaterials("before-apply");
+		LogCanvases();
 		yield return SelfTest.Shot("01-enter");
 		EditSession s = EditMode.Session;
 		Camera cam = Camera.main;
@@ -955,7 +1041,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("apply.draft-clean-after-rebase", EditMode.Session.Changes() == 0, EditMode.Session.Changes().ToString());
 		SelfTest.Check("apply.undo-all-offered", FreeBuildService.State.CanUndoAll);
 		EditMode.FlushLayers();
-		LogWallMaterials("after-apply");
+		CheckWallMaterials("after-apply");
 		yield return SelfTest.Shot("07-applied");
 		EditMode.UndoAll();
 		yield return WaitReply();
@@ -975,6 +1061,7 @@ public class SelfTestRunner : MonoBehaviour
 			yield return WaitReply();
 		}
 		EditMode.FlushLayers();
+		CheckWallMaterials("undo-all");
 		yield return SelfTest.Shot("08-undo-all");
 		yield return ShapePhase();
 		yield return ChineseCheck();
@@ -993,6 +1080,7 @@ public class SelfTestRunner : MonoBehaviour
 		EditMode.Exit(null);
 		yield return Wait(0.5f);
 		SelfTest.Check("exit.inactive", !EditMode.IsActive && !EditHud.EditVisible);
+		SelfTest.Check("exit.vanilla-hud-restored", EditHud.HiddenVanillaHud == 0 && Camera.allCameras.Any(c => c.name == "UI Camera"), EditHud.HiddenVanillaHud.ToString());
 		SelfTest.Check("exit.renderers-restored", RendererHider.HiddenCount == 0, RendererHider.HiddenCount.ToString());
 		SelfTest.Check("exit.overlays-removed", GameObject.Find("FreeBuild EditOverlay") == null && GameObject.Find("FreeBuild DraftPreview") == null && GameObject.Find("FreeBuild FurnitureGhosts") == null);
 		SelfTest.Check("exit.input-released", Input.GetMouseButton(0) || InputBlocker.Instance.TakeInput(0, default(InputState)) == InputConsumerState.NotConsumed);

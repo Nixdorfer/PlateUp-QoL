@@ -271,8 +271,9 @@ public sealed class MapOverlay
 				Grid.Add(p.x, p.y + 0.5f, 1f, w, Height, new Color(1f, 1f, 1f, 0.22f));
 			}
 		}
-		const float o = 0.025f;
-		Color outdoorGrid = new Color(1f, 1f, 1f, 0.09f);
+		// Outdoor ground is snow, grass or paving: a dark line reads on all of them (white vanished on snow).
+		const float o = 0.03f;
+		Color outdoorGrid = new Color(0.12f, 0.14f, 0.26f, 0.3f);
 		foreach (KeyValuePair<LayoutPosition, Room> t in draft.Tiles)
 		{
 			if (inside.Contains(t.Key))
@@ -380,7 +381,7 @@ public sealed class MapOverlay
 		Rooms.Commit();
 	}
 
-	public static readonly Color LotColour = new Color(1f, 1f, 1f, 0.35f);
+	public static readonly Color LotColour = new Color(0.12f, 0.14f, 0.26f, 0.6f);
 
 	public static readonly Color EntranceMark = new Color(0.24f, 0.86f, 0.82f, 0.9f);
 
@@ -664,6 +665,34 @@ public sealed class DraftLayer
 				Vector2 m = e.Centre;
 				Quaternion rot = Quaternion.LookRotation(new Vector3(e.A.x - e.B.x, 0f, e.A.y - e.B.y), Vector3.up);
 				AddedGhosts += Ghosts.FromPrefab(prefab, Root.transform, new Vector3(m.x, 0f, m.y), rot, green);
+			}
+		}
+		// Moved entrance: the floor mark of the new door lies under the existing outer wall, so
+		// show the change like an edge change: hide the wall there (red copy) + green door, and a
+		// green wall where the old door gets closed.
+		bool hadDoor = Shape.TryEntrance(s.Baseline, out LayoutPosition bi, out LayoutPosition bo);
+		bool hasDoor = Shape.TryEntrance(s.Draft, out LayoutPosition di, out LayoutPosition dout);
+		if (hadDoor && hasDoor && (bi != di || bo != dout))
+		{
+			EditTarget now = EditTarget.Edge(di, dout);
+			EditTarget old = EditTarget.Edge(bi, bo);
+			if (index.TryGetValue(GeometryIndex.Key(now), out List<GameObject> wallObjects))
+			{
+				foreach (GameObject go in wallObjects)
+				{
+					foreach (Renderer r in go.GetComponentsInChildren<Renderer>(includeInactive: true))
+					{
+						RendererHider.Hide(r, Hidden);
+					}
+					RemovedGhosts += Ghosts.Copy(go.transform, Root.transform, red, requireActive: true);
+				}
+			}
+			Vector2 nm = now.Centre;
+			AddedGhosts += Ghosts.FromPrefab(prefabs.DoorPrefab, Root.transform, new Vector3(nm.x, 0f, nm.y), Quaternion.LookRotation(new Vector3(di.x - dout.x, 0f, di.y - dout.y), Vector3.up), green);
+			if (Shape.Indoor(s.Draft, bi))
+			{
+				Vector2 om = old.Centre;
+				AddedGhosts += Ghosts.FromPrefab(prefabs.WallPrefab, Root.transform, new Vector3(om.x, 0f, om.y), Quaternion.LookRotation(new Vector3(bi.x - bo.x, 0f, bi.y - bo.y), Vector3.up), green);
 			}
 		}
 	}

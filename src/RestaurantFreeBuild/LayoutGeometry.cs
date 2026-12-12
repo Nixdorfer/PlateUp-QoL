@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
@@ -105,12 +106,61 @@ public static class LayoutGeometry
 		Forget(builder);
 		view.Builder = layoutBuilder;
 		geometry = gameObject;
+		Built[view] = (gameObject, layoutBuilder);
+		foreach (LayoutView dead in Built.Keys.Where(v => v == null).ToList())
+		{
+			Built.Remove(dead);
+		}
 		if (IsRestaurant(view))
 		{
 			RefreshRoomMap(bp);
 			FitNavSurface(view, bp);
 			BuildingInfo.Update(bp);
 		}
+	}
+
+	/// <summary>Geometry FreeBuild built per view, with the builder that built it.</summary>
+	private static readonly Dictionary<LayoutView, (GameObject geometry, LayoutBuilder builder)> Built = new Dictionary<LayoutView, (GameObject, LayoutBuilder)>();
+
+	/// <summary>
+	/// Another mod (e.g. FriendOS "expansion") may rebuild the view on a layout update with a
+	/// fresh vanilla builder and dispose the previous builder, whose material set FreeBuild's
+	/// geometry shares: our walls would then render with destroyed materials (magenta) next to
+	/// the other mod's complete copy. When the view's builder is no longer ours, our geometry is
+	/// redundant: remove it, refresh decor on the new materials and rebuild the navmesh.
+	/// Returns true when something was removed.
+	/// </summary>
+	public static bool DropIfReplaced(LayoutView view)
+	{
+		if (view == null || !Built.TryGetValue(view, out var entry) || view.Builder == null || view.Builder == entry.builder)
+		{
+			return false;
+		}
+		Built.Remove(view);
+		if (entry.geometry == null)
+		{
+			return false;
+		}
+		PreserveViews(entry.geometry, view);
+		entry.geometry.SetActive(value: false);
+		UnityEngine.Object.Destroy(entry.geometry);
+		try
+		{
+			RoomPartition.RefreshDecor(view);
+			if (IsRestaurant(view))
+			{
+				RefreshRoomMap(view.Builder.Blueprint);
+				FitNavSurface(view, view.Builder.Blueprint);
+			}
+			Physics.SyncTransforms();
+			view.UpdateNavmesh();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Refresh after a foreign layout rebuild failed: " + ex.Message);
+		}
+		Debug.Log("[FreeBuild] Another mod rebuilt the layout view; FreeBuild's copy of the geometry was removed");
+		return true;
 	}
 
 	/// <summary>The real restaurant view sits at the world origin (isolated test views do not).</summary>

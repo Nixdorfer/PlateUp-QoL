@@ -54,6 +54,20 @@ public static class ReceiveLayoutPatch
 		return false;
 	}
 
+	/// <summary>Runs after every other mod's patches: drops our geometry if another mod replaced the builder.</summary>
+	[HarmonyPriority(HarmonyLib.Priority.Last)]
+	public static void Postfix(LayoutView __instance)
+	{
+		try
+		{
+			LayoutGeometry.DropIfReplaced(__instance);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Foreign rebuild cleanup failed: " + ex);
+		}
+	}
+
 	public static void Forget(LayoutView view)
 	{
 		Geometry.Remove(view);

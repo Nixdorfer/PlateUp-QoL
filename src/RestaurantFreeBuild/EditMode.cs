@@ -421,7 +421,14 @@ public static class EditMode
 			Stroking = false;
 			Session.EndStroke();
 		}
-		EditHud.SetTooltip(Hover.IsNone ? null : TooltipText, mouse);
+		Vector2 tip = mouse;
+		if (PinnedHover.HasValue && !Hover.IsNone && Camera.main != null && View != null)
+		{
+			// Pinned (scripted) hover: put the tooltip next to the target, not the real cursor.
+			Vector2 c = Hover.Centre;
+			tip = Camera.main.WorldToScreenPoint(View.transform.TransformPoint(new Vector3(c.x, 0f, c.y)));
+		}
+		EditHud.SetTooltip(Hover.IsNone ? null : TooltipText, tip);
 	}
 
 	private static void SetHover(EditTarget target)
