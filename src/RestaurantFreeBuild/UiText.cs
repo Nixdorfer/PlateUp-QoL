@@ -122,7 +122,24 @@ public static class UiText
 		{ "err.timeout", new[] { "The host did not answer.", "Хост не ответил.", "Der Host antwortet nicht.", "房主没有响应。" } },
 		{ "tip.price", new[] { "+{0} coins", "+{0} монет", "+{0} Münzen", "+{0} 金币" } },
 		{ "tip.free", new[] { "free", "бесплатно", "kostenlos", "免费" } },
-		{ "hud.keys", new[] { "LMB click/drag · 1–9 tools · Ctrl+Z / Ctrl+Y · F8 / Esc exit", "ЛКМ: клик/тянуть · 1–9 инструменты · Ctrl+Z / Ctrl+Y · F8 / Esc выход", "LMT klicken/ziehen · 1–9 Werkzeuge · Strg+Z / Strg+Y · F8 / Esc Ende", "左键点击/拖动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · F8 / Esc 退出" } }
+		{ "hud.keys", new[] { "LMB click/drag · 1–9 tools · Ctrl+Z / Ctrl+Y · F8 / Esc exit", "ЛКМ: клик/тянуть · 1–9 инструменты · Ctrl+Z / Ctrl+Y · F8 / Esc выход", "LMT klicken/ziehen · 1–9 Werkzeuge · Strg+Z / Strg+Y · F8 / Esc Ende", "左键点击/拖动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · F8 / Esc 退出" } },
+		// Pointer, reach, walk-through and camera options (PreferenceSystem menu)
+		{ "ptr.title", new[] { "Pointer & camera", "Указатель и камера", "Zeiger & Kamera", "指针与镜头" } },
+		{ "ptr.facing", new[] { "Face the mouse pointer", "Смотреть на указатель", "Zum Mauszeiger schauen", "面朝鼠标指针" } },
+		{ "ptr.facingInfo", new[] { "Keyboard + mouse only. The chef faces the pointer and uses the object under it; WASD movement is unchanged.", "Только клавиатура и мышь. Повар смотрит на указатель и работает с предметом под ним; движение WASD не меняется.", "Nur Tastatur und Maus. Der Koch schaut zum Zeiger und benutzt das Objekt darunter; WASD-Bewegung bleibt gleich.", "仅限键鼠。厨师面朝指针，并与指针下的物体交互；WASD 移动不变。" } },
+		{ "ptr.arm", new[] { "Arm length", "Длина руки", "Armlänge", "手臂长度" } },
+		{ "ptr.armInfo", new[] { "How many tiles away the chef can reach. 1 = only the 8 tiles around the chef.", "На сколько клеток дотягивается повар. 1 = только 8 соседних клеток.", "Wie viele Felder weit der Koch greifen kann. 1 = nur die 8 Nachbarfelder.", "厨师能够到多少格之外。1 = 只能碰到身边 8 格。" } },
+		{ "ptr.obstacles", new[] { "Walls block reach", "Стены мешают дотянуться", "Wände blockieren", "墙壁阻挡交互" } },
+		{ "ptr.walk", new[] { "Walk through walls", "Ходить сквозь стены", "Durch Wände gehen", "穿墙行走" } },
+		{ "ptr.centred", new[] { "Player-centred camera (X)", "Камера за игроком (X)", "Spielerkamera (X)", "人物居中镜头（X 键）" } },
+		{ "ptr.centredInfo", new[] { "X switches between building and player framing. Turns on by itself for buildings larger than 16×12.", "X переключает обзор здания и камеру за игроком. Для зданий больше 16×12 включается сама.", "X wechselt zwischen Gebäude- und Spieleransicht. Bei Gebäuden über 16×12 automatisch an.", "按 X 在建筑居中与人物居中之间切换。建筑大于 16×12 时自动开启。" } },
+		{ "ptr.zoom", new[] { "Mouse wheel zoom", "Масштаб колесом мыши", "Mausrad-Zoom", "鼠标滚轮缩放" } },
+		{ "ptr.mpInfo", new[] { "Each player uses their own settings. Everyone needs the same mod version.", "У каждого игрока свои настройки. У всех должна быть одна версия мода.", "Jeder Spieler nutzt seine eigenen Einstellungen. Alle brauchen dieselbe Mod-Version.", "每位玩家使用自己的设置。所有玩家需要相同版本的 mod。" } },
+		{ "ptr.on", new[] { "On", "Вкл", "An", "开" } },
+		{ "ptr.off", new[] { "Off", "Выкл", "Aus", "关" } },
+		{ "ptr.tiles", new[] { "tiles", "кл.", "Felder", "格" } },
+		{ "ptr.camPlayer", new[] { "Camera: player", "Камера: игрок", "Kamera: Spieler", "镜头：人物居中" } },
+		{ "ptr.camBuilding", new[] { "Camera: building", "Камера: здание", "Kamera: Gebäude", "镜头：建筑居中" } },
 	};
 
 	public static IEnumerable<string> Keys => Table.Keys;
@@ -154,6 +171,17 @@ public static class UiText
 			return key ?? "";
 		}
 		string s = row[Column];
+		return string.IsNullOrEmpty(s) ? row[0] : s;
+	}
+
+	/// <summary>Text in a given column (0 en, 1 ru, 2 de, 3 zh), e.g. to rebuild a menu for a new language.</summary>
+	public static string GetIn(string key, int column)
+	{
+		if (key == null || !Table.TryGetValue(key, out string[] row))
+		{
+			return key ?? "";
+		}
+		string s = (column >= 0 && column < row.Length) ? row[column] : null;
 		return string.IsNullOrEmpty(s) ? row[0] : s;
 	}
 

@@ -1,0 +1,443 @@
+using System;
+using System.Collections.Generic;
+using Kitchen;
+using KitchenData;
+using KitchenMods;
+using Unity.Collections;
+using Unity.Entities;
+using UnityEngine;
+
+namespace RestaurantFreeBuild.Pointer;
+
+/// <summary>
+/// Host: replaces the vanilla interaction target of keyboard + mouse players with the object
+/// under their pointer. Runs as a postfix of the vanilla AttemptInteraction system (right after it
+/// wrote CAttemptingInteraction and the CBeing* markers), so the rest of the interaction pipeline,
+/// highlights included, sees the new target. Players without a fresh, active pointer state
+/// (gamepad, option off, silent client) keep the vanilla target.
+///
+/// Rules: the object under the pointer (counter-top plane first, then floor plane), only if within
+/// the player's arm length (Chebyshev tiles) and, when obstacles count, reachable along an
+/// 8-connected line using the game's own adjacent reach test (walls, hatches; FreeBuild's
+/// ReachPatch still applies to that test). Empty floor under the pointer = no target; the
+/// interaction location then becomes the pointed tile (or the farthest reachable tile towards it)
+/// so held appliances are put down where the player points.
+/// </summary>
+public class PointerInteractionSystem : GenericSystemBase, IModSystem
+{
+	public struct Decision
+	{
+		public int PlayerId;
+
+		public bool Overridden;
+
+		public Entity Picked;
+
+		public Entity Target;
+
+		public Vector3 Location;
+
+		public int Frame;
+	}
+
+	/// <summary>Latest decision per player (self-test / debugging).</summary>
+	public static readonly Dictionary<int, Decision> LastDecisions = new Dictionary<int, Decision>();
+
+	private EntityQuery Players;
+
+	private EntityQuery Interactives;
+
+	private static bool LoggedError;
+
+	protected override void Initialise()
+	{
+		base.Initialise();
+		Players = GetEntityQuery(new QueryHelper().All(typeof(CPlayer), typeof(CPosition), typeof(CIsInteractor), typeof(CInputData)));
+		Interactives = GetEntityQuery(new QueryHelper().All(typeof(CIsInteractive), typeof(CPosition)).None(typeof(CDemoLock), typeof(CHeldAppliance)));
+	}
+
+	protected override void OnUpdate()
+	{
+	}
+
+	public static void AfterAttemptInteraction(ComponentSystemBase vanilla)
+	{
+		try
+		{
+			vanilla.World.GetExistingSystem<PointerInteractionSystem>()?.ApplyOverrides();
+		}
+		catch (Exception ex)
+		{
+			if (!LoggedError)
+			{
+				LoggedError = true;
+				Debug.LogError("[FreeBuild] Pointer interaction override failed: " + ex);
+			}
+		}
+	}
+
+	public void ApplyOverrides()
+	{
+		PointerReach.Clear();
+		if (!PointerNet.Simulates(base.World) || !HasSingleton<SLayout>() || !HasSingleton<SGameTime>() || base.Time.IsPaused)
+		{
+			return;
+		}
+		TileManager tiles = base.World.GetExistingSystem<TileManager>();
+		if (tiles == null)
+		{
+			return;
+		}
+		float now = UnityEngine.Time.realtimeSinceStartup;
+		EntityManager em = base.EntityManager;
+		NativeArray<Entity> players = Players.ToEntityArray(Allocator.Temp);
+		NativeArray<Entity> interactives = default(NativeArray<Entity>);
+		try
+		{
+			foreach (Entity player in players)
+			{
+				CPlayer cPlayer = em.GetComponentData<CPlayer>(player);
+				if (!PointerRegistry.TryGetFresh(cPlayer.ID, now, out var state) || !state.Active)
+				{
+					continue;
+				}
+				if (em.GetComponentData<CInputData>(player).IsCaptured || !em.HasComponent<CAttemptingInteraction>(player))
+				{
+					continue;
+				}
+				Vector3 position = em.GetComponentData<CPosition>(player).Position;
+				int px = PointerMath.RoundTile(position.x);
+				int pz = PointerMath.RoundTile(position.z);
+				PointerReach.Register(px, pz, state);
+				if (!interactives.IsCreated)
+				{
+					interactives = Interactives.ToEntityArray(Allocator.Temp);
+				}
+				Entity picked = Pick(em, interactives, state);
+				Entity target = Entity.Null;
+				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
+				Vector3 location = attempt.Location;
+				Func<int, int, int, int, bool> step = (int ax, int ay, int bx, int by) => PointerReach.VanillaCanReach(tiles, ax, ay, bx, by);
+				if (picked != Entity.Null)
+				{
+					Vector3 tp = em.GetComponentData<CPosition>(picked).Position;
+					if (PointerMath.CanReachTile(px, pz, PointerMath.RoundTile(tp.x), PointerMath.RoundTile(tp.z), state.Arm, state.Obstacles, step))
+					{
+						target = Redirect(em, picked);
+						location = tp;
+					}
+				}
+				if (target == Entity.Null)
+				{
+					location = EmptyLocation(px, pz, state, step, attempt.Location);
+				}
+				Replace(em, player, attempt, target, location);
+				LastDecisions[cPlayer.ID] = new Decision
+				{
+					PlayerId = cPlayer.ID,
+					Overridden = true,
+					Picked = picked,
+					Target = target,
+					Location = location,
+					Frame = UnityEngine.Time.frameCount
+				};
+			}
+		}
+		finally
+		{
+			players.Dispose();
+			if (interactives.IsCreated)
+			{
+				interactives.Dispose();
+			}
+		}
+	}
+
+	/// <summary>The interactive under the pointer: a table-height appliance on the counter-top hit tile, else anything on the floor hit tile.</summary>
+	public static Entity Pick(EntityManager em, NativeArray<Entity> interactives, PointerState state)
+	{
+		int gx = PointerMath.RoundTile(state.GroundX);
+		int gz = PointerMath.RoundTile(state.GroundZ);
+		int tx = PointerMath.RoundTile(state.TopX);
+		int tz = PointerMath.RoundTile(state.TopZ);
+		Entity bestTop = Entity.Null;
+		Entity bestGround = Entity.Null;
+		float topScore = float.MaxValue;
+		float groundScore = float.MaxValue;
+		foreach (Entity e in interactives)
+		{
+			Vector3 p = em.GetComponentData<CPosition>(e).Position;
+			int ex = PointerMath.RoundTile(p.x);
+			int ez = PointerMath.RoundTile(p.z);
+			bool onTop = ex == tx && ez == tz;
+			bool onGround = ex == gx && ez == gz;
+			if (!onTop && !onGround)
+			{
+				continue;
+			}
+			bool low = em.GetComponentData<CIsInteractive>(e).IsLowPriority;
+			bool isAppliance = em.HasComponent<CAppliance>(e);
+			OccupancyLayer layer = isAppliance ? em.GetComponentData<CAppliance>(e).Layer : OccupancyLayer.Default;
+			if (onTop && isAppliance && layer == OccupancyLayer.Default)
+			{
+				float score = (low ? 1f : 0f) + Flat(p, state.TopX, state.TopZ) * 0.01f;
+				if (score < topScore)
+				{
+					topScore = score;
+					bestTop = e;
+				}
+			}
+			if (onGround)
+			{
+				float score = LayerRank(layer) * 10f + (low ? 1f : 0f) + Flat(p, state.GroundX, state.GroundZ) * 0.01f;
+				if (score < groundScore)
+				{
+					groundScore = score;
+					bestGround = e;
+				}
+			}
+		}
+		return bestTop != Entity.Null ? bestTop : bestGround;
+	}
+
+	private static float Flat(Vector3 p, float x, float z)
+	{
+		float dx = p.x - x;
+		float dz = p.z - z;
+		return Mathf.Sqrt(dx * dx + dz * dz);
+	}
+
+	private static int LayerRank(OccupancyLayer layer)
+	{
+		return layer switch
+		{
+			OccupancyLayer.Default => 0,
+			OccupancyLayer.Floor => 1,
+			OccupancyLayer.Wall => 2,
+			OccupancyLayer.Ceiling => 3,
+			_ => 4,
+		};
+	}
+
+	private static Entity Redirect(EntityManager em, Entity e)
+	{
+		if (!em.HasComponent<CIsOnFire>(e) && em.HasComponent<CInteractionProxy>(e))
+		{
+			CInteractionProxy proxy = em.GetComponentData<CInteractionProxy>(e);
+			if (proxy.IsActive && proxy.Target != Entity.Null && em.Exists(proxy.Target))
+			{
+				return proxy.Target;
+			}
+		}
+		return e;
+	}
+
+	private static Vector3 EmptyLocation(int px, int pz, PointerState state, Func<int, int, int, int, bool> step, Vector3 vanilla)
+	{
+		int gx = PointerMath.RoundTile(state.GroundX);
+		int gz = PointerMath.RoundTile(state.GroundZ);
+		if (gx == px && gz == pz)
+		{
+			return vanilla;
+		}
+		if (PointerMath.CanReachTile(px, pz, gx, gz, state.Arm, state.Obstacles, step))
+		{
+			return new Vector3(gx, 0f, gz);
+		}
+		if (PointerMath.FarthestReachable(px, pz, gx, gz, state.Arm, state.Obstacles, step, out var rx, out var rz))
+		{
+			return new Vector3(rx, 0f, rz);
+		}
+		return vanilla;
+	}
+
+	private static void Replace(EntityManager em, Entity player, CAttemptingInteraction attempt, Entity target, Vector3 location)
+	{
+		Entity old = attempt.Target;
+		if (old != target)
+		{
+			RemoveMarker(em, player, old, attempt.Type);
+		}
+		attempt.Target = target;
+		attempt.Location = location;
+		em.SetComponentData(player, attempt);
+		if (old != target)
+		{
+			AddMarker(em, player, target, attempt.Type);
+		}
+	}
+
+	private static void RemoveMarker(EntityManager em, Entity player, Entity t, InteractionType type)
+	{
+		if (t == Entity.Null || !em.Exists(t))
+		{
+			return;
+		}
+		switch (type)
+		{
+		case InteractionType.Act:
+			if (em.HasComponent<CBeingActedOnBy>(t))
+			{
+				DynamicBuffer<CBeingActedOnBy> buffer = em.GetBuffer<CBeingActedOnBy>(t);
+				for (int i = buffer.Length - 1; i >= 0; i--)
+				{
+					if (buffer[i].Interactor == player)
+					{
+						buffer.RemoveAt(i);
+					}
+				}
+				if (buffer.Length == 0 && em.HasComponent<CBeingActedOn>(t))
+				{
+					em.RemoveComponent<CBeingActedOn>(t);
+				}
+			}
+			break;
+		case InteractionType.Grab:
+			if (em.HasComponent<CBeingGrabbed>(t) && em.GetComponentData<CBeingGrabbed>(t).Interactor == player)
+			{
+				em.RemoveComponent<CBeingGrabbed>(t);
+			}
+			break;
+		default:
+			if (em.HasComponent<CBeingLookedAt>(t) && em.GetComponentData<CBeingLookedAt>(t).Interactor == player)
+			{
+				em.RemoveComponent<CBeingLookedAt>(t);
+			}
+			break;
+		}
+	}
+
+	private static void AddMarker(EntityManager em, Entity player, Entity t, InteractionType type)
+	{
+		if (t == Entity.Null || !em.Exists(t))
+		{
+			return;
+		}
+		switch (type)
+		{
+		case InteractionType.Act:
+			if (!em.HasComponent<CBeingActedOn>(t))
+			{
+				em.AddComponent<CBeingActedOn>(t);
+			}
+			if (!em.HasComponent<CBeingActedOnBy>(t))
+			{
+				em.AddBuffer<CBeingActedOnBy>(t);
+			}
+			em.GetBuffer<CBeingActedOnBy>(t).Add(new CBeingActedOnBy
+			{
+				Interactor = player
+			});
+			break;
+		case InteractionType.Grab:
+			Set(em, t, new CBeingGrabbed
+			{
+				Interactor = player
+			});
+			break;
+		default:
+			Set(em, t, new CBeingLookedAt
+			{
+				Interactor = player
+			});
+			break;
+		}
+	}
+
+	private static void Set<T>(EntityManager em, Entity e, T data) where T : struct, IComponentData
+	{
+		if (em.HasComponent<T>(e))
+		{
+			em.SetComponentData(e, data);
+		}
+		else
+		{
+			em.AddComponentData(e, data);
+		}
+	}
+}
+
+/// <summary>
+/// Extends TileManager.CanReach for pointer players inside the appliance pick-up / put-down
+/// systems (which check CanReach(player, interaction location) again): the player's arm length
+/// and obstacle setting decide, so a location several tiles away (or behind a wall with obstacles
+/// off) is accepted. Outside those systems, and for every other caller, vanilla is untouched.
+/// </summary>
+public static class PointerReach
+{
+	private static readonly Dictionary<(int x, int z), PointerState> ByTile = new Dictionary<(int, int), PointerState>();
+
+	private static bool Guard;
+
+	public static int ScopeDepth;
+
+	public static void Clear()
+	{
+		ByTile.Clear();
+	}
+
+	public static void Register(int x, int z, PointerState state)
+	{
+		ByTile[(x, z)] = state;
+	}
+
+	public static bool VanillaCanReach(TileManager tiles, int ax, int az, int bx, int bz)
+	{
+		bool previous = Guard;
+		Guard = true;
+		try
+		{
+			return tiles.CanReach(new IntVector3(ax, 0, az), new IntVector3(bx, 0, bz));
+		}
+		finally
+		{
+			Guard = previous;
+		}
+	}
+
+	public static bool TryOverride(TileManager tiles, IntVector3 from, IntVector3 to, out bool result)
+	{
+		result = false;
+		if (Guard || ScopeDepth <= 0 || ByTile.Count == 0 || tiles == null)
+		{
+			return false;
+		}
+		if (!ByTile.TryGetValue((from.x, from.z), out var state))
+		{
+			return false;
+		}
+		result = PointerMath.CanReachTile(from.x, from.z, to.x, to.z, state.Arm, state.Obstacles, (int ax, int ay, int bx, int by) => VanillaCanReach(tiles, ax, ay, bx, by));
+		return true;
+	}
+
+	// Harmony entry points (patched manually in PointerFeature).
+	public static bool CanReachPrefix(TileManager __instance, IntVector3 __0, IntVector3 __1, ref bool __result)
+	{
+		try
+		{
+			if (TryOverride(__instance, __0, __1, out var result))
+			{
+				__result = result;
+				return false;
+			}
+		}
+		catch
+		{
+		}
+		return true;
+	}
+
+	public static void ScopePrefix()
+	{
+		ScopeDepth++;
+	}
+
+	public static Exception ScopeFinalizer(Exception __exception)
+	{
+		if (ScopeDepth > 0)
+		{
+			ScopeDepth--;
+		}
+		return __exception;
+	}
+}

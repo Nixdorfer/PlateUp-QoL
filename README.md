@@ -1,8 +1,8 @@
 # PlateUp-RestaurantBuilder
 
-An improved version of **Restaurant Free Build** for PlateUp!: press F8 at night to rebuild your restaurant right on the map, and rooms really follow the new walls. Every player can build in multiplayer.
+An improved version of **Restaurant Free Build** for PlateUp!: press F8 at night to rebuild your restaurant right on the map, and rooms really follow the new walls. Every player can build in multiplayer. It also adds pointer facing / targeting with a configurable arm length, optional walk-through walls, mouse-wheel zoom and a player-centred camera.
 
-**Restaurant Free Build** 的改进版：夜间按 F8 直接在地图上改建餐厅，房间会真正按新墙体重新划分；联机时所有玩家都能改建。
+**Restaurant Free Build** 的改进版：夜间按 F8 直接在地图上改建餐厅，房间会真正按新墙体重新划分；联机时所有玩家都能改建。另外加入了面朝指针 / 指针选目标（手臂长度可调）、可选的穿墙行走、滚轮缩放和人物居中镜头。
 
 | | |
 |---|---|
@@ -31,7 +31,13 @@ An improved version of **Restaurant Free Build** for PlateUp!: press F8 at night
 | Launcher / 启动按钮 | "Build [F8]" button in the corner, with a hide setting / 角落的“建造 [F8]”按钮及其隐藏开关 | Removed; F8 (or Esc) enters/leaves edit mode, during the day F8 explains that building is only possible at night / 已移除；F8（或 Esc）进入/退出编辑模式，白天按 F8 会提示只能在夜间改建 |
 | Multiplayer / 联机 | Only the host could build / 只有房主能改建 | Every player can edit and apply without approval: requests go to the host through a small request channel (vanilla network messages, no extra mod needed), the host validates, charges, applies and broadcasts; money, costs setting and status are pushed to everyone; drafts are rebased when someone else applies. All players need the same mod version / 所有玩家都能编辑并直接应用：请求经由一个小型请求通道发给房主（使用原版网络消息，无需其他 mod），房主校验、扣费、应用并广播；金币、费用设置和状态同步给所有人；他人应用后草稿会自动叠加到新布局上。所有玩家需使用相同版本 |
 | Floors / 地板 | — | When rooms are re-derived, every tile keeps the floor you painted (a minority tile is no longer repainted to the room's majority floor) / 重新划分房间时每个格子保留你铺的地板（少数格子不再被改成房间多数的地板） |
-| Testing / 测试 | `--freebuild-smoketest`, `--freebuild-ui-test` | One in-game self-test `--freebuild-selftest` (see ARCHITECTURE.md) / 合并为一个游戏内自测参数 `--freebuild-selftest`（见 ARCHITECTURE.md） |
+| Facing / 朝向 | The chef faces the walking direction / 厨师朝着行走方向 | Keyboard + mouse: the chef always faces the mouse pointer; WASD moves independently (strafe, walk backwards). Gamepad unchanged; off while the layout editor is open. Option<br>键鼠玩家：厨师始终面朝鼠标指针，WASD 独立移动（可侧移、倒退）。手柄不变；编辑模式打开时不生效。可在选项中开关 |
+| Interaction target / 交互目标 | The tile in front of the chef / 厨师面前的格子 | The object under the mouse pointer (with the normal highlight); empty floor under the pointer = no target; held appliances are put down on the pointed tile; vanilla targeting while the layout editor is open<br>鼠标指针下的物体（正常高亮）；指针下是空地时没有交互目标；手里的家具放到指针所指的格子；编辑模式打开时恢复原版目标选择 |
+| Arm length / 手臂长度 | Only the 8 tiles around the chef / 只能碰到身边 8 格 | Option 1–10 tiles (default 1); walls block reach unless "Walls block reach" is off<br>选项 1–10 格（默认 1）；墙会阻挡，除非关闭“墙壁阻挡交互” |
+| Walls / 墙体 | Walls always block the chef / 墙总是挡住厨师 | Option "Walk through walls" (default off); the chef is still kept inside the map<br>选项“穿墙行走”（默认关）；厨师仍不会走出地图 |
+| Camera / 镜头 | Fixed framing of the whole building / 固定框住整栋建筑 | Mouse wheel zooms smoothly (not while a menu or UI is under the pointer); X switches between building-centred and player-centred; player-centred turns on by itself when the building (indoor area) is larger than 16×12, re-checked whenever the size changes. While the layout editor (F8) is open the camera returns to the building view and ignores the wheel and X; your zoom and centring come back afterwards. Both are options<br>鼠标滚轮平滑缩放（菜单打开或指针在界面上时不缩放）；X 在建筑居中与人物居中之间切换；建筑（室内范围）大于 16×12 时自动人物居中，尺寸变化时重新判断。编辑模式（F8）打开时镜头回到建筑视角，并忽略滚轮和 X，退出后恢复你的缩放和居中设置。两项均可在选项中开关 |
+| Options / 选项 | — | Main menu and pause menu → Restaurant Free Build (needs PreferenceSystem, Workshop 2949018507); per player, follows the game language (English / 中文 / Русский / Deutsch)<br>主菜单和暂停菜单 → Restaurant Free Build（需要 PreferenceSystem，创意工坊 2949018507）；每位玩家各自设置，跟随游戏语言（英 / 中 / 俄 / 德） |
+| Testing / 测试 | `--freebuild-smoketest`, `--freebuild-ui-test` | One in-game self-test `--freebuild-selftest` covering editor, shape, integration, pointer and camera; `--freebuild-pointer-selftest` runs only the pointer part (see ARCHITECTURE.md) / 合并为一个游戏内自测参数 `--freebuild-selftest`（编辑器、外形、集成、指针、镜头）；`--freebuild-pointer-selftest` 只跑指针部分（见 ARCHITECTURE.md） |
 
 ## Controls / 操作
 
@@ -43,8 +49,34 @@ An improved version of **Restaurant Free Build** for PlateUp!: press F8 at night
 | Size panel / 尺寸面板 | X / Y −/+ resize the lot (one undo step per click) / X / Y 的 −/+ 调整用地（每次点击算一步撤销） |
 | Ctrl+Z / Ctrl+Y | Undo / redo in the draft / 草稿撤销/重做 |
 | Esc | Cancel the current drag, otherwise leave edit mode / 取消当前拖动，否则退出编辑模式 |
+| X | Building-centred ↔ player-centred camera (option; ignored in the editor) / 建筑居中 ↔ 人物居中镜头（可在选项中关闭；编辑模式中无效） |
+| Mouse wheel / 鼠标滚轮 | Zoom the camera (option; not over UI or in the editor) / 镜头缩放（可在选项中关闭；在界面上或编辑模式中无效） |
+| Mouse pointer / 鼠标指针 | Keyboard + mouse: the chef faces it and uses what is under it / 键鼠玩家：厨师面朝指针，并与指针下的物体交互 |
 
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md) / 模块说明见 ARCHITECTURE.md。
+
+## Pointer & camera / 指针与镜头
+
+| Option / 选项 | Default / 默认 | Scope / 作用范围 |
+|---|---|---|
+| Face the mouse pointer / 面朝鼠标指针 | On / 开 | Own chef; also turns pointer targeting on / 自己的厨师；同时开启指针选取交互目标 |
+| Arm length / 手臂长度 | 1 (1–10) | Own chef, sent to the host / 自己的厨师，发送给房主 |
+| Walls block reach / 墙壁阻挡交互 | On / 开 | Own chef, sent to the host / 自己的厨师，发送给房主 |
+| Walk through walls / 穿墙行走 | Off / 关 | Own chef (movement is client-side) / 自己的厨师（移动在本机计算） |
+| Player-centred camera (X) / 人物居中镜头（X 键） | On / 开 | Local camera; turns on by itself when the indoor area is larger than 16×12 (re-checked when the size changes) / 本地镜头；室内范围大于 16×12 时自动开启（尺寸变化时重新判断） |
+| Mouse wheel zoom / 鼠标滚轮缩放 | On / 开 | Local camera, 0.4–2.2 × the vanilla distance / 本地镜头，原版距离的 0.4–2.2 倍 |
+
+In multiplayer every player needs this mod version; each client sends its pointer and reach settings to the host, which picks the interaction target.
+X is not bound by the vanilla keyboard layout; if you rebound an action to X, X does both.
+
+联机时所有玩家需要同一版本的本 mod；每个客户端把自己的指针位置和手臂设置发给房主，由房主选择交互目标。原版键盘布局没有占用 X；如果你把某个动作改绑到 X，按 X 会同时触发两者。
+
+Options: main menu and pause menu → **Restaurant Free Build** (needs PreferenceSystem, Workshop 2949018507; without it the defaults above apply). Client pointer messages use the same request channel as the layout editor.
+While the layout editor is open, pointer facing and pointer targeting are off and the camera shows the whole building.
+
+选项：主菜单和暂停菜单 → **Restaurant Free Build**（需要 PreferenceSystem，创意工坊 2949018507；未安装时使用上表默认值）。客户端的指针消息与布局编辑器共用同一个请求通道。布局编辑器打开时，面朝指针和指针选目标都会暂停，镜头显示整栋建筑。
+
+Offline logic tests / 离线逻辑测试: `dotnet run --project tests/PointerMathTests`.
 
 ## Build / 编译
 

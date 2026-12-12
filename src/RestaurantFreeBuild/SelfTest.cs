@@ -18,7 +18,10 @@ namespace RestaurantFreeBuild;
 /// nothing here runs. Results: D:/Proj/PlateUp/_test/RestaurantBuilder/result.txt (one PASS/FAIL
 /// line per check, then "SELFTEST DONE") plus PNG screenshots in the same folder.
 /// Needs: host or single player, inside the restaurant at night (between days). If it first sees
-/// the restaurant during the day it also checks that F8 is refused with a message.
+/// the restaurant during the day it also checks that F8 is refused with a message. After the
+/// editor phases it runs the integration phase and the pointer phase (facing, reach, walls, camera).
+/// <c>--freebuild-pointer-selftest</c> is the pointer-only sub-mode: offline checks, then the
+/// pointer phase as soon as HQ or a restaurant is loaded (day or night), same result file.
 /// WARNING: it applies "Clear layout" and then "Undo all" on the loaded save; use a test save.
 /// </summary>
 public static class SelfTest
@@ -26,6 +29,9 @@ public static class SelfTest
 	public const string Argument = "--freebuild-selftest";
 
 	public const string QuitArgument = "--freebuild-selftest-quit";
+
+	/// <summary>Pointer-only sub-mode (kept from the former separate pointer self-test).</summary>
+	public const string PointerArgument = Pointer.PointerSelfTest.Argument;
 
 	public const string Folder = "D:/Proj/PlateUp/_test/RestaurantBuilder";
 
@@ -37,17 +43,24 @@ public static class SelfTest
 
 	public static bool Enabled { get; private set; }
 
+	/// <summary>Only <c>--freebuild-pointer-selftest</c> was given: offline checks + pointer phase.</summary>
+	public static bool PointerOnly { get; private set; }
+
 	public static void Init()
 	{
-		if (!Environment.GetCommandLineArgs().Contains(Argument))
+		string[] args = Environment.GetCommandLineArgs();
+		bool full = args.Contains(Argument);
+		bool pointer = args.Contains(PointerArgument);
+		if (!full && !pointer)
 		{
 			return;
 		}
 		Enabled = true;
+		PointerOnly = pointer && !full;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version);
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : ""));
 		GameObject go = new GameObject("FreeBuild SelfTest");
 		UnityEngine.Object.DontDestroyOnLoad(go);
 		go.AddComponent<SelfTestRunner>();
@@ -498,8 +511,19 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Try("offline.picker", SelfTest.PickerTests);
 		SelfTest.Try("offline.shape+entrance+resize+bucket+effects", Shape.RunTests);
 		SelfTest.Try("offline.channel-serialization", NetChannel.RunTests);
+		SelfTest.Try("offline.channel-notify", NetChannel.RunNotifyTests);
 		List<string> missing = UiText.MissingTranslations();
 		SelfTest.Check("offline.l10n.en-ru-de-zh", missing.Count == 0, string.Join(",", missing));
+		List<string> missingMessages = L10n.MissingTranslations();
+		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
+		Pointer.PointerSelfTest.PureChecks();
+		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
+		if (SelfTest.PointerOnly)
+		{
+			yield return pointerTest.Run();
+			SelfTest.Finish();
+			yield break;
+		}
 		SelfTest.Line("INFO language=" + L10n.Language + " locale=" + KitchenData.Localisation.CurrentLocale);
 		SelfTest.Line("PHASE waiting for restaurant at night (host / single player)");
 		float start = Time.realtimeSinceStartup;
@@ -757,6 +781,8 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("exit.overlays-removed", GameObject.Find("FreeBuild EditOverlay") == null && GameObject.Find("FreeBuild DraftPreview") == null && GameObject.Find("FreeBuild FurnitureGhosts") == null);
 		SelfTest.Check("exit.input-released", Input.GetMouseButton(0) || InputBlocker.Instance.TakeInput(0, default(InputState)) == InputConsumerState.NotConsumed);
 		yield return SelfTest.Shot("09-exit");
+		yield return pointerTest.EditModeIntegration();
+		yield return pointerTest.Run();
 		SelfTest.Finish();
 	}
 }

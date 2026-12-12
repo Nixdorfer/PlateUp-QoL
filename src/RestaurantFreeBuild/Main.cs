@@ -9,7 +9,7 @@ namespace RestaurantFreeBuild;
 
 public class Main : IModInitializer
 {
-	public const string Version = "0.6.0-shape";
+	public const string Version = "0.7.0";
 
 	public void PreInject()
 	{
@@ -25,6 +25,7 @@ public class Main : IModInitializer
 		new Harmony("local.restaurant.freebuild").PatchAll(Assembly.GetExecutingAssembly());
 		NetChannel.InstallAssemblyResolve();
 		FreeBuildService.Register();
+		Pointer.PointerFeature.Initialize();
 		SelfTest.Init();
 		Debug.Log("[FreeBuild] Loaded " + Version + ". F8 toggles the in-map layout editor.");
 	}

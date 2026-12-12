@@ -1,0 +1,370 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using PreferenceSystem;
+using RestaurantFreeBuild.Pointer;
+using UnityEngine;
+
+namespace RestaurantFreeBuild.Options;
+
+/// <summary>
+/// Per-player (local) options for pointer facing, reach and camera, stored with PreferenceSystem
+/// (Workshop 2949018507) and shown in the main menu and the pause menu under "Restaurant Free Build".
+/// If PreferenceSystem is missing every option keeps its default.
+/// Arm length, obstacles and walk-through travel to the host inside each pointer message, so each
+/// player's own settings apply to their own chef. Camera options are purely local.
+/// </summary>
+public static class PointerOptions
+{
+	public const string ModGuid = "local.restaurant.freebuild";
+
+	public const string ModName = "Restaurant Free Build";
+
+	public const string KeyFacing = "pointerFacing";
+
+	public const string KeyCentred = "pointerCentredCamera";
+
+	public const string KeyZoom = "pointerZoom";
+
+	public const string KeyArm = "pointerArmLength";
+
+	public const string KeyObstacles = "pointerObstacles";
+
+	public const string KeyWalkThrough = "pointerWalkThroughWalls";
+
+	public const bool DefaultFacing = true;
+
+	public const bool DefaultCentred = true;
+
+	public const bool DefaultZoom = true;
+
+	public const int DefaultArm = 1;
+
+	public const bool DefaultObstacles = true;
+
+	public const bool DefaultWalkThrough = false;
+
+	/// <summary>Self-test overrides (null = use the stored preference).</summary>
+	public static bool? TestFacing;
+
+	public static bool? TestCentred;
+
+	public static bool? TestZoom;
+
+	public static int? TestArm;
+
+	public static bool? TestObstacles;
+
+	public static bool? TestWalkThrough;
+
+	private static bool Registered;
+
+	private static bool Available;
+
+	private static PointerL10n.Lang BuiltFor;
+
+	public static bool FacingPointer => TestFacing ?? GetBool(KeyFacing, DefaultFacing);
+
+	public static bool CentredCameraFeature => TestCentred ?? GetBool(KeyCentred, DefaultCentred);
+
+	public static bool CameraZoom => TestZoom ?? GetBool(KeyZoom, DefaultZoom);
+
+	public static int ArmLength => PointerMath.ClampArm(TestArm ?? GetInt(KeyArm, DefaultArm));
+
+	public static bool Obstacles => TestObstacles ?? GetBool(KeyObstacles, DefaultObstacles);
+
+	public static bool WalkThroughWalls => TestWalkThrough ?? GetBool(KeyWalkThrough, DefaultWalkThrough);
+
+	public static bool PreferenceSystemAvailable => Available;
+
+	public static void Register()
+	{
+		if (Registered)
+		{
+			return;
+		}
+		Registered = true;
+		try
+		{
+			BuiltFor = PointerL10n.Current;
+			Backend.Build(BuiltFor);
+			Available = true;
+			Debug.Log("[FreeBuild] Pointer options registered with PreferenceSystem.");
+		}
+		catch (Exception ex)
+		{
+			Available = false;
+			Debug.LogWarning("[FreeBuild] PreferenceSystem not available, pointer options use defaults: " + ex.GetType().Name + ": " + ex.Message);
+		}
+	}
+
+	/// <summary>Re-labels the option menu when the game language changes (call periodically).</summary>
+	public static void RefreshLanguage()
+	{
+		if (!Available)
+		{
+			return;
+		}
+		PointerL10n.Lang lang = PointerL10n.Current;
+		if (lang == BuiltFor)
+		{
+			return;
+		}
+		BuiltFor = lang;
+		try
+		{
+			Backend.Relabel(lang);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Could not relabel pointer options: " + ex.Message);
+		}
+	}
+
+	private static bool GetBool(string key, bool fallback)
+	{
+		if (!Available)
+		{
+			return fallback;
+		}
+		try
+		{
+			return Backend.GetBool(key, fallback);
+		}
+		catch
+		{
+			return fallback;
+		}
+	}
+
+	private static int GetInt(string key, int fallback)
+	{
+		if (!Available)
+		{
+			return fallback;
+		}
+		try
+		{
+			return Backend.GetInt(key, fallback);
+		}
+		catch
+		{
+			return fallback;
+		}
+	}
+
+	/// <summary>
+	/// Everything that touches PreferenceSystem types lives here, so a missing PreferenceSystem
+	/// only fails these calls (caught above) instead of the whole mod.
+	/// </summary>
+	private static class Backend
+	{
+		private enum Kind
+		{
+			Label,
+			Info,
+			Toggle,
+			Arm
+		}
+
+		private struct Spec
+		{
+			public Kind Kind;
+
+			public string Key;
+		}
+
+		private static PreferenceSystemManager Manager;
+
+		/// <summary>The manager's top-level element list (same object the menu reads when it opens).</summary>
+		private static IList TopLevel;
+
+		private static readonly List<(int index, Spec spec)> Elements = new List<(int, Spec)>();
+
+		public static void Build(PointerL10n.Lang lang)
+		{
+			Manager = new PreferenceSystemManager(ModGuid, ModName);
+			TopLevel = FindTopLevel(Manager);
+			Add(Kind.Label, "title", lang);
+			Add(Kind.Toggle, KeyFacing, lang);
+			Add(Kind.Info, "facingInfo", lang);
+			Add(Kind.Arm, KeyArm, lang);
+			Add(Kind.Info, "armInfo", lang);
+			Add(Kind.Toggle, KeyObstacles, lang);
+			Add(Kind.Toggle, KeyWalkThrough, lang);
+			Manager.AddSpacer();
+			Add(Kind.Toggle, KeyCentred, lang);
+			Add(Kind.Info, "centredInfo", lang);
+			Add(Kind.Toggle, KeyZoom, lang);
+			Manager.AddSpacer();
+			Add(Kind.Info, "mpInfo", lang);
+			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
+		}
+
+		private static void Add(Kind kind, string key, PointerL10n.Lang lang)
+		{
+			int index = TopLevel?.Count ?? -1;
+			switch (kind)
+			{
+			case Kind.Label:
+				Manager.AddLabel(PointerL10n.T(key, lang));
+				break;
+			case Kind.Info:
+				Manager.AddInfo(PointerL10n.T(key, lang));
+				break;
+			case Kind.Toggle:
+				Manager.AddOption(key, DefaultFor(key), new bool[2] { false, true }, ToggleStrings(key, lang));
+				break;
+			case Kind.Arm:
+				Manager.AddOption(key, DefaultArm, ArmValues(), ArmStrings(lang));
+				break;
+			}
+			if (index >= 0)
+			{
+				Elements.Add((index, new Spec
+				{
+					Kind = kind,
+					Key = key
+				}));
+			}
+		}
+
+		public static bool GetBool(string key, bool fallback)
+		{
+			if (Manager == null)
+			{
+				return fallback;
+			}
+			return Manager.TryGet<bool>(key, out var value) ? value : fallback;
+		}
+
+		public static int GetInt(string key, int fallback)
+		{
+			if (Manager == null)
+			{
+				return fallback;
+			}
+			return Manager.TryGet<int>(key, out var value) ? value : fallback;
+		}
+
+		private static bool DefaultFor(string key)
+		{
+			return key switch
+			{
+				KeyFacing => DefaultFacing,
+				KeyCentred => DefaultCentred,
+				KeyZoom => DefaultZoom,
+				KeyObstacles => DefaultObstacles,
+				KeyWalkThrough => DefaultWalkThrough,
+				_ => false,
+			};
+		}
+
+		private static string ToggleLabelKey(string key)
+		{
+			return key switch
+			{
+				KeyFacing => "facing",
+				KeyCentred => "centred",
+				KeyZoom => "zoom",
+				KeyObstacles => "obstacles",
+				KeyWalkThrough => "walk",
+				_ => key,
+			};
+		}
+
+		private static string[] ToggleStrings(string key, PointerL10n.Lang lang)
+		{
+			string label = ToggleLabelKey(key);
+			return new string[2]
+			{
+				PointerL10n.Toggle(label, value: false, lang),
+				PointerL10n.Toggle(label, value: true, lang)
+			};
+		}
+
+		private static int[] ArmValues()
+		{
+			int[] values = new int[PointerMath.MaxArm - PointerMath.MinArm + 1];
+			for (int i = 0; i < values.Length; i++)
+			{
+				values[i] = PointerMath.MinArm + i;
+			}
+			return values;
+		}
+
+		private static string[] ArmStrings(PointerL10n.Lang lang)
+		{
+			int[] values = ArmValues();
+			string[] strings = new string[values.Length];
+			for (int i = 0; i < values.Length; i++)
+			{
+				strings[i] = PointerL10n.Arm(values[i], lang);
+			}
+			return strings;
+		}
+
+		/// <summary>
+		/// PreferenceSystem copies texts into private element structs when the menu is built. The
+		/// menu reads them again every time it opens, so updating those structs in place re-labels it.
+		/// </summary>
+		public static void Relabel(PointerL10n.Lang lang)
+		{
+			if (TopLevel == null)
+			{
+				return;
+			}
+			foreach ((int index, Spec spec) in Elements)
+			{
+				if (index < 0 || index >= TopLevel.Count)
+				{
+					continue;
+				}
+				object tuple = TopLevel[index];
+				object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+				if (data == null)
+				{
+					continue;
+				}
+				switch (spec.Kind)
+				{
+				case Kind.Label:
+				case Kind.Info:
+					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, PointerL10n.T(spec.Key, lang));
+					break;
+				case Kind.Toggle:
+					ReplaceStrings(data, ToggleStrings(spec.Key, lang));
+					break;
+				case Kind.Arm:
+					ReplaceStrings(data, ArmStrings(lang));
+					break;
+				}
+			}
+		}
+
+		private static void ReplaceStrings(object optionData, string[] strings)
+		{
+			if (optionData.GetType().GetField("Strings", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(optionData) is List<string> list && list.Count == strings.Length)
+			{
+				for (int i = 0; i < strings.Length; i++)
+				{
+					list[i] = strings[i];
+				}
+			}
+		}
+
+		private static IList FindTopLevel(PreferenceSystemManager manager)
+		{
+			try
+			{
+				object stack = typeof(PreferenceSystemManager).GetField("_elements", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(manager);
+				return stack?.GetType().GetMethod("Peek")?.Invoke(stack, null) as IList;
+			}
+			catch
+			{
+				return null;
+			}
+		}
+	}
+}

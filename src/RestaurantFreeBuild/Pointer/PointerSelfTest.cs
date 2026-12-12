@@ -1,0 +1,723 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kitchen;
+using Kitchen.Layouts;
+using KitchenData;
+using RestaurantFreeBuild.CameraControl;
+using RestaurantFreeBuild.Options;
+using Unity.Collections;
+using Unity.Entities;
+using UnityEngine;
+
+namespace RestaurantFreeBuild.Pointer;
+
+/// <summary>
+/// Pointer / reach / walk-through / camera part of the FreeBuild self-test (driven by
+/// <see cref="SelfTestRunner"/>; results go to <see cref="SelfTest"/>'s result.txt).
+/// <c>--freebuild-selftest</c> runs it after the night phase; <c>--freebuild-pointer-selftest</c>
+/// is the pointer-only sub-mode (offline checks + this phase, any time in HQ or a restaurant).
+/// Needs: host or single player, in HQ or a restaurant (day or night), local chef present.
+/// </summary>
+public sealed class PointerSelfTest
+{
+	public const string Argument = "--freebuild-pointer-selftest";
+
+	private const float WaitForGameSeconds = 1800f;
+
+	public IEnumerator Run()
+	{
+		SelfTest.Line("PHASE pointer (facing, reach, walk-through, camera)");
+		SelfTest.Line("INFO waiting for: host/single player, HQ or restaurant loaded, local chef present");
+		float deadline = Time.realtimeSinceStartup + WaitForGameSeconds;
+		while (!Ready() && Time.realtimeSinceStartup < deadline)
+		{
+			yield return new WaitForSecondsRealtime(1f);
+		}
+		if (!Ready())
+		{
+			Fail("pointer.game_state_ready", "timed out waiting for HQ/restaurant with a local chef on the host");
+			yield break;
+		}
+		yield return new WaitForSecondsRealtime(3f);
+		Pass("pointer.game_state_ready", "local chef + simulating world + layout");
+		Check("preferencesystem_registered", PointerOptions.PreferenceSystemAvailable, "facing=" + PointerOptions.FacingPointer + " arm=" + PointerOptions.ArmLength + " obstacles=" + PointerOptions.Obstacles + " walk=" + PointerOptions.WalkThroughWalls + " centred=" + PointerOptions.CentredCameraFeature + " zoom=" + PointerOptions.CameraZoom);
+		PointerOptions.TestFacing = true;
+		PointerOptions.TestArm = 1;
+		PointerOptions.TestObstacles = true;
+		PointerOptions.TestWalkThrough = false;
+		PointerOptions.TestCentred = true;
+		PointerOptions.TestZoom = true;
+		LocalPointer.TestForceKeyboard = true;
+		IEnumerator[] steps = new IEnumerator[4]
+		{
+			FacingChecks(),
+			ReachChecks(),
+			WalkChecks(),
+			CameraChecks()
+		};
+		foreach (IEnumerator step in steps)
+		{
+			yield return Guarded(step);
+		}
+		Restore();
+	}
+
+	/// <summary>
+	/// Integration with the layout editor and the shared channel. Needs the restaurant at night as
+	/// host / single player (edit mode must open). Leaves edit mode closed and the camera vanilla.
+	/// </summary>
+	public IEnumerator EditModeIntegration()
+	{
+		SelfTest.Line("PHASE integration (camera size, request channel, edit mode vs camera and pointer)");
+		PointerCamera cam = PointerCamera.Instance;
+		if (cam == null || !Ready())
+		{
+			Fail("integration.ready", "camera=" + (cam != null) + " ready=" + Ready());
+			yield break;
+		}
+		// Building size comes from BuildingInfo (indoor bounding box).
+		Vector2Int size = PointerCamera.BuildingSizeProvider();
+		SelfTest.Check("integration.camera-size-from-buildinginfo", BuildingInfo.Valid && size == new Vector2Int(BuildingInfo.IndoorWidth, BuildingInfo.IndoorHeight), "provider=" + size + " indoor=" + BuildingInfo.IndoorWidth + "x" + BuildingInfo.IndoorHeight + " lot=" + BuildingInfo.Width + "x" + BuildingInfo.Height);
+		PointerOptions.TestCentred = true;
+		PointerOptions.TestZoom = true;
+		Func<Vector2Int> provider = PointerCamera.BuildingSizeProvider;
+		PointerCamera.BuildingSizeProvider = () => new Vector2Int(20, 10);
+		cam.ReevaluateSize();
+		bool big = cam.PlayerCentred;
+		PointerCamera.BuildingSizeProvider = () => new Vector2Int(12, 8);
+		cam.ReevaluateSize();
+		bool small = cam.PlayerCentred;
+		SelfTest.Check("integration.auto-centre-follows-size", big && !small, "20x10=" + big + " 12x8=" + small);
+		PointerCamera.BuildingSizeProvider = () => new Vector2Int(17, 9);
+		yield return new WaitForSecondsRealtime(1.5f);
+		bool polled = cam.PlayerCentred;
+		PointerCamera.BuildingSizeProvider = provider;
+		yield return new WaitForSecondsRealtime(1.5f);
+		SelfTest.Check("integration.auto-centre-reevaluated-on-change", polled && cam.PlayerCentred == PointerMath.ShouldAutoCentre(size.x, size.y), "17x9 -> " + polled + ", back -> " + cam.PlayerCentred);
+		// Pointer state over the shared request channel (host loops back through NetHost).
+		const int fakeId = 987654;
+		PointerState fake = new PointerState { PlayerId = fakeId, Active = true, Arm = 7, Obstacles = false, WalkThrough = false, GroundX = 1f, GroundZ = 2f, TopX = 1f, TopZ = 2f };
+		bool sent = NetChannel.Notify(PointerNet.Op, PointerWire.Format(fake), "selftest");
+		yield return new WaitForSecondsRealtime(0.5f);
+		SelfTest.Check("integration.pointer-over-request-channel", sent && PointerRegistry.TryGetFresh(fakeId, Time.realtimeSinceStartup, out var got) && got.Arm == 7 && !got.Obstacles, "sent=" + sent + " authority=" + NetChannel.IsAuthority);
+		// Edit mode: camera back to the building framing, wheel/X ignored, pointer off, picking works.
+		PlayerView view = LocalPlayers.Local()[0];
+		int playerId = LocalPlayers.PlayerId(view);
+		LocalPointer.TestForceKeyboard = true;
+		PointerOptions.TestFacing = true;
+		LocalPointer.TestGround = LocalPlayers.Position(view) + Vector3.right * 2f;
+		LocalPointer.TestTop = LocalPointer.TestGround;
+		cam.SetZoomTarget(0.5f);
+		cam.PlayerCentred = true;
+		yield return new WaitForSecondsRealtime(3f);
+		bool liveBefore = cam.OwnCameraLive;
+		bool facingBefore = LocalPointer.TryGetFacingTarget(playerId, out _);
+		SelfTest.Check("integration.zoomed-centred-before-edit", liveBefore && facingBefore, "ownCamera=" + liveBefore + " facing=" + facingBefore);
+		yield return Shot("integration_zoomed_before_edit");
+		EditMode.RequestEnter();
+		yield return new WaitForSecondsRealtime(3f);
+		SelfTest.Check("integration.edit-active", EditMode.IsActive, "");
+		SelfTest.Check("integration.edit-restores-building-camera", cam.EditOverride && !cam.OwnCameraLive, "override=" + cam.EditOverride + " ownCamera=" + cam.OwnCameraLive + " zoom=" + cam.Zoom.ToString("0.00"));
+		SelfTest.Check("integration.edit-keeps-player-choice", Mathf.Approximately(cam.ZoomTarget, 0.5f) && cam.PlayerCentred, "zoomTarget=" + cam.ZoomTarget + " centred=" + cam.PlayerCentred);
+		SelfTest.Check("integration.edit-blocks-camera-input", UiBlockers.Any(), "modalFlag=" + UiBlockers.ModalFlagSet());
+		SelfTest.Check("integration.edit-facing-off", !LocalPointer.TryGetFacingTarget(playerId, out _) && LocalPointer.Suspended, "");
+		SelfTest.Check("integration.edit-pointer-state-inactive", !LocalPointer.Instance.BuildState(playerId).Active, "");
+		yield return new WaitForSecondsRealtime(0.5f);
+		PointerInteractionSystem.Decision d = Decision(playerId);
+		SelfTest.Check("integration.edit-no-pointer-targeting", !d.Overridden, Describe(d));
+		LayoutView layout = LayoutViews.FindRestaurant();
+		UnityEngine.Camera main = UnityEngine.Camera.main;
+		if (layout != null && main != null && EditMode.Session != null)
+		{
+			List<LayoutPosition> tiles = EditOps.InteriorTiles(layout.Builder.Blueprint).ToList();
+			LayoutPosition mid = tiles.OrderBy(t => Mathf.Abs(t.x - (float)tiles.Average(q => q.x)) + Mathf.Abs(t.y - (float)tiles.Average(q => q.y))).First();
+			Vector3 sp = main.WorldToScreenPoint(layout.transform.TransformPoint(new Vector3(mid.x + 0.1f, 0f, mid.y - 0.1f)));
+			bool onScreen = sp.z > 0f && sp.x >= 0f && sp.y >= 0f && sp.x <= Screen.width && sp.y <= Screen.height;
+			SelfTest.Check("integration.edit-picking-after-zoom", onScreen && EditPicker.Pick(main, sp, layout, TargetKind.Tile, useColliders: false) == EditTarget.Tile(mid), "tile=" + mid.x + "," + mid.y + " screen=" + sp);
+		}
+		else
+		{
+			Fail("integration.edit-picking-after-zoom", "no restaurant view / camera / session");
+		}
+		yield return Shot("integration_edit_camera");
+		EditMode.Exit(null);
+		yield return new WaitForSecondsRealtime(3f);
+		SelfTest.Check("integration.exit-restores-player-camera", !cam.EditOverride && cam.OwnCameraLive && cam.PlayerCentred, "ownCamera=" + cam.OwnCameraLive + " centred=" + cam.PlayerCentred);
+		SelfTest.Check("integration.exit-facing-back", LocalPointer.TryGetFacingTarget(playerId, out _), "");
+		cam.SetZoomTarget(1f);
+		cam.PlayerCentred = false;
+		Restore();
+		yield return new WaitForSecondsRealtime(2f);
+	}
+
+	/// <summary>Clears every test override (also used by the integration phase).</summary>
+	public static void Restore()
+	{
+		LocalPointer.TestGround = null;
+		LocalPointer.TestTop = null;
+		LocalPointer.TestForceKeyboard = false;
+		PointerOptions.TestFacing = null;
+		PointerOptions.TestArm = null;
+		PointerOptions.TestObstacles = null;
+		PointerOptions.TestWalkThrough = null;
+		PointerOptions.TestCentred = null;
+		PointerOptions.TestZoom = null;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+	}
+
+	private IEnumerator Guarded(IEnumerator step)
+	{
+		while (true)
+		{
+			object current;
+			try
+			{
+				if (!step.MoveNext())
+				{
+					yield break;
+				}
+				current = step.Current;
+			}
+			catch (Exception ex)
+			{
+				Fail("exception", ex.GetType().Name + ": " + ex.Message.Replace('\n', ' '));
+				Debug.LogError("[FreeBuild] Pointer self-test step failed: " + ex);
+				yield break;
+			}
+			yield return current;
+		}
+	}
+
+	public static bool Ready()
+	{
+		World world = PointerNet.GameWorld;
+		if (!PointerNet.Simulates(world) || LocalPlayers.Local().Count == 0 || UnityEngine.Camera.main == null)
+		{
+			return false;
+		}
+		if (world.GetExistingSystem<PointerInteractionSystem>() == null || world.GetExistingSystem<TileManager>() == null)
+		{
+			return false;
+		}
+		EntityQuery layout = world.EntityManager.CreateEntityQuery(typeof(SLayout));
+		bool has = !layout.IsEmptyIgnoreFilter;
+		layout.Dispose();
+		return has && UnityEngine.Object.FindObjectsOfType<LayoutView>().Any((LayoutView v) => v != null && v.IsInitialised && v.Builder != null);
+	}
+
+	/// <summary>Offline checks (any scene).</summary>
+	public static void PureChecks()
+	{
+		Check("math_chebyshev_8_neighbours", PointerMath.Chebyshev(0, 0, 1, 1) == 1 && PointerMath.Chebyshev(0, 0, 2, 1) == 2, "");
+		Check("math_arm_clamp", PointerMath.ClampArm(0) == 1 && PointerMath.ClampArm(11) == 10, "");
+		Check("math_line_reach_wall", !PointerMath.LineReach(0, 0, 3, 0, (int ax, int ay, int bx, int by) => !(ax == 1 && bx == 2)), "a wall between x=1 and x=2 blocks the line");
+		Check("math_zoom_step", Mathf.Abs(PointerMath.ZoomStep(1f, 1f) - 0.9f) < 0.001f && PointerMath.ZoomStep(1f, 100f) == PointerMath.MinZoom && PointerMath.ZoomStep(1f, -100f) == PointerMath.MaxZoom, "");
+		PointerState s = new PointerState
+		{
+			PlayerId = 7,
+			Active = true,
+			Arm = 4,
+			Obstacles = false,
+			WalkThrough = true,
+			GroundX = 1.5f,
+			GroundZ = -2.25f,
+			TopX = 1.25f,
+			TopZ = -2f
+		};
+		Check("wire_roundtrip", PointerWire.TryParse(PointerWire.Format(s), out var r) && r.SameTargetAs(s) && r.Arm == 4 && r.WalkThrough && !r.Obstacles, PointerWire.Format(s));
+		bool l10n = true;
+		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		{
+			foreach (string key in new string[6] { "title", "facing", "arm", "obstacles", "walk", "zoom" })
+			{
+				l10n &= !string.IsNullOrEmpty(PointerL10n.T(key, lang)) && PointerL10n.T(key, lang) != key;
+			}
+		}
+		Check("l10n_en_zh_ru_de", l10n, "current=" + PointerL10n.Current);
+		Check("auto_centre_threshold_16x12", !PointerMath.ShouldAutoCentre(16, 12) && PointerMath.ShouldAutoCentre(17, 12) && PointerMath.ShouldAutoCentre(16, 13), "");
+		Check("transport_uses_shared_channel", PointerNet.ClientTransport is ChannelPointerTransport && PointerNet.Op == "ptr.state", PointerNet.ClientTransport?.GetType().Name);
+		NetBatch batch = new NetBatch();
+		batch.Items.Add(new NetMessage { Kind = NetMessage.Request, Id = "", Op = PointerNet.Op, Payload = PointerWire.Format(s), Sender = "t" });
+		NetBatch back = NetBatch.Parse(batch.ToJson());
+		Check("wire_inside_channel_batch", back != null && back.Items.Count == 1 && back.Items[0].Op == PointerNet.Op && PointerWire.TryParse(back.Items[0].Payload, out var viaChannel) && viaChannel.SameTargetAs(s), "");
+		Write("INFO X key: not bound by the vanilla keyboard map (Controllers.Maps.NewKeyboard binds P/O/K/L, WASD, arrows, space, escape, enter); user rebinding is not checked");
+	}
+
+	// ---------------- facing ----------------
+
+	private IEnumerator FacingChecks()
+	{
+		PlayerView view = LocalPlayers.Local()[0];
+		Transform root = FacingPatch.Root(LocalPlayers.Movement(view)) ?? view.transform;
+		Vector3 p = LocalPlayers.Position(view);
+		Vector3[] dirs = new Vector3[4]
+		{
+			Vector3.right,
+			Vector3.forward,
+			Vector3.left,
+			Vector3.back
+		};
+		string[] names = new string[4] { "east", "north", "west", "south" };
+		for (int i = 0; i < dirs.Length; i++)
+		{
+			LocalPointer.TestGround = p + dirs[i] * 3f;
+			LocalPointer.TestTop = LocalPointer.TestGround;
+			yield return new WaitForSecondsRealtime(0.7f);
+			Vector3 f = root.forward;
+			f.y = 0f;
+			float angle = Vector3.Angle(f, dirs[i]);
+			Check("facing_follows_pointer_" + names[i], angle < 15f, "angle=" + angle.ToString("0.0"));
+			if (i == 0)
+			{
+				yield return Shot("facing_east.png");
+			}
+		}
+		PointerOptions.TestFacing = false;
+		LocalPointer.TestGround = p + Vector3.right * 3f;
+		Quaternion before = root.rotation;
+		yield return new WaitForSecondsRealtime(0.5f);
+		Check("facing_off_keeps_vanilla_rotation", Quaternion.Angle(before, root.rotation) < 1f, "option off: pointer no longer rotates the idle chef");
+		PointerOptions.TestFacing = true;
+		Write("INFO decoupled WASD movement (strafe/backwards) needs real key input and is not simulated here");
+	}
+
+	// ---------------- reach / target selection ----------------
+
+	private struct Scenario
+	{
+		public Vector2Int Player;
+
+		public Vector2Int Target;
+
+		public Entity Appliance;
+	}
+
+	private IEnumerator ReachChecks()
+	{
+		World world = PointerNet.GameWorld;
+		EntityManager em = world.EntityManager;
+		TileManager tiles = world.GetExistingSystem<TileManager>();
+		HashSet<Vector2Int> interior = InteriorTiles();
+		Dictionary<Vector2Int, Entity> appliances = new Dictionary<Vector2Int, Entity>();
+		HashSet<Vector2Int> busy = new HashSet<Vector2Int>();
+		EntityQuery q = em.CreateEntityQuery(typeof(CIsInteractive), typeof(CPosition));
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in all)
+			{
+				Vector3 pos = em.GetComponentData<CPosition>(e).Position;
+				Vector2Int t = new Vector2Int(PointerMath.RoundTile(pos.x), PointerMath.RoundTile(pos.z));
+				busy.Add(t);
+				if (em.HasComponent<CAppliance>(e) && !em.HasComponent<CHeldAppliance>(e) && em.GetComponentData<CAppliance>(e).Layer == OccupancyLayer.Default && !appliances.ContainsKey(t))
+				{
+					appliances[t] = e;
+				}
+			}
+		}
+		q.Dispose();
+		List<Vector2Int> free = interior.Where((Vector2Int t) => !busy.Contains(t) && tiles.GetPrimaryOccupant(new IntVector3(t.x, 0, t.y)) == Entity.Null && tiles.IsSuitableEmptyTile(new IntVector3(t.x, 0, t.y), allow_oob: false, allow_outside: false, allow_features: true)).ToList();
+		Write("INFO interior tiles=" + interior.Count + " free=" + free.Count + " table-height interactive appliances=" + appliances.Count);
+		Func<int, int, int, int, bool> step = (int ax, int ay, int bx, int by) => PointerReach.VanillaCanReach(tiles, ax, ay, bx, by);
+		Scenario? clear = null;
+		Scenario? walled = null;
+		foreach (Vector2Int p in free)
+		{
+			foreach (KeyValuePair<Vector2Int, Entity> a in appliances)
+			{
+				int d = PointerMath.Chebyshev(p.x, p.y, a.Key.x, a.Key.y);
+				if (d < 2 || d > 4)
+				{
+					continue;
+				}
+				bool reach = PointerMath.LineReach(p.x, p.y, a.Key.x, a.Key.y, step);
+				if (reach && !clear.HasValue && d >= 3)
+				{
+					clear = new Scenario
+					{
+						Player = p,
+						Target = a.Key,
+						Appliance = a.Value
+					};
+				}
+				else if (!reach && !walled.HasValue)
+				{
+					walled = new Scenario
+					{
+						Player = p,
+						Target = a.Key,
+						Appliance = a.Value
+					};
+				}
+			}
+			if (clear.HasValue && walled.HasValue)
+			{
+				break;
+			}
+		}
+		if (!clear.HasValue)
+		{
+			foreach (Vector2Int p in free)
+			{
+				foreach (KeyValuePair<Vector2Int, Entity> a in appliances)
+				{
+					int d = PointerMath.Chebyshev(p.x, p.y, a.Key.x, a.Key.y);
+					if (d == 2 && PointerMath.LineReach(p.x, p.y, a.Key.x, a.Key.y, step))
+					{
+						clear = new Scenario
+						{
+							Player = p,
+							Target = a.Key,
+							Appliance = a.Value
+						};
+						break;
+					}
+				}
+				if (clear.HasValue)
+				{
+					break;
+				}
+			}
+		}
+		PlayerView view = LocalPlayers.Local()[0];
+		int playerId = LocalPlayers.PlayerId(view);
+		if (clear.HasValue)
+		{
+			Scenario s = clear.Value;
+			Write("INFO reach scenario: chef " + s.Player + " appliance " + s.Target);
+			yield return Teleport(view, s.Player);
+			Check("teleport_host_position", HostTile(em, playerId) == s.Player, "host tile=" + HostTile(em, playerId));
+			PointAt(s.Target);
+			PointerOptions.TestArm = 1;
+			PointerOptions.TestObstacles = true;
+			yield return new WaitForSecondsRealtime(0.5f);
+			PointerInteractionSystem.Decision d1 = Decision(playerId);
+			Check("reach1_far_object_not_targeted", d1.Overridden && d1.Picked != Entity.Null && d1.Target == Entity.Null, Describe(d1));
+			PointerOptions.TestArm = 5;
+			yield return new WaitForSecondsRealtime(0.5f);
+			PointerInteractionSystem.Decision d5 = Decision(playerId);
+			Check("reach5_far_object_targeted", d5.Target != Entity.Null, Describe(d5));
+			Entity attempt = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)).Target : Entity.Null;
+			Check("attempting_interaction_target_written", attempt != Entity.Null && attempt == d5.Target, "CAttemptingInteraction.Target=" + attempt);
+			bool highlighted = d5.Target != Entity.Null && em.Exists(d5.Target) && em.HasComponent<CBeingLookedAt>(d5.Target) && em.GetComponentData<CBeingLookedAt>(d5.Target).Interactor == PlayerEntity(em, playerId);
+			Check("highlight_marker_on_target", highlighted, "CBeingLookedAt on the pointed appliance");
+			yield return Shot("reach5_target.png");
+			List<Vector2Int> neighbours = free.Where((Vector2Int t) => t != s.Player && PointerMath.Chebyshev(t.x, t.y, s.Player.x, s.Player.y) == 1 && step(s.Player.x, s.Player.y, t.x, t.y)).ToList();
+			if (neighbours.Count > 0)
+			{
+				Vector2Int empty = neighbours[0];
+				PointAt(empty);
+				yield return new WaitForSecondsRealtime(0.5f);
+				PointerInteractionSystem.Decision de = Decision(playerId);
+				Check("empty_floor_no_target", de.Overridden && de.Target == Entity.Null, Describe(de));
+				Check("empty_floor_location_is_pointed_tile", PointerMath.RoundTile(de.Location.x) == empty.x && PointerMath.RoundTile(de.Location.z) == empty.y, "location=" + de.Location);
+			}
+			else
+			{
+				Fail("empty_floor_no_target", "no free neighbour tile next to the scenario tile");
+			}
+		}
+		else
+		{
+			Fail("reach_scenario_found", "no free tile 2-4 tiles from a table-height appliance with a clear line");
+		}
+		if (walled.HasValue)
+		{
+			Scenario s = walled.Value;
+			Write("INFO wall scenario: chef " + s.Player + " appliance " + s.Target);
+			yield return Teleport(view, s.Player);
+			PointAt(s.Target);
+			PointerOptions.TestArm = 5;
+			PointerOptions.TestObstacles = true;
+			yield return new WaitForSecondsRealtime(0.5f);
+			PointerInteractionSystem.Decision dw = Decision(playerId);
+			Check("wall_blocks_reach_when_obstacles_on", dw.Overridden && dw.Picked != Entity.Null && dw.Target == Entity.Null, Describe(dw));
+			PointerOptions.TestObstacles = false;
+			yield return new WaitForSecondsRealtime(0.5f);
+			PointerInteractionSystem.Decision dn = Decision(playerId);
+			Check("wall_ignored_when_obstacles_off", dn.Target != Entity.Null, Describe(dn));
+			yield return Shot("reach_through_wall.png");
+			PointerOptions.TestObstacles = true;
+		}
+		else
+		{
+			Fail("wall_scenario_found", "no appliance 2-4 tiles away behind a wall from a free tile");
+		}
+		PointerOptions.TestArm = 1;
+	}
+
+	// ---------------- walk through walls ----------------
+
+	private IEnumerator WalkChecks()
+	{
+		World world = PointerNet.GameWorld;
+		TileManager tiles = world.GetExistingSystem<TileManager>();
+		LayoutView layout = UnityEngine.Object.FindObjectsOfType<LayoutView>().First((LayoutView v) => v != null && v.IsInitialised && v.Builder != null);
+		HashSet<Vector2Int> interior = InteriorTiles();
+		Vector2Int from = default(Vector2Int);
+		Vector2Int to = default(Vector2Int);
+		bool found = false;
+		foreach (Wall wall in layout.Builder.Walls)
+		{
+			if (wall.IsExternal || wall.Collider == null || !wall.Collider.enabled)
+			{
+				continue;
+			}
+			Vector2Int a = new Vector2Int(Mathf.RoundToInt(wall.Tile1.x), Mathf.RoundToInt(wall.Tile1.y));
+			Vector2Int b = new Vector2Int(Mathf.RoundToInt(wall.Tile2.x), Mathf.RoundToInt(wall.Tile2.y));
+			if (interior.Contains(a) && interior.Contains(b) && Free(tiles, a) && Free(tiles, b) && PointerMath.Chebyshev(a.x, a.y, b.x, b.y) == 1)
+			{
+				from = a;
+				to = b;
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+		{
+			Fail("walk_scenario_found", "no interior wall with free tiles on both sides");
+			yield break;
+		}
+		Write("INFO wall scenario: " + from + " -> " + to);
+		PlayerView view = LocalPlayers.Local()[0];
+		Rigidbody body = FacingPatch.Body(LocalPlayers.Movement(view));
+		if (body == null)
+		{
+			Fail("walk_rigidbody", "no rigidbody on the local chef");
+			yield break;
+		}
+		Vector3 dir = new Vector3(to.x - from.x, 0f, to.y - from.y).normalized;
+		PointerOptions.TestWalkThrough = false;
+		LocalPointer.Instance.MaintainWalkThrough(force: true);
+		yield return Teleport(view, from);
+		yield return Push(body, dir, 1.2f);
+		Vector2Int afterBlocked = Tile(LocalPlayers.Position(view));
+		Check("wall_blocks_when_walkthrough_off", afterBlocked == from, "ended on " + afterBlocked);
+		PointerOptions.TestWalkThrough = true;
+		LocalPointer.Instance.MaintainWalkThrough(force: true);
+		Check("walkthrough_ignores_wall_colliders", LocalPointer.Instance.WallPairsIgnored > 0, "ignored pairs=" + LocalPointer.Instance.WallPairsIgnored);
+		yield return Teleport(view, from);
+		yield return Push(body, dir, 1.2f);
+		Vector2Int afterWalk = Tile(LocalPlayers.Position(view));
+		Check("walkthrough_crosses_wall", (afterWalk - from).x * (to - from).x + (afterWalk - from).y * (to - from).y >= 1, "ended on " + afterWalk);
+		yield return Shot("walkthrough.png");
+		Bounds bounds = GameInfo.GetCurrentPlayableBounds(expand_slightly: false, contract_slightly: true);
+		body.position = new Vector3(bounds.max.x + 25f, 0f, bounds.max.z + 25f);
+		yield return new WaitForFixedUpdate();
+		yield return new WaitForFixedUpdate();
+		yield return new WaitForFixedUpdate();
+		Vector3 clamped = body.position;
+		Check("walkthrough_kept_in_playable_bounds", bounds.Contains(new Vector3(clamped.x, bounds.center.y, clamped.z)), "position=" + clamped + " bounds=" + bounds);
+		PointerOptions.TestWalkThrough = false;
+		LocalPointer.Instance.MaintainWalkThrough(force: true);
+		Check("walkthrough_off_restores_collisions", LocalPointer.Instance.WallPairsIgnored == 0, "");
+		yield return Teleport(view, from);
+	}
+
+	private static IEnumerator Push(Rigidbody body, Vector3 dir, float seconds)
+	{
+		float end = Time.realtimeSinceStartup + seconds;
+		while (Time.realtimeSinceStartup < end)
+		{
+			body.velocity = dir * 3f;
+			yield return new WaitForFixedUpdate();
+		}
+		body.velocity = Vector3.zero;
+		yield return new WaitForSecondsRealtime(0.3f);
+	}
+
+	// ---------------- camera ----------------
+
+	private IEnumerator CameraChecks()
+	{
+		PointerCamera cam = PointerCamera.Instance;
+		if (cam == null)
+		{
+			Fail("camera_component", "PointerCamera missing");
+			yield break;
+		}
+		Vector2Int size = PointerCamera.BuildingSizeProvider();
+		Write("INFO building size=" + size.x + "x" + size.y + " auto player-centred expected=" + PointerMath.ShouldAutoCentre(size.x, size.y) + " current=" + cam.PlayerCentred);
+		cam.PlayerCentred = false;
+		cam.SetZoomTarget(1f);
+		yield return new WaitForSecondsRealtime(3f);
+		yield return Shot("camera_vanilla.png");
+		Check("camera_vanilla_when_idle", !cam.OwnCameraLive, "zoom 1 + building-centred uses the game camera");
+		cam.SetZoomTarget(0.5f);
+		yield return new WaitForSecondsRealtime(3f);
+		float baseDistance = cam.LastBaseDistance;
+		Check("zoom_in_changes_distance", cam.OwnCameraLive && Mathf.Abs(cam.LastDistance - baseDistance * 0.5f) < baseDistance * 0.08f, "base=" + baseDistance.ToString("0.0") + " distance=" + cam.LastDistance.ToString("0.0"));
+		UnityEngine.Camera main = UnityEngine.Camera.main;
+		float actual = (main.transform.position - cam.LastFocus).magnitude;
+		Check("zoom_applied_to_main_camera", Mathf.Abs(actual - cam.LastDistance) < Mathf.Max(1f, cam.LastDistance * 0.15f), "main camera distance=" + actual.ToString("0.0"));
+		yield return Shot("zoom_in.png");
+		cam.SetZoomTarget(100f);
+		Check("zoom_clamped_max", Mathf.Approximately(cam.ZoomTarget, PointerMath.MaxZoom), "target=" + cam.ZoomTarget);
+		yield return new WaitForSecondsRealtime(3f);
+		Check("zoom_out_within_limits", cam.LastDistance <= PointerCamera.MaxDistance + 0.01f && cam.LastDistance > baseDistance, "distance=" + cam.LastDistance.ToString("0.0"));
+		yield return Shot("zoom_out.png");
+		cam.SetZoomTarget(0.001f);
+		Check("zoom_clamped_min", Mathf.Approximately(cam.ZoomTarget, PointerMath.MinZoom), "target=" + cam.ZoomTarget);
+		yield return new WaitForSecondsRealtime(2f);
+		Check("zoom_in_within_limits", cam.LastDistance >= PointerCamera.MinDistance - 0.01f, "distance=" + cam.LastDistance.ToString("0.0"));
+		cam.SetZoomTarget(1f);
+		yield return new WaitForSecondsRealtime(2f);
+		PlayerView view = LocalPlayers.Local()[0];
+		bool before = cam.PlayerCentred;
+		cam.ToggleCentred();
+		Check("x_toggle_switches_mode", cam.PlayerCentred != before, "player-centred=" + cam.PlayerCentred);
+		yield return new WaitForSecondsRealtime(3.5f);
+		Vector3 player = LocalPlayers.Position(view);
+		float off = ScreenCentreOffset(player);
+		Check("player_centred_keeps_chef_centred", cam.PlayerCentred && off < 0.75f, "screen-centre ground point to chef=" + off.ToString("0.00"));
+		yield return Shot("player_centred.png");
+		cam.ToggleCentred();
+		Check("x_toggle_back_to_building", cam.PlayerCentred == before, "player-centred=" + cam.PlayerCentred);
+		PointerOptions.TestCentred = false;
+		yield return null;
+		yield return null;
+		bool wasCentred = cam.PlayerCentred;
+		cam.ToggleCentred();
+		Check("x_does_nothing_when_feature_off", !cam.PlayerCentred && !wasCentred, "");
+		PointerOptions.TestCentred = true;
+		bool any = UiBlockers.Any();
+		Write("INFO ui blockers now=" + any + " pointerOverUi=" + UiBlockers.PointerOverUi() + " modalFlag=" + UiBlockers.ModalFlagSet() + " localInputBlocked=" + UiBlockers.LocalInputBlocked());
+		yield return new WaitForSecondsRealtime(2f);
+	}
+
+	private static float ScreenCentreOffset(Vector3 player)
+	{
+		UnityEngine.Camera main = UnityEngine.Camera.main;
+		Ray ray = main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+		if (!PointerMath.RayPlaneY(ray.origin.x, ray.origin.y, ray.origin.z, ray.direction.x, ray.direction.y, ray.direction.z, 0f, out var x, out var z))
+		{
+			return float.MaxValue;
+		}
+		return new Vector2(x - player.x, z - player.z).magnitude;
+	}
+
+	// ---------------- helpers ----------------
+
+	private static HashSet<Vector2Int> InteriorTiles()
+	{
+		HashSet<Vector2Int> set = new HashSet<Vector2Int>();
+		foreach (LayoutView view in UnityEngine.Object.FindObjectsOfType<LayoutView>())
+		{
+			if (view == null || !view.IsInitialised || view.Builder?.Blueprint?.Tiles == null)
+			{
+				continue;
+			}
+			foreach (KeyValuePair<LayoutPosition, Room> tile in view.Builder.Blueprint.Tiles)
+			{
+				if (LayoutHelpers.IsInside(tile.Value))
+				{
+					set.Add(new Vector2Int(tile.Key.x, tile.Key.y));
+				}
+			}
+		}
+		return set;
+	}
+
+	private static bool Free(TileManager tiles, Vector2Int t)
+	{
+		return tiles.GetPrimaryOccupant(new IntVector3(t.x, 0, t.y)) == Entity.Null;
+	}
+
+	private static Vector2Int Tile(Vector3 p)
+	{
+		return new Vector2Int(PointerMath.RoundTile(p.x), PointerMath.RoundTile(p.z));
+	}
+
+	private static void PointAt(Vector2Int t)
+	{
+		LocalPointer.TestGround = new Vector3(t.x, 0f, t.y);
+		LocalPointer.TestTop = LocalPointer.TestGround;
+	}
+
+	private static IEnumerator Teleport(PlayerView view, Vector2Int t)
+	{
+		Vector3 p = new Vector3(t.x, 0f, t.y);
+		PlayerMovementComponent movement = LocalPlayers.Movement(view);
+		Rigidbody body = FacingPatch.Body(movement);
+		Transform root = FacingPatch.Root(movement);
+		if (body != null)
+		{
+			body.velocity = Vector3.zero;
+			body.position = p;
+		}
+		if (root != null)
+		{
+			root.position = p;
+		}
+		yield return new WaitForSecondsRealtime(0.6f);
+	}
+
+	private static Entity PlayerEntity(EntityManager em, int playerId)
+	{
+		EntityQuery q = em.CreateEntityQuery(typeof(CPlayer));
+		try
+		{
+			using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+			foreach (Entity e in all)
+			{
+				if (em.GetComponentData<CPlayer>(e).ID == playerId)
+				{
+					return e;
+				}
+			}
+		}
+		finally
+		{
+			q.Dispose();
+		}
+		return Entity.Null;
+	}
+
+	private static Vector2Int HostTile(EntityManager em, int playerId)
+	{
+		Entity e = PlayerEntity(em, playerId);
+		return e == Entity.Null ? new Vector2Int(int.MinValue, int.MinValue) : Tile(em.GetComponentData<CPosition>(e).Position);
+	}
+
+	private static PointerInteractionSystem.Decision Decision(int playerId)
+	{
+		PointerInteractionSystem.LastDecisions.TryGetValue(playerId, out var d);
+		if (Time.frameCount - d.Frame > 30)
+		{
+			d.Overridden = false;
+		}
+		return d;
+	}
+
+	private static string Describe(PointerInteractionSystem.Decision d)
+	{
+		return "overridden=" + d.Overridden + " picked=" + d.Picked + " target=" + d.Target + " location=" + d.Location;
+	}
+
+	private static IEnumerator Shot(string name)
+	{
+		return SelfTest.Shot("ptr-" + Path.GetFileNameWithoutExtension(name).Replace('_', '-'));
+	}
+
+	private static void Check(string name, bool ok, string detail)
+	{
+		SelfTest.Check("pointer." + name, ok, detail);
+	}
+
+	private static void Pass(string name, string detail)
+	{
+		SelfTest.Check(name.StartsWith("pointer.") ? name : "pointer." + name, ok: true, detail);
+	}
+
+	private static void Fail(string name, string detail)
+	{
+		SelfTest.Check(name.StartsWith("pointer.") ? name : "pointer." + name, ok: false, detail);
+	}
+
+	private static void Write(string line)
+	{
+		SelfTest.Line(line);
+	}
+}

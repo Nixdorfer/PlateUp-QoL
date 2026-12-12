@@ -14,7 +14,7 @@ namespace RestaurantFreeBuild;
 /// <summary>
 /// Generic client→host request channel ("carrier channel", see research multiplayer.md).
 ///
-/// Any player calls <see cref="Send"/>; the host runs the handler registered for the op inside
+/// Any player calls <see cref="Send"/> (or <see cref="Notify"/> for fire-and-forget state); the host runs the handler registered for the op inside
 /// its ECS update and answers with <see cref="NetRequest.Reply"/>. The host can broadcast
 /// state to everyone with <see cref="Push"/>; players listen with <see cref="Subscribe"/>.
 ///
@@ -42,6 +42,11 @@ public static class NetChannel
 	private static readonly Dictionary<string, (Action<NetMessage> callback, float sent)> Pending = new Dictionary<string, (Action<NetMessage>, float)>();
 
 	internal static readonly Queue<NetMessage> Outbox = new Queue<NetMessage>();
+
+	/// <summary>Latest fire-and-forget notification per coalescing key (see <see cref="Notify"/>).</summary>
+	internal static readonly Dictionary<string, NetMessage> Coalesced = new Dictionary<string, NetMessage>();
+
+	internal static readonly List<string> CoalescedOrder = new List<string>();
 
 	private static int Counter;
 
@@ -134,6 +139,74 @@ public static class NetChannel
 		return msg.Id;
 	}
 
+	/// <summary>
+	/// Fire-and-forget request: no reply, no pending entry, no timeout. Messages with the same
+	/// <paramref name="coalesceKey"/> that have not left yet are replaced by the newest one, so
+	/// high-rate state (e.g. a player's pointer) never floods the channel. Handlers must not reply.
+	/// Returns false when the channel is down.
+	/// </summary>
+	public static bool Notify(string op, string payload, string coalesceKey = null)
+	{
+		if (!Connected)
+		{
+			return false;
+		}
+		NetMessage msg = new NetMessage
+		{
+			Kind = NetMessage.Request,
+			Id = "",
+			Op = op,
+			Payload = payload ?? "",
+			Sender = LocalSender
+		};
+		if (IsAuthority)
+		{
+			NetHost.Current.Receive(msg);
+			return true;
+		}
+		return QueueNotification(msg, coalesceKey);
+	}
+
+	internal static bool QueueNotification(NetMessage msg, string coalesceKey)
+	{
+		string key = msg.Op + "|" + (coalesceKey ?? "");
+		if (!Coalesced.ContainsKey(key))
+		{
+			if (CoalescedOrder.Count >= 64)
+			{
+				return false;
+			}
+			CoalescedOrder.Add(key);
+		}
+		Coalesced[key] = msg;
+		return true;
+	}
+
+	/// <summary>Client: takes queued notifications and requests for one outgoing batch.</summary>
+	internal static NetBatch TakeOutgoing(int max)
+	{
+		if (Outbox.Count == 0 && CoalescedOrder.Count == 0)
+		{
+			return null;
+		}
+		NetBatch batch = new NetBatch();
+		while (CoalescedOrder.Count > 0 && batch.Items.Count < max)
+		{
+			string key = CoalescedOrder[0];
+			CoalescedOrder.RemoveAt(0);
+			if (Coalesced.TryGetValue(key, out NetMessage m))
+			{
+				Coalesced.Remove(key);
+				batch.Items.Add(m);
+			}
+		}
+		while (Outbox.Count > 0 && batch.Items.Count < max)
+		{
+			batch.Items.Add(Outbox.Dequeue());
+		}
+		return batch;
+	}
+
 	/// <summary>Host only: broadcasts a message on a topic to every player (delivered locally at once).</summary>
 	public static void Push(string topic, string payload)
 	{
@@ -155,9 +228,13 @@ public static class NetChannel
 	internal static void Dispatch(NetMessage req)
 	{
 		NetRequest request = new NetRequest(req);
+		bool notification = string.IsNullOrEmpty(req.Id);
 		if (!Handlers.TryGetValue(req.Op ?? "", out Action<NetRequest> handler))
 		{
-			request.Reply(ok: false, null, "Unknown request: " + req.Op);
+			if (!notification)
+			{
+				request.Reply(ok: false, null, "Unknown request: " + req.Op);
+			}
 			return;
 		}
 		try
@@ -167,7 +244,7 @@ public static class NetChannel
 		catch (Exception ex)
 		{
 			Debug.LogException(ex);
-			if (!request.Replied)
+			if (!request.Replied && !notification)
 			{
 				request.Reply(ok: false, null, ex.Message);
 			}
@@ -261,6 +338,55 @@ public static class NetChannel
 				Ok = false,
 				Error = "timeout"
 			});
+		}
+	}
+
+	/// <summary>Offline test: notifications are coalesced per key, carry no id and get no reply.</summary>
+	public static void RunNotifyTests()
+	{
+		Coalesced.Clear();
+		CoalescedOrder.Clear();
+		try
+		{
+			NetMessage Make(string payload) => new NetMessage { Kind = NetMessage.Request, Id = "", Op = "test.notify", Payload = payload, Sender = LocalSender };
+			QueueNotification(Make("a1"), "a");
+			QueueNotification(Make("b1"), "b");
+			QueueNotification(Make("a2"), "a");
+			NetBatch batch = TakeOutgoing(32);
+			if (batch == null || batch.Items.Count != 2 || batch.Items[0].Payload != "a2" || batch.Items[1].Payload != "b1")
+			{
+				throw new Exception("Notifications not coalesced: " + (batch == null ? "null" : string.Join(",", batch.Items.ConvertAll(m => m.Payload))));
+			}
+			if (TakeOutgoing(32) != null)
+			{
+				throw new Exception("Notification queue not drained");
+			}
+			NetBatch back = NetBatch.Parse(batch.ToJson());
+			if (back == null || !string.IsNullOrEmpty(back.Items[0].Id) || back.Items[0].Payload != "a2")
+			{
+				throw new Exception("Notification JSON roundtrip");
+			}
+			string got = null;
+			bool replied = false;
+			RegisterHandler("test.notify", r =>
+			{
+				got = r.Payload;
+				r.Reply(ok: true);
+				replied = r.Replied;
+			});
+			Dispatch(back.Items[0]);
+			Handlers.Remove("test.notify");
+			if (got != "a2" || replied)
+			{
+				throw new Exception("Notification not dispatched or replied to");
+			}
+			Dispatch(Make("unknown-op-is-silent"));
+		}
+		finally
+		{
+			Coalesced.Clear();
+			CoalescedOrder.Clear();
+			Handlers.Remove("test.notify");
 		}
 	}
 
@@ -382,9 +508,12 @@ public sealed class NetRequest
 		Message = message;
 	}
 
+	/// <summary>True for <see cref="NetChannel.Notify"/> messages (they get no reply).</summary>
+	public bool IsNotification => string.IsNullOrEmpty(Message.Id);
+
 	public void Reply(bool ok, string payload = null, string error = null)
 	{
-		if (Replied)
+		if (Replied || IsNotification)
 		{
 			return;
 		}
@@ -545,14 +674,14 @@ public class ChannelView : ResponsiveObjectView<AchievementDistributionView.View
 	public override bool HasStateUpdate(out IResponseData state)
 	{
 		state = null;
-		if (Current != this || NetChannel.Outbox.Count == 0)
+		if (Current != this)
 		{
 			return false;
 		}
-		NetBatch batch = new NetBatch();
-		while (NetChannel.Outbox.Count > 0 && batch.Items.Count < 32)
+		NetBatch batch = NetChannel.TakeOutgoing(32);
+		if (batch == null || batch.Items.Count == 0)
 		{
-			batch.Items.Add(NetChannel.Outbox.Dequeue());
+			return false;
 		}
 		state = new NameplateView.ResponseData
 		{

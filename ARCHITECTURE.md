@@ -1,7 +1,8 @@
 # Architecture / 架构
 
 Restaurant FreeBuild = an in-map layout editor (local, per player) + a host-side construction
-authority + a small client→host request channel.
+authority + a small client→host request channel + pointer facing / reach / walk-through / camera
+features (local per player, interaction target chosen on the host).
 
 ```mermaid
 flowchart LR
@@ -23,6 +24,25 @@ flowchart LR
   LN -- LayoutView.InitialViewData --> RLP[ReceiveLayoutPatch<br/>clients rebuild]
 ```
 
+```mermaid
+flowchart LR
+  subgraph Every player
+    LP[LocalPointer<br/>mouse → ground / table plane] --> FP[FacingPatch<br/>chef faces pointer]
+    LP -- PointerState --> PN[PointerNet]
+    Cam[PointerCamera<br/>wheel zoom · X centring] --> BI[BuildingInfo<br/>indoor size + Changed]
+    Cam --> UB[UiBlockers]
+    EM2[EditMode.IsActive / CapturesMouse] -. suspends .-> LP
+    EM2 -. vanilla framing, input ignored .-> Cam
+    UB --> EM2
+    Opt[PointerOptions<br/>PreferenceSystem] --> LP
+    Opt --> Cam
+  end
+  PN -- host: direct --> PR[PointerRegistry]
+  PN -- client: NetChannel.Notify ptr.state --> NH2[NetHost] --> PR
+  PR --> PIS[PointerInteractionSystem<br/>host: rewrite target after AttemptInteraction]
+  PR --> Reach[PointerReach<br/>arm length, walls]
+```
+
 ## Modules / 模块
 
 | File | Responsibility |
@@ -42,7 +62,18 @@ flowchart LR
 | `FreeBuildService.cs` | FreeBuild ops on the channel (`fb.apply`, `fb.undoall`, `fb.costs`, `fb.getstate`) and the pushed `HostState` (ready, costs, balance, undo-all refund, busy, digest). |
 | `ConstructionSystem.cs` | Host-only ECS system: jobs queue, validation, costs, backups, apply + broadcast, night origin for "Undo all", state push. |
 | `LayoutGeometry.cs`, `LayoutNetwork.cs`, `ReceiveLayoutPatch.cs`, patches | Geometry rebuild, host→client layout broadcast, client rebuild, vanilla hooks (walls, floor markers, reachability, cleanup). |
-| `SelfTest.cs` | `--freebuild-selftest` in-game test (inert without the argument). |
+| `Pointer/LocalPointer.cs` | Local driver: mouse → world (floor plane and table-top plane y = 0.8), publishes each local keyboard player's `PointerState`, walk-through-walls collision ignores, keeps the chef inside the playable bounds. `Suspended` = `EditMode.IsActive` (facing and targeting off while editing). |
+| `Pointer/FacingPatch.cs` | Prefix on `PlayerWalkingComponent.UpdateMovement`: keyboard + mouse chef faces the pointer, WASD moves independently. |
+| `Pointer/PointerInteraction.cs` | Host: after vanilla `AttemptInteraction`, rewrites the target to the object under the player's pointer (arm length, walls); widens reach only inside the appliance pick-up / drop systems. |
+| `Pointer/PointerTransport.cs` | `PointerNet`: host writes `PointerRegistry` directly; clients send `PointerWire` text with `NetChannel.Notify("ptr.state", …, playerId)` (20 Hz on change, 2 Hz heartbeat, coalesced per player); the host handler calls `PointerNet.Receive`. Stale after 2 s → vanilla. |
+| `Pointer/PointerMath.cs` | Pure maths (distance, line-of-reach, zoom steps, auto-centre threshold, wire format, registry); offline tests in `tests/PointerMathTests`. |
+| `Pointer/PointerFeature.cs` | Applies the pointer patches one by one (a missing target only disables that feature), registers the channel handler, adds `EditMode.CapturesMouse` to `UiBlockers.Extra`. |
+| `Camera/PointerCamera.cs` | Own Cinemachine virtual camera (game priority + 50): wheel zoom (0.4–2.2 × vanilla distance), building- / player-centred (X), auto player-centred when the indoor size from `BuildingInfo` exceeds 16 × 12 (re-evaluated on `BuildingInfo.Changed` and by a 1 s poll). Off (pure vanilla camera) at zoom 1 + building-centred. |
+| `Camera/UiBlockers.cs` | Whether wheel / X belong to UI: pointer over uGUI, text field, IMGUI, locked/consumed local input, FreeBuild edit mode, other mods' open flags by reflection. |
+| `Options/PointerOptions.cs` | PreferenceSystem menu (main + pause menu, "Restaurant Free Build"), texts rebuilt when the game language changes; defaults without PreferenceSystem. |
+| `Pointer/PointerL10n.cs` | Facade over `UiText` rows `ptr.*`. |
+| `L10n.cs` | Host / validation messages produced as Russian source text, translated on the receiving player (en / de / zh per row). |
+| `SelfTest.cs`, `Pointer/PointerSelfTest.cs` | `--freebuild-selftest` in-game test (inert without the argument); `--freebuild-pointer-selftest` = pointer-only sub-mode. |
 
 ## Key decisions / 关键决策
 
@@ -62,6 +93,10 @@ flowchart LR
 | Save / load | Everything lives in the layout entity (`CLayoutRoomTile`, `CLayoutFeature`, `CBounds`, `CFrontDoorMarker`) and in appliance positions, all saved by the game; camera markers are recreated from `CBounds` by `CreateNewKitchen` on load. |
 | Ready | Host + restaurant + night + players present, as before. Clients learn it from the pushed state (stale after 10 s). |
 | Picking | Edge tools: first wall/door colliders under the builder parent (half-tile key → edge), then the floor plane and the nearest edge of the tile. Tile tools: floor plane. In Draft view colliders are skipped (real walls are hidden). |
+| Edit mode vs camera | While `EditMode.IsActive` the pointer camera eases back to the vanilla building framing (zoom 1, building-centred) and ignores wheel / X; the player's `ZoomTarget` and `PlayerCentred` are kept and return on exit. Chosen over "picking with a zoomed camera" because the editor has no pan, so a zoomed or player-centred view could hide parts of the lot. Picking itself uses `Camera.main` and works with any pose. |
+| Edit mode vs pointer | `LocalPointer.Suspended` (= edit mode) → no facing, and the published `PointerState.Active` is false, so the host keeps vanilla targeting for that player. |
+| Building size for the camera | Indoor bounding box (`BuildingInfo.IndoorWidth/IndoorHeight`), not the lot: vanilla lots carry an outdoor margin, which would make normal restaurants exceed 16 × 12. Outside a restaurant (HQ) the camera measures the LayoutView itself. |
+| Pointer transport | Fire-and-forget `NetChannel.Notify` (no id, no pending entry, no reply; newest message per player replaces an unsent older one). Player id is self-reported (co-op trust). |
 | Visual safety | All overlays/ghosts are separate root objects without colliders, never under the `LayoutView`; real renderers are only hidden with `forceRenderingOff` and restored on exit. |
 
 ## Extending / 扩展
@@ -71,22 +106,26 @@ flowchart LR
 | New tool | Subclass `EditTool` (override `Drag` / `Affected` if needed), register with `EditTools.Register`; the HUD groups tools by `GroupKey` (two per row) and assigns hotkeys by order (1–9). Add texts to `UiText`. |
 | New kind of change | Add an op kind to `EditOps` (`Diff`, `Apply`, `Encode`/`Decode` use a one-letter kind), extend `LayoutDigest` if the change is not yet covered (tile positions, inside/outside and the front door already are), price it in `ConstructionCosts.Quote`, validate it in `Shape.ValidateChange`. |
 | Camera / anything that needs the building size | `BuildingInfo.Width/Height/IndoorWidth/IndoorHeight/LotWorldBounds/IndoorWorldBounds`, `BuildingInfo.Changed`. |
-| Another client→host feature | `NetChannel.RegisterHandler("my.op", req => { … req.Reply(true, json); })` on every player at load, `NetChannel.Send("my.op", json, reply => …)` anywhere. Use a distinct op prefix. |
+| Another client→host feature | `NetChannel.RegisterHandler("my.op", req => { … req.Reply(true, json); })` on every player at load, `NetChannel.Send("my.op", json, reply => …)` anywhere; for high-rate state without reply use `NetChannel.Notify("my.op", payload, coalesceKey)`. Use a distinct op prefix (`fb.*` editor, `ptr.*` pointer). |
+| Another camera / input feature that must stay out of the editor's way | Check `EditMode.IsActive` (editor open) or `EditMode.CapturesMouse` (open or pointer over its HUD), or add a hook to `UiBlockers.Extra`. |
 
 ## Self-test / 自测
 
-Run the game with `--freebuild-selftest` (optionally `--freebuild-selftest-quit`). Results go to
+Run the game with `--freebuild-selftest` (optionally `--freebuild-selftest-quit`); `--freebuild-pointer-selftest`
+alone runs only the offline checks and the pointer phase (any time in HQ or a restaurant, day or night). Results go to
 `D:/Proj/PlateUp/_test/RestaurantBuilder/result.txt` (one PASS/FAIL line per check, then
 `SELFTEST DONE pass=N fail=M`) plus PNG screenshots (`NN-name.png` rendered offscreen from the
 camera, `NN-name-screen.png` from the screen when available).
 
 | Phase | Needs | Checks |
 |---|---|---|
-| Offline | any scene (runs at load) | smoke/economy/room tests, session + ops + clear layout + digest + rebase + paint bucket, picker math, shape model (indoor/outdoor rules, entrance rules, resize grow/refused shrink/shrink back, street side fixed, S/T/D op replay, prices, appliance blocking, decoration shift, navigation floor), channel carrier types through the game serializer, all UI texts in 4 languages |
+| Offline | any scene (runs at load) | smoke/economy/room tests, session + ops + clear layout + digest + rebase + paint bucket, picker math, shape model (indoor/outdoor rules, entrance rules, resize grow/refused shrink/shrink back, street side fixed, S/T/D op replay, prices, appliance blocking, decoration shift, navigation floor), channel carrier types through the game serializer, notifications (coalescing, no reply, unknown op silent), all UI texts in en/ru/de/zh (incl. `ptr.*`), all host messages in en/de/zh, pointer maths (8-neighbour distance, arm clamp, wall on the reach line, zoom steps, 16 × 12 threshold), pointer wire format alone and inside a channel batch, client transport = shared channel |
 | Day (optional) | restaurant during the day | F8 refused with the "night only" message (`00-day-message`) |
 | Night | host or single player, restaurant at night | isolated geometry + network broadcast test, state request over the channel, enter edit mode (input blocked, mouse captured, HUD), picking from screen, every edge tool, paint bucket (hover highlights the whole room, price for all tiles, fills the room in one undo step), drag stroke = one undo step, undo/redo, furniture hidden/ghost/normal, rooms show/hide, draft original/compare/draft, reset, clear layout (with confirmation) → apply → one dining room in view and ECS, no interior walls, draft clean, undo all → original layout and room count, then the shape phase below, costs toggle round trip, exit restores everything |
 | Night, shape | same | vanilla entrance faces the street and matches `CFrontDoorMarker`; `BuildingInfo` matches the lot; tile → indoor (`10-shape-indoor`), edge tile → outdoor keeping rooms reachable (`11-shape-outdoor`), side wall refused as entrance, entrance moved, exactly one (`12-shape-entrance`), size panel X+ X+ Y+ (`13-size-grow`), shrink through the walls refused in X and Y with the toast (`14-size-refused`); apply → view and ECS equal the draft, lot, tiles, exactly one entrance at the new edge, `CFrontDoorMarker`, `CBounds`, room count, reachability, draft clean, navigation floor covers the lot, `BuildingInfo` updated + `Changed` fired (`15-shape-applied`); shrink back and apply (`16-size-shrunk`); undo all → night layout, entrance, marker and size restored (`17-shape-undo-all`) |
+| Night, integration | same, after the editor phases | camera size = `BuildingInfo` indoor size; auto-centre for 20×10 on, 12×8 off, a 17×9 change picked up by the poll and restored; pointer state sent with `NetChannel.Notify` reaches `PointerRegistry`; zoom 0.5 + player-centred → own camera live (`ptr-integration-zoomed-before-edit`); enter edit mode → vanilla framing, zoom / centring choice kept, `UiBlockers` blocks, facing off, published state inactive, no host target override, tile picking from screen still exact (`ptr-integration-edit-camera`); exit → player camera and facing back |
+| Pointer | host or single player, HQ or restaurant, local chef (in the full test: right after the integration phase) | PreferenceSystem registered; facing east/north/west/south within 15°, option off keeps rotation (`ptr-facing-east`); arm 1 vs 5 on an appliance 2–4 tiles away, `CAttemptingInteraction` + `CBeingLookedAt` on the target (`ptr-reach5-target`), empty floor = no target at the pointed tile; wall blocks with "walls block reach" on, not when off (`ptr-reach-through-wall`); walk-through off blocked, on crosses an interior wall (`ptr-walkthrough`), clamped to playable bounds, off restores collisions; camera vanilla when idle (`ptr-camera-vanilla`), zoom 0.5 distance + main camera follows (`ptr-zoom-in`), max/min clamps (`ptr-zoom-out`), X toggles player-centred with the chef within 0.75 tiles of the screen centre (`ptr-player-centred`), X does nothing with the feature off |
 
 The night phase changes the loaded save (clear layout, shape change, shrink, each followed by undo all); use a test save.
-Not covered automatically: customers walking to a moved entrance (start the day after moving it) and save/reload of a changed shape.
+Not covered automatically: customers walking to a moved entrance (start the day after moving it) and save/reload of a changed shape. Also not covered: real WASD strafing (needs key input), a real client sending pointer state over the network, PreferenceSystem menu texts after a language change. The pointer phase teleports and pushes the local chef.
 Layout backups are written to `Application.persistentDataPath/FreeBuildBackups` before every apply.
