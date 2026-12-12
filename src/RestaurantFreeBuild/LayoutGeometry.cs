@@ -73,6 +73,7 @@ public static class LayoutGeometry
 		LayoutBuilder layoutBuilder = new LayoutBuilder(bp, view.Builder.Prefabs, gameObject.transform);
 		layoutBuilder.Materials.Dispose();
 		layoutBuilder.Materials = view.Builder.Materials;
+		RoomPartition.PrepareMaterials(bp, layoutBuilder);
 		try
 		{
 			layoutBuilder.Build();

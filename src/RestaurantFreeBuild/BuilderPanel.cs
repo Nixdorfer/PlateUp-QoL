@@ -136,6 +136,11 @@ public static class BuilderPanel
 			{
 				Build();
 			}
+			else if (BuiltLanguage != L10n.Language)
+			{
+				RebuildForLanguage();
+			}
+			InputBlocker.Ensure();
 			if (Environment.GetCommandLineArgs().Contains("--freebuild-ui-test"))
 			{
 				Testing = true;
@@ -211,11 +216,16 @@ public static class BuilderPanel
 
 	private static void Build()
 	{
+		BuiltLanguage = L10n.Language;
 		UnityEngine.Font[] source = Resources.FindObjectsOfTypeAll<UnityEngine.Font>();
 		Font = source.FirstOrDefault((UnityEngine.Font f) => f.name.IndexOf("Alphakind", StringComparison.OrdinalIgnoreCase) >= 0 && f.HasCharacter('С'));
 		if (Font == null)
 		{
 			Font = source.FirstOrDefault((UnityEngine.Font f) => f.HasCharacter('С'));
+		}
+		if (L10n.IsChinese)
+		{
+			Font = ChineseFont(source) ?? Font;
 		}
 		if (Font == null)
 		{
@@ -274,7 +284,6 @@ public static class BuilderPanel
 			PlayerPrefs.Save();
 			RefreshButtons();
 		}, Selected);
-		Button(Panel.transform, L10n.English ? "EN / RU" : "RU / EN", new Rect(838f, 16f, 122f, 40f), SwitchLanguage, Selected);
 		Button(Panel.transform, "×", new Rect(974f, 16f, 42f, 40f), Toggle, Selected);
 		Box(Panel.transform, new Rect(24f, 93f, 992f, 2f), new Color(0.42f, 0.39f, 0.52f), "Divider");
 		Content = Box(Panel.transform, new Rect(0f, 106f, 1040f, 418f), Color.clear, "Editor");
@@ -343,9 +352,34 @@ public static class BuilderPanel
 		component.referenceResolution = ((num < 1.58f) ? new Vector2(1120f, 1120f / num) : new Vector2(1280f, Math.Max(720f, 1280f / num)));
 	}
 
-	private static void SwitchLanguage()
+	private static UnityEngine.Font OSChineseFont;
+
+	private static UnityEngine.Font ChineseFont(UnityEngine.Font[] source)
 	{
-		L10n.Toggle();
+		UnityEngine.Font font = source.FirstOrDefault((UnityEngine.Font f) => f != null && !f.dynamic && f.HasCharacter('厨') && f.HasCharacter('С'));
+		if (font != null)
+		{
+			return font;
+		}
+		if (OSChineseFont == null)
+		{
+			try
+			{
+				OSChineseFont = UnityEngine.Font.CreateDynamicFontFromOSFont(new string[6] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "Arial Unicode MS" }, 16);
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Chinese font unavailable: " + ex.Message);
+			}
+		}
+		return OSChineseFont;
+	}
+
+	private static int BuiltLanguage = -1;
+
+	/// <summary>Rebuilds the panel in the game's current language, keeping the draft and open state.</summary>
+	private static void RebuildForLanguage()
+	{
 		ReleaseSelection();
 		bool open = Open;
 		foreach (Transform item in Root.transform)
@@ -379,6 +413,22 @@ public static class BuilderPanel
 		if (EventSystem.current != null && OwnsSelection(EventSystem.current.currentSelectedGameObject))
 		{
 			EventSystem.current.SetSelectedGameObject(null);
+		}
+	}
+
+	public static bool BlocksMouse
+	{
+		get
+		{
+			if (Open)
+			{
+				return true;
+			}
+			if (Launch != null && Launch.gameObject.activeInHierarchy)
+			{
+				return RectTransformUtility.RectangleContainsScreenPoint(Launch.GetComponent<RectTransform>(), Input.mousePosition, null);
+			}
+			return false;
 		}
 	}
 
@@ -527,7 +577,7 @@ public static class BuilderPanel
 		if (Draft != null)
 		{
 			Text counter = Counter;
-			counter.text = counter.text + L10n.T(" · Комнат: ", " · Rooms: ") + (from r in Draft.Tiles.Values.Where(Editing.Interior)
+			counter.text = counter.text + L10n.T(" · Комнат: ", " · Rooms: ") + (from r in RoomPartition.Preview(Draft).Tiles.Values.Where(Editing.Interior)
 				select r.ID).Distinct().Count();
 		}
 		if (Draft != null && ConstructionCosts.Enabled)
@@ -626,9 +676,10 @@ public static class BuilderPanel
 			RefreshButtons();
 			return;
 		}
+		LayoutBlueprint rooms = RoomPartition.Preview(Draft);
 		Dictionary<int, int> dictionary = (from p in list
 			orderby p.x, p.y
-			select Draft[p].ID).Distinct().Select((int id, int num15) => new
+			select rooms[p].ID).Distinct().Select((int id, int num15) => new
 		{
 			ID = id,
 			Number = num15 + 1
@@ -669,7 +720,7 @@ public static class BuilderPanel
 			KeepColour(button4);
 			if (num6 >= 24f)
 			{
-				Label(Map.transform, ((Draft[item2].Type == RoomType.Kitchen) ? L10n.T("К", "K") : ((Draft[item2].Type == RoomType.Dining) ? L10n.T("З", "D") : L10n.T("П", "R"))) + dictionary[Draft[item2].ID], new Rect(num11 + 4f, num12 + 3f, num6 - 8f, num6 - 6f), 14);
+				Label(Map.transform, ((rooms[item2].Type == RoomType.Kitchen) ? L10n.T("К", "K") : ((rooms[item2].Type == RoomType.Dining) ? L10n.T("З", "D") : L10n.T("П", "R"))) + dictionary[rooms[item2].ID], new Rect(num11 + 4f, num12 + 3f, num6 - 8f, num6 - 6f), 14);
 			}
 		}
 		foreach (LayoutPosition item3 in list)
@@ -695,7 +746,7 @@ public static class BuilderPanel
 			Box(Map.transform, rect, flag ? Ink[1] : Ink[0], "Exterior wall").GetComponent<Image>().raycastTarget = false;
 			if (flag)
 			{
-				Label(Map.transform, "ВХОД", new Rect(rect.x - 24f, rect.y - 18f, 58f, 18f), 12);
+				Label(Map.transform, L10n.Translate("ВХОД"), new Rect(rect.x - 24f, rect.y - 18f, 58f, 18f), 12);
 			}
 		}
 	}
@@ -790,17 +841,15 @@ public static class BuilderPanel
 			throw new Exception("Reset did not restore baseline");
 		}
 		LayoutBlueprint b = new LayoutBlueprint(Draft);
-		bool english = L10n.English;
-		SwitchLanguage();
-		if (L10n.English == english || !LayoutNetwork.SamePlan(Draft, b))
+		RebuildForLanguage();
+		if (!LayoutNetwork.SamePlan(Draft, b))
 		{
-			throw new Exception("Language switch lost draft");
+			throw new Exception("Language rebuild lost draft");
 		}
 		if (ApplyButton.GetComponentInChildren<Text>().text != L10n.Translate("Применить"))
 		{
 			throw new Exception("Apply label not localized");
 		}
-		SwitchLanguage();
 		Mode = 0;
 		Zoom = 3f;
 		Draw();
@@ -892,7 +941,7 @@ public static class BuilderPanel
 		}
 		if ((from t in Map.GetComponentsInChildren<Text>()
 			select t.text into t
-			where Regex.IsMatch(t, "^[KDRКЗП]\\d+$")
+			where Regex.IsMatch(t, "^[KDRКЗП厨厅其]\\d+$")
 			select t).Distinct().Count() != 6)
 		{
 			throw new Exception("Room labels do not distinguish all six rooms");

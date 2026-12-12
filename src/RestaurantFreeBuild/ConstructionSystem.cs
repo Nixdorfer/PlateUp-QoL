@@ -34,6 +34,8 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	private LayoutBlueprint Undo;
 
+	private Entity AutoChecked;
+
 	private GameObject Geometry;
 
 	public int? Balance => ConstructionCosts.Balance(base.EntityManager);
@@ -92,6 +94,17 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			Pending = null;
 			return;
 		}
+		if (Pending == null && AutoChecked != LayoutEntity)
+		{
+			AutoChecked = LayoutEntity;
+			LayoutBlueprint current = Read();
+			if (RoomPartition.Normalize(current))
+			{
+				Pending = current;
+				PendingPaid = false;
+				Debug.Log("[FreeBuild] Existing layout has stale rooms; re-deriving rooms from enclosed areas");
+			}
+		}
 		if (Pending != null)
 		{
 			LayoutBlueprint next = Pending;
@@ -112,6 +125,8 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 				Directory.CreateDirectory(text);
 				File.WriteAllBytes(Path.Combine(text, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(layoutBlueprint).Data);
 				int cost = (pendingPaid ? ConstructionCosts.Quote(layoutBlueprint, next) : 0);
+				RoomPartition.Normalize(next);
+				Editing.Validate(next);
 				ConstructionCosts.Commit(base.EntityManager, cost, delegate
 				{
 					changed = true;
@@ -120,7 +135,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 				});
 				Undo = layoutBlueprint;
 				Revision++;
-				Status = "Готово! Планировка применена. Можно продолжать стройку.";
+				Status = "Готово! Планировка применена, комнаты пересчитаны по стенам.";
 				Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt");
 			}
 			catch (Exception ex)
@@ -169,10 +184,13 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	private void Apply(LayoutBlueprint bp, LayoutView view)
 	{
+		LayoutBlueprint before = Read();
 		LayoutGeometry.Rebuild(bp, view, ref Geometry);
 		base.EntityManager.GetBuffer<CLayoutRoomTile>(LayoutEntity).Clear();
 		base.EntityManager.GetBuffer<CLayoutFeature>(LayoutEntity).Clear();
 		bp.ToEntity(base.EntityManager, LayoutEntity);
+		RoomPartition.SyncDecor(base.EntityManager, before, bp);
+		RoomPartition.RefreshDecor(view);
 		base.TileManager.InvalidateTileCache();
 		view.UpdateNavmesh();
 		LayoutNetwork.Broadcast(base.EntityManager, LayoutEntity, Read(), base.Router);

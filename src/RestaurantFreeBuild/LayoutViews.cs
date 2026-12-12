@@ -23,6 +23,22 @@ public static class LayoutViews
 		return true;
 	}
 
+	public static bool SamePositions(LayoutBlueprint a, LayoutBlueprint b)
+	{
+		if (a == null || b == null || a.Tiles.Count != b.Tiles.Count)
+		{
+			return false;
+		}
+		foreach (KeyValuePair<LayoutPosition, Room> tile in a.Tiles)
+		{
+			if (!b.Tiles.TryGetValue(tile.Key, out var value) || Editing.Interior(value) != Editing.Interior(tile.Value))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static LayoutView Find(LayoutBlueprint original, IEnumerable<LayoutView> views)
 	{
 		LayoutView layoutView = null;

@@ -26,6 +26,6 @@ public class Main : IModInitializer
 			SmokeTests.Run();
 		}
 		BuilderPanel.Initialize();
-		Debug.Log("[FreeBuild] Loaded 0.4.2. All indoor restaurant rooms supported.");
+		Debug.Log("[FreeBuild] Loaded 0.4.2-rooms. All indoor restaurant rooms supported.");
 	}
 }

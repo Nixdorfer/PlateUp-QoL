@@ -25,7 +25,7 @@ public static class ReceiveLayoutPatch
 		}
 		try
 		{
-			if (!LayoutViews.SameTiles(__instance.Builder.Blueprint, floorplan))
+			if (!LayoutViews.SamePositions(__instance.Builder.Blueprint, floorplan))
 			{
 				throw new InvalidOperationException("Received layout does not match the current restaurant");
 			}
@@ -34,6 +34,7 @@ public static class ReceiveLayoutPatch
 			LayoutGeometry.Rebuild(new LayoutBlueprint(floorplan), __instance, ref value);
 			Geometry[__instance] = value;
 			__instance.UpdateNavmesh();
+			RoomPartition.RefreshDecor(__instance);
 			Debug.Log("[FreeBuild] Received layout applied; client geometry and navigation rebuilt");
 		}
 		catch (Exception ex)

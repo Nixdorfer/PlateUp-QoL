@@ -50,7 +50,7 @@ public static class ConstructionCosts
 		{
 			return 0;
 		}
-		if (!LayoutViews.SameTiles(before, after))
+		if (!LayoutViews.SamePositions(before, after))
 		{
 			throw new InvalidOperationException("Construction must preserve restaurant tiles.");
 		}
