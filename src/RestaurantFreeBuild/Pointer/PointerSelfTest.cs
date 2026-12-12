@@ -743,7 +743,7 @@ public sealed class PointerSelfTest
 		}
 		List<RaycastResult> hits = new List<RaycastResult>();
 		es.RaycastAll(new PointerEventData(es) { position = screen }, hits);
-		return "overUi=" + es.IsPointerOverGameObject() + " hits=" + hits.Count + (hits.Count == 0 ? "" : " [" + string.Join("; ", hits.Take(5).Select(h => PathOf(h.gameObject.transform))) + "]");
+		return "eventSystemOverUi=" + es.IsPointerOverGameObject() + " freeBuildOverUi=" + UiBlockers.PointerOverUi() + " hits=" + hits.Count + (hits.Count == 0 ? "" : " [" + string.Join("; ", hits.Take(5).Select(h => PathOf(h.gameObject.transform) + " blocks=" + UiBlockers.Blocks(h))) + "]");
 	}
 
 	private static string PathOf(Transform t)

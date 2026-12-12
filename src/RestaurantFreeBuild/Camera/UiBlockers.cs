@@ -5,6 +5,7 @@ using System.Reflection;
 using Controllers;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace RestaurantFreeBuild.CameraControl;
 
@@ -52,10 +53,82 @@ public static class UiBlockers
 		}
 	}
 
+	/// <summary>
+	/// Root objects whose raycast targets never count as "UI under the pointer". The game keeps the
+	/// loading screen's full-screen backdrop (<c>Loading Bar Fadeout/Canvas/Backdrop</c>) alive and
+	/// raycastable after it has faded out, so <c>EventSystem.IsPointerOverGameObject()</c> is true
+	/// everywhere during play: pointer facing, wheel zoom and X never reacted to the real mouse.
+	/// </summary>
+	private static readonly HashSet<string> IgnoredRoots = new HashSet<string> { "Loading Bar Fadeout" };
+
+	private static readonly List<RaycastResult> Hits = new List<RaycastResult>();
+
+	private static int CachedFrame = -1;
+
+	private static bool CachedOver;
+
+	/// <summary>
+	/// True when a visible uGUI element is under the mouse. Raycast hits that are invisible
+	/// (alpha 0 through the graphic or a CanvasGroup) or belong to <see cref="IgnoredRoots"/> are
+	/// skipped. Evaluated once per frame.
+	/// </summary>
 	public static bool PointerOverUi()
 	{
+		if (CachedFrame == Time.frameCount)
+		{
+			return CachedOver;
+		}
+		CachedFrame = Time.frameCount;
+		CachedOver = ComputePointerOverUi();
+		return CachedOver;
+	}
+
+	private static bool ComputePointerOverUi()
+	{
 		EventSystem current = EventSystem.current;
-		return current != null && current.IsPointerOverGameObject();
+		if (current == null || !current.IsPointerOverGameObject())
+		{
+			return false;
+		}
+		Hits.Clear();
+		current.RaycastAll(new PointerEventData(current) { position = Pointer.LocalPointer.MousePosition() }, Hits);
+		foreach (RaycastResult hit in Hits)
+		{
+			if (Blocks(hit))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>Whether one EventSystem raycast hit is real, visible UI (public for the self-test diagnostics).</summary>
+	public static bool Blocks(RaycastResult hit)
+	{
+		GameObject go = hit.gameObject;
+		if (go == null || !(hit.module is GraphicRaycaster) || IgnoredRoots.Contains(go.transform.root.name))
+		{
+			return false;
+		}
+		float alpha = 1f;
+		Graphic graphic = go.GetComponent<Graphic>();
+		if (graphic != null)
+		{
+			alpha *= graphic.color.a * graphic.canvasRenderer.GetAlpha();
+		}
+		for (Transform t = go.transform; t != null; t = t.parent)
+		{
+			CanvasGroup group = t.GetComponent<CanvasGroup>();
+			if (group != null)
+			{
+				alpha *= group.alpha;
+				if (group.ignoreParentGroups)
+				{
+					break;
+				}
+			}
+		}
+		return alpha > 0.02f;
 	}
 
 	public static bool TextInputFocused()
