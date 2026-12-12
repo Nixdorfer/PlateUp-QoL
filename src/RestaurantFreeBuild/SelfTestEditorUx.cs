@@ -120,6 +120,7 @@ internal static class EditorUxSelfTest
 		yield return BoxSelect(view, s);
 		yield return CameraInput(view, s, cam);
 		yield return MaxLot(view, s, cam);
+		yield return ForeignWindowKeys(s);
 		cam.EditHeight = 1f;
 		cam.EditPan = Vector3.zero;
 		Options.PointerOptions.TestZoom = null;
@@ -322,6 +323,78 @@ internal static class EditorUxSelfTest
 		yield return Wait(0.8f);
 	}
 
+	/// <summary>
+	/// Cards Manager (F7) open over the editor: a real Ctrl+Z belongs to that window and must not also
+	/// undo an editor step. After the window closed (and its 2-frame input latch ran out) Ctrl+Z works again.
+	/// Skipped when the Cards Manager mod is not installed.
+	/// </summary>
+	private static IEnumerator ForeignWindowKeys(EditSession s)
+	{
+		Type modal = AppDomain.CurrentDomain.GetAssemblies().Select(a =>
+		{
+			try
+			{
+				return a.GetType("KitchenCardsManager.CardsModal", throwOnError: false);
+			}
+			catch
+			{
+				return null;
+			}
+		}).FirstOrDefault(t => t != null);
+		const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+		System.Reflection.MethodInfo open = modal?.GetMethod("Open", flags, null, new Type[1] { typeof(string) }, null);
+		System.Reflection.MethodInfo close = modal?.GetMethod("Close", flags, null, Type.EmptyTypes, null);
+		System.Reflection.PropertyInfo isOpen = modal?.GetProperty("IsOpen", flags);
+		if (open == null || close == null || isOpen == null)
+		{
+			SelfTest.Line("SKIP ux.ctrl-z-ignored-while-cards-window-open — Cards Manager not installed (modal=" + (modal != null) + ")");
+			yield break;
+		}
+		EditTarget edge = EditOps.InteriorEdges(s.Draft).FirstOrDefault(e => Editing.EdgeType(s.Draft, e.A, e.B) == Editing.Passage);
+		EditMode.SelectTool(EditTools.Find("wall"));
+		if (edge.IsNone || !EditMode.ApplyAt(edge))
+		{
+			SelfTest.Check("ux.ctrl-z-ignored-while-cards-window-open", ok: false, "no open interior edge to edit");
+			yield break;
+		}
+		int depth = s.UndoDepth;
+		bool opened = false;
+		try
+		{
+			open.Invoke(null, new object[1]);
+			opened = true;
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO opening the cards window failed: " + (ex.InnerException ?? ex).Message);
+		}
+		yield return Wait(0.5f);
+		bool windowOpen = opened && (bool)isOpen.GetValue(null, null);
+		bool blocked = UiBlockers.ForeignUiOpen();
+		yield return SelfTest.Shot("23a-editor-cards-window-open");
+		yield return CtrlZ();
+		yield return Wait(0.3f);
+		bool kept = Editing.EdgeType(s.Draft, edge.A, edge.B) == Editing.Solid && s.UndoDepth == depth && EditMode.IsActive;
+		SelfTest.Check("ux.ctrl-z-ignored-while-cards-window-open", windowOpen && blocked && kept, "open=" + windowOpen + " foreignUi=" + blocked + " depth " + depth + " -> " + s.UndoDepth + " edge=" + Editing.EdgeType(s.Draft, edge.A, edge.B) + " editor=" + EditMode.IsActive);
+		try
+		{
+			close.Invoke(null, null);
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO closing the cards window failed: " + (ex.InnerException ?? ex).Message);
+		}
+		yield return Wait(0.5f);
+		SelfTest.Check("ux.cards-window-closed-editor-still-open", !(bool)isOpen.GetValue(null, null) && !UiBlockers.ForeignUiOpen() && EditMode.IsActive, "open=" + isOpen.GetValue(null, null) + " foreignUi=" + UiBlockers.ForeignUiOpen() + " editor=" + EditMode.IsActive);
+		yield return CtrlZ();
+		yield return Wait(0.3f);
+		SelfTest.Check("ux.ctrl-z-works-after-cards-window-closed", Editing.EdgeType(s.Draft, edge.A, edge.B) == Editing.Passage && s.UndoDepth == depth - 1, "depth " + depth + " -> " + s.UndoDepth + " edge=" + Editing.EdgeType(s.Draft, edge.A, edge.B));
+		if (Editing.EdgeType(s.Draft, edge.A, edge.B) != Editing.Passage)
+		{
+			EditMode.Undo();
+		}
+	}
+
 	/// <summary>1 + 9: the largest lot fits the top-down view without the black cut-off; undoing the resize keeps the camera.</summary>
 	private static IEnumerator MaxLot(LayoutView view, EditSession s, PointerCamera cam)
 	{
@@ -376,7 +449,7 @@ internal static class EditorUxSelfTest
 		SelfTest.Check("normal.no-editor-objects-left", leftovers.Count == 0 && RendererHider.HiddenCount == 0, "renderers=" + string.Join(", ", leftovers.Take(6)) + " hidden=" + RendererHider.HiddenCount);
 		// p3: no translucent object that was not in the scene before the editor was first opened
 		// (the layout is back to the night's original here, so walls / doors are the same objects).
-		List<string> added = TransparentSignature().Except(SceneBefore ?? new HashSet<string>()).ToList();
+		List<string> added = TransparentSignature().Where(e => !SeenBefore(e)).ToList();
 		SelfTest.Check("normal.no-new-translucent-objects", SceneBefore != null && added.Count == 0, "snapshot=" + (SceneBefore?.Count.ToString() ?? "none") + " new=" + string.Join(", ", added.Take(6)));
 		SelfTest.Line("INFO translucent renderers near the entrance (vanilla, present before the editor): " + string.Join(", ", NearEntrance(SceneBefore).Take(6)));
 		if (cam != null)
@@ -389,6 +462,45 @@ internal static class EditorUxSelfTest
 
 	/// <summary>Translucent scene renderers before the editor was first opened (path @ position).</summary>
 	private static HashSet<string> SceneBefore;
+
+	/// <summary>
+	/// Same renderer path at (almost) the same place before the editor: a vanilla door that settled a
+	/// few centimetres on its hinge (-6.6 -> -6.5 after rounding) is not a new object.
+	/// </summary>
+	private static bool SeenBefore(string entry)
+	{
+		if (SceneBefore == null || SceneBefore.Contains(entry))
+		{
+			return SceneBefore != null;
+		}
+		int at = entry.LastIndexOf('@');
+		Vector3? p = ParsePosition(entry.Substring(at + 1));
+		string path = entry.Substring(0, at);
+		foreach (string b in SceneBefore)
+		{
+			int bat = b.LastIndexOf('@');
+			if (bat != at || !b.StartsWith(path, StringComparison.Ordinal))
+			{
+				continue;
+			}
+			Vector3? q = ParsePosition(b.Substring(bat + 1));
+			if (p.HasValue && q.HasValue && (p.Value - q.Value).magnitude <= 0.25f)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Vector3? ParsePosition(string text)
+	{
+		string[] parts = text.Split(',');
+		if (parts.Length != 3 || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y) || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+		{
+			return null;
+		}
+		return new Vector3(x, y, z);
+	}
 
 	/// <summary>Records the translucent renderers of the scene (call before the editor opens the first time).</summary>
 	public static void SnapshotScene()
@@ -412,7 +524,12 @@ internal static class EditorUxSelfTest
 				continue;
 			}
 			Vector3 p = r.bounds.center;
-			set.Add(Path(r.transform) + "@" + p.x.ToString("0.0") + "," + p.y.ToString("0.0") + "," + p.z.ToString("0.0"));
+			// Other mods' offscreen render rigs (e.g. the Cards Manager's picture card at y = -4000) are not in the play area.
+			if (p.y < -100f)
+			{
+				continue;
+			}
+			set.Add(Path(r.transform) + "@" + p.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "," + p.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "," + p.z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
 		}
 		return set;
 	}
