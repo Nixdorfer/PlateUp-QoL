@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Kitchen.Layouts;
+using Kitchen.Layouts.Features;
+
+namespace RestaurantFreeBuild;
+
+/// <summary>
+/// Texts of the in-map editor, keyed. Language follows the game (see <see cref="L10n.Language"/>):
+/// English, Russian, German, Chinese. Every key must have all four languages (checked by the self-test).
+/// </summary>
+public static class UiText
+{
+	// key → { en, ru, de, zh }
+	private static readonly Dictionary<string, string[]> Table = new Dictionary<string, string[]>
+	{
+		{ "title", new[] { "Layout editor", "Перепланировка", "Grundriss-Editor", "布局编辑" } },
+		{ "group.walls", new[] { "Walls", "Стены", "Wände", "墙体" } },
+		{ "group.floors", new[] { "Floors", "Пол", "Böden", "地板" } },
+		{ "tool.wall", new[] { "Wall", "Стена", "Wand", "墙" } },
+		{ "tool.door", new[] { "Door", "Дверь", "Tür", "门" } },
+		{ "tool.hatch", new[] { "Hatch", "Окно", "Durchreiche", "传菜口" } },
+		{ "tool.passage", new[] { "Remove", "Снести", "Abreißen", "拆除" } },
+		{ "tool.dining", new[] { "Dining", "Зал", "Speisesaal", "餐厅" } },
+		{ "tool.kitchen", new[] { "Kitchen", "Кухня", "Küche", "厨房" } },
+		{ "hint.wall", new[] { "Builds a wall between two tiles.", "Ставит стену между клетками.", "Baut eine Wand zwischen zwei Feldern.", "在两格之间砌墙。" } },
+		{ "hint.door", new[] { "Connects rooms with a door.", "Соединяет комнаты дверью.", "Verbindet Räume mit einer Tür.", "用门连接房间。" } },
+		{ "hint.hatch", new[] { "Pass dishes through. Not walkable.", "Для передачи блюд. Пройти нельзя.", "Zum Durchreichen. Nicht begehbar.", "用于传递餐品，不可通行。" } },
+		{ "hint.passage", new[] { "Removes the wall, door or hatch.", "Убирает стену, дверь или окно.", "Entfernt Wand, Tür oder Durchreiche.", "拆除墙、门或传菜口。" } },
+		{ "hint.dining", new[] { "Paints dining floor.", "Кладёт пол зала.", "Verlegt Speisesaal-Boden.", "铺餐厅地板。" } },
+		{ "hint.kitchen", new[] { "Paints kitchen tiles.", "Кладёт кухонную плитку.", "Verlegt Küchenfliesen.", "铺厨房瓷砖。" } },
+		{ "edge.wall", new[] { "Wall", "Стена", "Wand", "墙" } },
+		{ "edge.door", new[] { "Door", "Дверь", "Tür", "门" } },
+		{ "edge.hatch", new[] { "Hatch", "Окно", "Durchreiche", "传菜口" } },
+		{ "edge.passage", new[] { "Open", "Проход", "Offen", "通道" } },
+		{ "edge.other", new[] { "Opening", "Проём", "Öffnung", "开口" } },
+		{ "floor.dining", new[] { "Dining floor", "Пол зала", "Speisesaal-Boden", "餐厅地板" } },
+		{ "floor.kitchen", new[] { "Kitchen floor", "Пол кухни", "Küchenboden", "厨房地板" } },
+		{ "why.exteriorEdge", new[] { "Outer walls and the entrance can't be edited", "Наружные стены и вход менять нельзя", "Außenwände und Eingang sind nicht änderbar", "外墙和入口不可修改" } },
+		{ "why.exteriorTile", new[] { "Only indoor tiles", "Только клетки внутри", "Nur Innenfelder", "仅限室内格子" } },
+		{ "why.same", new[] { "Already like this", "Уже так", "Schon so", "已经是这样" } },
+		{ "act.costs", new[] { "Costs", "Стоимость", "Kosten", "建造费用" } },
+		{ "state.on", new[] { "ON", "ВКЛ", "AN", "开" } },
+		{ "state.off", new[] { "OFF", "ВЫКЛ", "AUS", "关" } },
+		{ "act.apply", new[] { "Apply", "Применить", "Anwenden", "应用" } },
+		{ "act.applyCost", new[] { "Apply · {0}", "Применить · {0}", "Anwenden · {0}", "应用 · {0}" } },
+		{ "act.undo", new[] { "Undo", "Отменить", "Rückgängig", "撤销" } },
+		{ "act.redo", new[] { "Redo", "Повторить", "Wiederholen", "重做" } },
+		{ "act.reset", new[] { "Reset draft", "Сбросить набросок", "Entwurf verwerfen", "重置草稿" } },
+		{ "act.undoAll", new[] { "Undo all", "Отменить всё", "Alles rückgängig", "撤销全部" } },
+		{ "act.undoAllRefund", new[] { "Undo all · +{0}", "Отменить всё · +{0}", "Alles rückgängig · +{0}", "撤销全部 · +{0}" } },
+		{ "act.clear", new[] { "Clear layout", "Очистить план", "Grundriss leeren", "清空布局" } },
+		{ "act.clearConfirm", new[] { "Click again to clear", "Нажми ещё раз", "Zum Leeren erneut klicken", "再点一次确认" } },
+		{ "act.exit", new[] { "Exit [F8]", "Выход [F8]", "Beenden [F8]", "退出 [F8]" } },
+		{ "layer.furniture", new[] { "Furniture", "Мебель", "Möbel", "家具" } },
+		{ "layer.rooms", new[] { "Rooms", "Комнаты", "Räume", "房间" } },
+		{ "layer.draft", new[] { "Draft", "Набросок", "Entwurf", "草稿" } },
+		{ "mode.hidden", new[] { "Hidden", "Скрыть", "Aus", "隐藏" } },
+		{ "mode.translucent", new[] { "Ghost", "Прозрачно", "Transparent", "半透明" } },
+		{ "mode.normal", new[] { "Normal", "Обычно", "Normal", "正常" } },
+		{ "mode.show", new[] { "Show", "Показать", "Zeigen", "显示" } },
+		{ "mode.hide", new[] { "Hide", "Скрыть", "Aus", "隐藏" } },
+		{ "mode.original", new[] { "Original", "Как было", "Original", "原样" } },
+		{ "mode.compare", new[] { "Compare", "Сравнить", "Vergleich", "对比" } },
+		{ "mode.draft", new[] { "Draft", "Набросок", "Entwurf", "草稿" } },
+		{ "top.changes", new[] { "{0} changes", "Изменений: {0}", "{0} Änderungen", "改动 {0}" } },
+		{ "top.noChanges", new[] { "No changes", "Нет изменений", "Keine Änderungen", "暂无改动" } },
+		{ "top.rooms", new[] { "Rooms: {0}", "Комнат: {0}", "Räume: {0}", "房间 {0}" } },
+		{ "top.cost", new[] { "Cost: {0}", "Цена: {0}", "Kosten: {0}", "费用 {0}" } },
+		{ "top.balance", new[] { "Coins: {0}", "Монеты: {0}", "Münzen: {0}", "余额 {0}" } },
+		{ "top.notEnough", new[] { "Not enough coins", "Недостаточно монет", "Nicht genug Münzen", "金币不足" } },
+		{ "top.busy", new[] { "Applying…", "Применяем…", "Wird angewendet…", "正在应用…" } },
+		{ "room.kitchen", new[] { "Kitchen {0}", "Кухня {0}", "Küche {0}", "厨房 {0}" } },
+		{ "room.dining", new[] { "Dining {0}", "Зал {0}", "Speisesaal {0}", "餐厅 {0}" } },
+		{ "room.other", new[] { "Room {0}", "Комната {0}", "Raum {0}", "房间 {0}" } },
+		{ "msg.enter", new[] { "Edit mode: click or drag on the map. F8 / Esc to leave.", "Режим стройки: нажимай или веди по карте. F8 / Esc — выход.", "Bearbeitungsmodus: klicken oder ziehen. F8 / Esc beendet.", "编辑模式：在地图上点击或拖动。F8 / Esc 退出。" } },
+		{ "msg.applied", new[] { "Layout applied", "Планировка применена", "Grundriss angewendet", "布局已应用" } },
+		{ "msg.appliedCost", new[] { "Layout applied · −{0} coins", "Планировка применена · −{0} монет", "Grundriss angewendet · −{0} Münzen", "布局已应用 · −{0} 金币" } },
+		{ "msg.undoneAll", new[] { "All of tonight's changes were undone", "Все изменения этой ночи отменены", "Alle Änderungen dieser Nacht rückgängig gemacht", "已撤销今晚的全部改动" } },
+		{ "msg.undoneAllRefund", new[] { "All of tonight's changes were undone · +{0} coins", "Все изменения этой ночи отменены · +{0} монет", "Alle Änderungen dieser Nacht rückgängig · +{0} Münzen", "已撤销今晚的全部改动 · 退还 {0} 金币" } },
+		{ "msg.rebased", new[] { "Another player changed the layout; your draft now sits on top of it", "Другой игрок изменил планировку; набросок перенесён на неё", "Ein anderer Spieler hat den Grundriss geändert; dein Entwurf wurde übertragen", "其他玩家修改了布局，你的草稿已叠加到新布局上" } },
+		{ "msg.dayOnly", new[] { "Rebuilding is only possible at night, inside the restaurant.", "Перестройка возможна только ночью, в ресторане.", "Umbauen geht nur nachts im Restaurant.", "只能在夜间（营业日之间）于餐厅内改建。" } },
+		{ "msg.noChannel", new[] { "The host does not run the same Restaurant FreeBuild version.", "У хоста нет этого мода той же версии.", "Der Host hat nicht dieselbe FreeBuild-Version.", "房主没有安装相同版本的本 mod。" } },
+		{ "msg.costsOn", new[] { "Construction costs ON: coins are charged on Apply", "Стоимость ВКЛ: монеты списываются при применении", "Baukosten AN: Münzen werden beim Anwenden abgezogen", "建造费用已开启：应用时扣除金币" } },
+		{ "msg.costsOff", new[] { "Free building", "Бесплатная стройка", "Kostenloses Bauen", "免费建造" } },
+		{ "msg.cleared", new[] { "Draft: one big dining room. Click Apply to build it.", "Набросок: один большой зал. Нажми «Применить».", "Entwurf: ein großer Speisesaal. Zum Bauen „Anwenden“.", "草稿：一个大餐厅。点击「应用」生效。" } },
+		{ "msg.reset", new[] { "Draft reset to the current layout", "Набросок сброшен", "Entwurf zurückgesetzt", "草稿已重置为当前布局" } },
+		{ "msg.ended", new[] { "Edit mode closed: building is not possible right now.", "Режим стройки закрыт: сейчас строить нельзя.", "Bearbeitung beendet: Bauen ist gerade nicht möglich.", "已退出编辑模式：当前无法改建。" } },
+		{ "msg.failed", new[] { "Not applied: {0}", "Не применено: {0}", "Nicht angewendet: {0}", "未应用：{0}" } },
+		{ "err.conflict", new[] { "Another player changed the layout first. Check your draft and apply again.", "Другой игрок успел изменить планировку. Проверь набросок и примени снова.", "Ein anderer Spieler war schneller. Entwurf prüfen und erneut anwenden.", "其他玩家先修改了布局，请检查草稿后重新应用。" } },
+		{ "err.nothing", new[] { "There is nothing to apply.", "Нечего применять.", "Nichts anzuwenden.", "没有可应用的改动。" } },
+		{ "err.nothingTonight", new[] { "Nothing was built tonight.", "Этой ночью ничего не строили.", "Heute Nacht wurde nichts gebaut.", "今晚没有改建过。" } },
+		{ "err.timeout", new[] { "The host did not answer.", "Хост не ответил.", "Der Host antwortet nicht.", "房主没有响应。" } },
+		{ "tip.price", new[] { "+{0} coins", "+{0} монет", "+{0} Münzen", "+{0} 金币" } },
+		{ "tip.free", new[] { "free", "бесплатно", "kostenlos", "免费" } },
+		{ "hud.keys", new[] { "LMB click/drag · 1–6 tools · Ctrl+Z / Ctrl+Y · F8 / Esc exit", "ЛКМ: клик/тянуть · 1–6 инструменты · Ctrl+Z / Ctrl+Y · F8 / Esc выход", "LMT klicken/ziehen · 1–6 Werkzeuge · Strg+Z / Strg+Y · F8 / Esc Ende", "左键点击/拖动 · 1–6 切换工具 · Ctrl+Z / Ctrl+Y · F8 / Esc 退出" } }
+	};
+
+	public static IEnumerable<string> Keys => Table.Keys;
+
+	public static bool Has(string key) => key != null && Table.ContainsKey(key);
+
+	private static int Column
+	{
+		get
+		{
+			switch (L10n.Language)
+			{
+			case L10n.Russian:
+				return 1;
+			case L10n.GermanLanguage:
+				return 2;
+			case L10n.ChineseLanguage:
+				return 3;
+			default:
+				return 0;
+			}
+		}
+	}
+
+	public static string Get(string key)
+	{
+		if (key == null || !Table.TryGetValue(key, out string[] row))
+		{
+			return key ?? "";
+		}
+		string s = row[Column];
+		return string.IsNullOrEmpty(s) ? row[0] : s;
+	}
+
+	public static string Format(string key, params object[] args)
+	{
+		try
+		{
+			return string.Format(CultureInfo.InvariantCulture, Get(key), args);
+		}
+		catch (FormatException)
+		{
+			return Get(key);
+		}
+	}
+
+	/// <summary>Turns a host message (UiText key or Russian source text) into the local language.</summary>
+	public static string Message(string text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return "";
+		}
+		if (text == "timeout")
+		{
+			return Get("err.timeout");
+		}
+		return Has(text) ? Get(text) : L10n.Translate(text);
+	}
+
+	public static string EdgeName(FeatureType type)
+	{
+		if (type == Editing.Solid)
+		{
+			return Get("edge.wall");
+		}
+		if (type == Editing.Passage)
+		{
+			return Get("edge.passage");
+		}
+		if (type == FeatureType.Hatch)
+		{
+			return Get("edge.hatch");
+		}
+		return type.IsDoor() ? Get("edge.door") : Get("edge.other");
+	}
+
+	public static string FloorName(RoomType type)
+	{
+		return Get((type == RoomType.Kitchen) ? "floor.kitchen" : "floor.dining");
+	}
+
+	/// <summary>Self-test: every key has a non-empty text in every language.</summary>
+	public static List<string> MissingTranslations()
+	{
+		List<string> missing = new List<string>();
+		foreach (KeyValuePair<string, string[]> row in Table)
+		{
+			if (row.Value.Length != 4 || Array.Exists(row.Value, string.IsNullOrEmpty))
+			{
+				missing.Add(row.Key);
+			}
+		}
+		return missing;
+	}
+}

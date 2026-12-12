@@ -45,6 +45,53 @@ public static class Editing
 		bp.Features.Add(new Feature(a, b, mode));
 	}
 
+	/// <summary>True when a and b are adjacent interior tiles, i.e. the edge between them can be edited.</summary>
+	public static bool EditableEdge(LayoutBlueprint bp, LayoutPosition a, LayoutPosition b)
+	{
+		return Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) == 1 && bp.Tiles.TryGetValue(a, out Room ra) && bp.Tiles.TryGetValue(b, out Room rb) && Interior(ra) && Interior(rb);
+	}
+
+	/// <summary>Effective type of an edge: its feature, otherwise Solid between rooms and Passage inside a room.</summary>
+	public static FeatureType EdgeType(LayoutBlueprint bp, LayoutPosition a, LayoutPosition b)
+	{
+		Feature feature = Find(bp, a, b);
+		if (feature != null)
+		{
+			return feature.Type;
+		}
+		return (bp[a].ID != bp[b].ID) ? Solid : Passage;
+	}
+
+	/// <summary>True if the edge type blocks movement or sight (anything but a passage).</summary>
+	public static bool Blocking(FeatureType type)
+	{
+		return type != Passage;
+	}
+
+	/// <summary>
+	/// "Clear layout": removes every interior wall, door and hatch and paints every interior tile
+	/// with dining floor. After room normalisation the restaurant is one big dining room.
+	/// Exterior walls and the entrance are untouched.
+	/// </summary>
+	public static void ClearLayout(LayoutBlueprint bp)
+	{
+		List<LayoutPosition> inner = (from t in bp.Tiles
+			where Interior(t.Value)
+			select t.Key).ToList();
+		foreach (LayoutPosition p in inner)
+		{
+			foreach (LayoutPosition d in EditOps.Forward)
+			{
+				LayoutPosition n = p + d;
+				if (bp.Tiles.TryGetValue(n, out Room r) && Interior(r) && EdgeType(bp, p, n) != Passage)
+				{
+					Set(bp, p, n, Passage);
+				}
+			}
+			Floors.Set(bp, p, RoomType.Dining);
+		}
+	}
+
 	public static bool Walks(LayoutBlueprint bp, LayoutPosition a, LayoutPosition b)
 	{
 		Feature feature = Find(bp, a, b);

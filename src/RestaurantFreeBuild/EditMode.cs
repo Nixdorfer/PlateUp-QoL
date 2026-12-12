@@ -1,0 +1,634 @@
+using System;
+using Kitchen;
+using Kitchen.Layouts;
+using UnityEngine;
+
+namespace RestaurantFreeBuild;
+
+/// <summary>
+/// In-map edit mode (F8). Owns the edit session, the map layers and the HUD, handles picking,
+/// painting and shortcuts, and talks to the host through <see cref="FreeBuildService"/>.
+/// Everything here is local until Apply / Undo all.
+/// </summary>
+public static class EditMode
+{
+	private static int Frame = -1;
+
+	private static bool Stroking;
+
+	private static int LayersVersion = -1;
+
+	private static DraftMode LayersDraft = (DraftMode)(-1);
+
+	private static bool LayersRooms;
+
+	private static LayoutBuilder LayersBuilder;
+
+	private static int LayersLanguage = -1;
+
+	private static LayoutBlueprint SeenBlueprint;
+
+	private static float LastBaselineCheck;
+
+	private static bool HoverDirty;
+
+	private static string TooltipText = "";
+
+	private static MapOverlay Overlay;
+
+	private static readonly FurnitureLayer FurnitureLayer = new FurnitureLayer();
+
+	private static readonly DraftLayer DraftLayer = new DraftLayer();
+
+	private static bool Logged;
+
+	/// <summary>True while the in-map editor is open. Other features (camera zoom etc.) should ignore input then.</summary>
+	public static bool IsActive { get; private set; }
+
+	/// <summary>True when the editor (or its HUD) owns the mouse, including the scroll wheel.</summary>
+	public static bool CapturesMouse => IsActive || EditHud.PointerOverUi(Input.mousePosition);
+
+	public static EditSession Session { get; private set; }
+
+	public static LayoutView View { get; private set; }
+
+	public static EditTool Tool { get; private set; } = EditTools.All[0];
+
+	public static FurnitureMode Furniture { get; private set; } = (FurnitureMode)Mathf.Clamp(PlayerPrefs.GetInt("FreeBuild.Layer.Furniture", 1), 0, 2);
+
+	public static bool ShowRooms { get; private set; } = PlayerPrefs.GetInt("FreeBuild.Layer.Rooms", 1) == 1;
+
+	public static DraftMode DraftView { get; private set; } = (DraftMode)Mathf.Clamp(PlayerPrefs.GetInt("FreeBuild.Layer.Draft", 1), 0, 2);
+
+	public static EditTarget Hover { get; private set; }
+
+	public static CheckResult HoverResult { get; private set; }
+
+	public static string HoverReason { get; private set; }
+
+	public static bool AwaitingReply { get; private set; }
+
+	public static int RoomCount => Overlay?.RoomCount ?? 0;
+
+	public static MapOverlay MapOverlay => Overlay;
+
+	public static FurnitureLayer FurnitureLayerState => FurnitureLayer;
+
+	public static DraftLayer DraftLayerState => DraftLayer;
+
+	/// <summary>Result of the last Apply / Undo all reply (null while none).</summary>
+	public static NetMessage LastReply { get; private set; }
+
+	private static int ProblemVersion = -1;
+
+	private static string Problem;
+
+	/// <summary>Localised reason why the draft cannot be applied (e.g. a room cut off from the entrance), or null.</summary>
+	public static string DraftProblem
+	{
+		get
+		{
+			if (Session == null)
+			{
+				return null;
+			}
+			if (ProblemVersion != Session.Version)
+			{
+				ProblemVersion = Session.Version;
+				try
+				{
+					Editing.Validate(Session.Draft);
+					Problem = null;
+				}
+				catch (Exception ex)
+				{
+					Problem = UiText.Message(ex.Message);
+				}
+			}
+			return Problem;
+		}
+	}
+
+	public static bool CanApply
+	{
+		get
+		{
+			if (!IsActive || Session == null || AwaitingReply || !FreeBuildService.HostReady || FreeBuildService.State.Busy)
+			{
+				return false;
+			}
+			if (Session.Changes() == 0 || DraftProblem != null)
+			{
+				return false;
+			}
+			HostState h = FreeBuildService.State;
+			int quote = Session.Quote();
+			return !h.Costs || quote == 0 || h.Balance < 0 || h.Balance >= quote;
+		}
+	}
+
+	/// <summary>Called every frame (Harmony postfixes on player/menu view updates).</summary>
+	public static void Tick()
+	{
+		if (Frame == Time.frameCount)
+		{
+			return;
+		}
+		Frame = Time.frameCount;
+		try
+		{
+			if (!Logged)
+			{
+				Logged = true;
+				Debug.Log("[FreeBuild] Edit mode tick alive");
+			}
+			NetChannel.Tick();
+			EditHud.Ensure();
+			InputBlocker.Ensure();
+			if (Input.GetKeyDown(KeyCode.F8))
+			{
+				if (IsActive)
+				{
+					Exit(null);
+				}
+				else
+				{
+					RequestEnter();
+				}
+			}
+			if (!IsActive)
+			{
+				return;
+			}
+			if (View == null || !View.gameObject.activeInHierarchy || View.Builder == null)
+			{
+				View = LayoutViews.FindRestaurant();
+				if (View == null)
+				{
+					Exit("msg.ended");
+					return;
+				}
+			}
+			if (!FreeBuildService.HostReady)
+			{
+				Exit("msg.ended");
+				return;
+			}
+			SyncBaseline(force: false);
+			HandleKeys();
+			if (!IsActive)
+			{
+				return;
+			}
+			HandleMouse();
+			UpdateLayers();
+			EditHud.Refresh();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Edit mode error: " + ex);
+		}
+	}
+
+	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
+	public static void RequestEnter()
+	{
+		if (IsActive)
+		{
+			return;
+		}
+		if (!NetChannel.Connected)
+		{
+			bool client = Session_IsClient();
+			EditHud.Toast(UiText.Get(client ? "msg.noChannel" : "msg.dayOnly"), error: true);
+			return;
+		}
+		if (FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null)
+		{
+			Enter();
+			return;
+		}
+		FreeBuildService.RequestState(delegate
+		{
+			if (FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null)
+			{
+				Enter();
+			}
+			else
+			{
+				EditHud.Toast(UiText.Get("msg.dayOnly"), error: true);
+			}
+		});
+	}
+
+	private static bool Session_IsClient()
+	{
+		return Kitchen.Session.NetworkedPlayState == Platforms.NetworkedPlayState.Client;
+	}
+
+	private static void Enter()
+	{
+		if (IsActive)
+		{
+			return;
+		}
+		View = LayoutViews.FindRestaurant();
+		if (View == null)
+		{
+			return;
+		}
+		LayoutBlueprint bp = View.Builder.Blueprint;
+		if (Session == null)
+		{
+			Session = new EditSession(bp);
+		}
+		else if (Session.BaselineDigest != LayoutDigest.Of(bp))
+		{
+			Session.Rebase(bp);
+		}
+		SeenBlueprint = bp;
+		IsActive = true;
+		Stroking = false;
+		Hover = EditTarget.None;
+		var index = GeometryIndex.Build(View);
+		Overlay = new MapOverlay(View, GeometryIndex.FloorTop(View, index));
+		LayersVersion = -1;
+		FurnitureLayer.Set(Furniture);
+		EditHud.Ensure();
+		EditHud.SetEditVisible(visible: true);
+		EditHud.Toast(UiText.Get("msg.enter"));
+		FreeBuildService.RequestState();
+		UpdateLayers();
+		EditHud.Refresh(force: true);
+		Debug.Log("[FreeBuild] Edit mode entered; role=" + (NetChannel.IsAuthority ? "host" : "client"));
+	}
+
+	/// <summary>Leaves edit mode and restores every renderer/overlay. The draft is kept for next time.</summary>
+	public static void Exit(string toastKey)
+	{
+		if (!IsActive)
+		{
+			return;
+		}
+		IsActive = false;
+		Stroking = false;
+		Session?.EndStroke();
+		Overlay?.Destroy();
+		Overlay = null;
+		FurnitureLayer.Clear();
+		DraftLayer.Clear();
+		EditHud.SetRoomLabels(null, visible: false);
+		EditHud.SetEditVisible(visible: false);
+		InputBlocker.NotifyClosed();
+		LayersVersion = -1;
+		LayersBuilder = null;
+		if (toastKey != null)
+		{
+			EditHud.Toast(UiText.Get(toastKey), error: true);
+		}
+		Debug.Log("[FreeBuild] Edit mode left");
+	}
+
+	/// <summary>Follows the applied layout: rebases the draft whenever it changes.</summary>
+	public static void SyncBaseline(bool force)
+	{
+		if (Session == null || View == null || View.Builder == null)
+		{
+			return;
+		}
+		LayoutBlueprint bp = View.Builder.Blueprint;
+		if (!force && bp == SeenBlueprint && Time.unscaledTime - LastBaselineCheck < 1f)
+		{
+			return;
+		}
+		SeenBlueprint = bp;
+		LastBaselineCheck = Time.unscaledTime;
+		if (LayoutDigest.Of(bp) == Session.BaselineDigest)
+		{
+			return;
+		}
+		int kept = Session.Rebase(bp);
+		if (kept > 0)
+		{
+			EditHud.Toast(UiText.Get("msg.rebased"));
+		}
+		Debug.Log("[FreeBuild] Applied layout changed; draft rebased, edits kept=" + kept);
+	}
+
+	private static bool Ctrl => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+
+	private static void HandleKeys()
+	{
+		if (Input.GetKeyDown(KeyCode.Escape))
+		{
+			if (Stroking)
+			{
+				Stroking = false;
+				Session.EndStroke();
+				Session.Undo();
+			}
+			else
+			{
+				Exit(null);
+			}
+			return;
+		}
+		if (Ctrl && Input.GetKeyDown(KeyCode.Z))
+		{
+			Undo();
+		}
+		if (Ctrl && Input.GetKeyDown(KeyCode.Y))
+		{
+			Redo();
+		}
+		for (int i = 0; i < EditTools.All.Count && i < 9; i++)
+		{
+			if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
+			{
+				SelectTool(EditTools.All[i]);
+			}
+		}
+	}
+
+	private static void HandleMouse()
+	{
+		Vector2 mouse = Input.mousePosition;
+		bool overUi = EditHud.PointerOverUi(mouse);
+		EditTarget target = overUi ? EditTarget.None : EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
+		SetHover(target);
+		if (Input.GetMouseButtonDown(0) && !overUi && !AwaitingReply)
+		{
+			Stroking = true;
+			Session.BeginStroke();
+			ApplyAt(Hover);
+		}
+		else if (Stroking && Input.GetMouseButton(0))
+		{
+			ApplyAt(Hover);
+		}
+		if (Stroking && !Input.GetMouseButton(0))
+		{
+			Stroking = false;
+			Session.EndStroke();
+		}
+		EditHud.SetTooltip(Hover.IsNone ? null : TooltipText, mouse);
+	}
+
+	private static void SetHover(EditTarget target)
+	{
+		if (target == Hover && !HoverDirty)
+		{
+			return;
+		}
+		Hover = target;
+		HoverDirty = true;
+		RefreshHover();
+	}
+
+	private static void RefreshHover()
+	{
+		if (Hover.IsNone || Session == null)
+		{
+			HoverResult = CheckResult.Invalid;
+			HoverReason = null;
+			TooltipText = "";
+			return;
+		}
+		HoverResult = Tool.Check(Session.Draft, Hover, out string reason);
+		HoverReason = reason;
+		string text = Tool.Describe(Session.Draft, Hover);
+		if (HoverResult != CheckResult.Valid)
+		{
+			text = (HoverResult == CheckResult.Invalid) ? UiText.Get(reason) : (text + " · " + UiText.Get(reason));
+		}
+		else if (FreeBuildService.State.Costs)
+		{
+			int delta = Session.QuoteDelta(Tool, Hover);
+			text += " · " + ((delta > 0) ? UiText.Format("tip.price", delta) : ((delta < 0) ? delta.ToString() : UiText.Get("tip.free")));
+		}
+		TooltipText = text;
+	}
+
+	/// <summary>Applies the current tool to a target (mouse and self-test path).</summary>
+	public static bool ApplyAt(EditTarget target)
+	{
+		if (!IsActive || Session == null || target.IsNone)
+		{
+			return false;
+		}
+		bool changed = Session.ApplyTool(Tool, target);
+		if (changed)
+		{
+			if (DraftView == DraftMode.Original)
+			{
+				SetDraftView(DraftMode.Compare);
+			}
+			HoverDirty = true;
+			RefreshHover();
+		}
+		return changed;
+	}
+
+	private static void UpdateLayers()
+	{
+		if (Overlay == null)
+		{
+			return;
+		}
+		if (Session.Version != LayersVersion || DraftView != LayersDraft || ShowRooms != LayersRooms || View.Builder != LayersBuilder || L10n.Language != LayersLanguage)
+		{
+			LayersLanguage = L10n.Language;
+			LayersVersion = Session.Version;
+			LayersDraft = DraftView;
+			LayersRooms = ShowRooms;
+			LayersBuilder = View.Builder;
+			Overlay.Rebuild(Session, DraftView, ShowRooms);
+			HoverDirty = true;
+		}
+		if (HoverDirty)
+		{
+			HoverDirty = false;
+			Overlay.SetHover(Hover, HoverResult);
+		}
+		DraftLayer.Update(Session, View, DraftView, immediate: !Stroking);
+		FurnitureLayer.Set(Furniture);
+		FurnitureLayer.Tick();
+		EditHud.SetRoomLabels(Overlay.Labels, ShowRooms);
+	}
+
+	/// <summary>Forces all layers to rebuild now (self-test).</summary>
+	public static void FlushLayers()
+	{
+		if (!IsActive)
+		{
+			return;
+		}
+		LayersVersion = -1;
+		UpdateLayers();
+		DraftLayer.Update(Session, View, DraftView, immediate: true);
+		EditHud.Refresh(force: true);
+	}
+
+	public static void SelectTool(EditTool tool)
+	{
+		if (tool == null)
+		{
+			return;
+		}
+		Tool = tool;
+		HoverDirty = true;
+		RefreshHover();
+		EditHud.Refresh(force: true);
+	}
+
+	public static void Undo()
+	{
+		if (Session != null && !Stroking && Session.Undo())
+		{
+			HoverDirty = true;
+		}
+	}
+
+	public static void Redo()
+	{
+		if (Session != null && !Stroking && Session.Redo())
+		{
+			HoverDirty = true;
+		}
+	}
+
+	public static void ResetDraft()
+	{
+		if (Session != null && Session.ResetDraft())
+		{
+			EditHud.Toast(UiText.Get("msg.reset"));
+		}
+	}
+
+	public static void ClearLayout()
+	{
+		if (Session != null && Session.ClearLayout())
+		{
+			if (DraftView == DraftMode.Original)
+			{
+				SetDraftView(DraftMode.Compare);
+			}
+			EditHud.Toast(UiText.Get("msg.cleared"));
+		}
+	}
+
+	public static void SetFurniture(FurnitureMode mode)
+	{
+		Furniture = mode;
+		PlayerPrefs.SetInt("FreeBuild.Layer.Furniture", (int)mode);
+		if (IsActive)
+		{
+			FurnitureLayer.Set(mode);
+		}
+		EditHud.Refresh(force: true);
+	}
+
+	public static void SetRooms(bool show)
+	{
+		ShowRooms = show;
+		PlayerPrefs.SetInt("FreeBuild.Layer.Rooms", show ? 1 : 0);
+		EditHud.Refresh(force: true);
+	}
+
+	public static void SetDraftView(DraftMode mode)
+	{
+		DraftView = mode;
+		PlayerPrefs.SetInt("FreeBuild.Layer.Draft", (int)mode);
+		EditHud.Refresh(force: true);
+	}
+
+	public static void Apply()
+	{
+		if (!CanApply)
+		{
+			return;
+		}
+		AwaitingReply = true;
+		LastReply = null;
+		string id = FreeBuildService.RequestApply(Session, delegate(NetMessage m)
+		{
+			AwaitingReply = false;
+			LastReply = m;
+			if (m.Ok)
+			{
+				ApplyResult r = SafeResult(m.Payload);
+				EditHud.Toast((r.Cost > 0) ? UiText.Format("msg.appliedCost", r.Cost) : UiText.Get("msg.applied"));
+			}
+			else
+			{
+				EditHud.Toast(UiText.Format("msg.failed", UiText.Message(m.Error)), error: true);
+				if (m.Error == "err.conflict")
+				{
+					SyncBaseline(force: true);
+				}
+			}
+		});
+		if (id == null)
+		{
+			AwaitingReply = false;
+			EditHud.Toast(UiText.Get("msg.noChannel"), error: true);
+		}
+	}
+
+	public static void UndoAll()
+	{
+		if (!IsActive || AwaitingReply || !FreeBuildService.HostReady)
+		{
+			return;
+		}
+		AwaitingReply = true;
+		LastReply = null;
+		string id = FreeBuildService.RequestUndoAll(delegate(NetMessage m)
+		{
+			AwaitingReply = false;
+			LastReply = m;
+			if (m.Ok)
+			{
+				ApplyResult r = SafeResult(m.Payload);
+				EditHud.Toast((r.Refund > 0) ? UiText.Format("msg.undoneAllRefund", r.Refund) : UiText.Get("msg.undoneAll"));
+			}
+			else
+			{
+				EditHud.Toast(UiText.Format("msg.failed", UiText.Message(m.Error)), error: true);
+			}
+		});
+		if (id == null)
+		{
+			AwaitingReply = false;
+		}
+	}
+
+	public static void ToggleCosts()
+	{
+		bool on = !FreeBuildService.State.Costs;
+		FreeBuildService.RequestCosts(on, delegate(NetMessage m)
+		{
+			if (m.Ok)
+			{
+				EditHud.Toast(UiText.Get((m.Payload == "on") ? "msg.costsOn" : "msg.costsOff"));
+				FreeBuildService.RequestState();
+			}
+			else
+			{
+				EditHud.Toast(UiText.Message(m.Error), error: true);
+			}
+		});
+	}
+
+	private static ApplyResult SafeResult(string json)
+	{
+		try
+		{
+			return JsonUtility.FromJson<ApplyResult>(json) ?? new ApplyResult();
+		}
+		catch (Exception)
+		{
+			return new ApplyResult();
+		}
+	}
+}

@@ -8,6 +8,6 @@ public static class MenuUITick
 {
 	public static void Postfix()
 	{
-		BuilderPanel.Tick();
+		EditMode.Tick();
 	}
 }

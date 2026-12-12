@@ -8,15 +8,36 @@ using UnityEngine;
 
 namespace RestaurantFreeBuild;
 
+/// <summary>A layout change waiting to be applied by the host.</summary>
+public sealed class ConstructionJob
+{
+	public LayoutBlueprint Layout;
+
+	/// <summary>Charge construction costs (host setting at request time).</summary>
+	public bool Paid;
+
+	/// <summary>"Undo all": restore the night's original layout and refund tonight's spending.</summary>
+	public bool UndoAll;
+
+	/// <summary>Automatic room repair of old saves; not a player change.</summary>
+	public bool Silent;
+
+	/// <summary>Channel request to answer when the job finishes (null for local jobs).</summary>
+	public NetRequest Request;
+}
+
+/// <summary>
+/// Host-only authority for layout changes. Runs in the restaurant world only (RestaurantSystem),
+/// applies queued jobs, keeps the night's original layout for "Undo all" and pushes its state
+/// (ready, costs, balance, …) to every player through <see cref="NetChannel"/>.
+/// </summary>
 public class ConstructionSystem : RestaurantSystem, IModSystem
 {
 	public static ConstructionSystem Current;
 
 	public LayoutBlueprint Snapshot;
 
-	public LayoutBlueprint Pending;
-
-	public bool PendingPaid;
+	public ConstructionJob Pending;
 
 	public bool Ready;
 
@@ -24,7 +45,15 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	public string Status = "Зайди в ресторан между рабочими днями.";
 
+	/// <summary>Layout before the first FreeBuild change of this night (target of "Undo all").</summary>
+	public LayoutBlueprint Origin;
+
+	/// <summary>Coins charged for FreeBuild changes this night (refunded by "Undo all").</summary>
+	public int SpentTonight;
+
 	private Entity LayoutEntity;
+
+	private Entity OriginLayout;
 
 	private EntityQuery PlayersQuery;
 
@@ -32,15 +61,25 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	private bool? LastReady;
 
+	private bool WasNight;
+
 	private LayoutBlueprint Undo;
 
 	private Entity AutoChecked;
 
 	private GameObject Geometry;
 
+	private float LastPush = -100f;
+
+	private string LastPushed;
+
 	public int? Balance => ConstructionCosts.Balance(base.EntityManager);
 
+	public bool Busy => Pending != null;
+
 	public bool CanUndo => Undo != null;
+
+	public bool CanUndoAll => Origin != null;
 
 	public int UndoCost
 	{
@@ -65,14 +104,15 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 	protected override void OnStopRunning()
 	{
 		Ready = false;
-		Pending = null;
+		Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+		PushState(force: true);
 		base.OnStopRunning();
 	}
 
 	protected override void OnDestroy()
 	{
 		Ready = false;
-		Pending = null;
+		Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
 		if (Current == this)
 		{
 			Current = null;
@@ -80,18 +120,49 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		base.OnDestroy();
 	}
 
+	private void Fail(string reason)
+	{
+		ConstructionJob job = Pending;
+		Pending = null;
+		job?.Request?.Reply(ok: false, null, reason);
+	}
+
+	/// <summary>Queues a job. Returns an error message (Russian source text) or null.</summary>
+	public string Enqueue(ConstructionJob job)
+	{
+		if (!Ready)
+		{
+			return "Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.";
+		}
+		if (Pending != null)
+		{
+			return "Применяем планировку…";
+		}
+		Pending = job;
+		return null;
+	}
+
 	protected override void OnUpdate()
 	{
 		Current = this;
-		Ready = NetworkRole.IsHost && HasSingleton<SIsNightTime>() && RequireEntity<SLayout>(out LayoutEntity) && PlayersQuery.CalculateEntityCount() > 0;
+		bool night = HasSingleton<SIsNightTime>();
+		Ready = NetworkRole.IsHost && night && RequireEntity<SLayout>(out LayoutEntity) && PlayersQuery.CalculateEntityCount() > 0;
+		if ((night && !WasNight) || (Ready && OriginLayout != LayoutEntity))
+		{
+			Origin = null;
+			SpentTonight = 0;
+			OriginLayout = LayoutEntity;
+		}
+		WasNight = night;
 		if (LastReady != Ready)
 		{
-			Debug.Log("[FreeBuild] Construction available=" + Ready + "; night=" + HasSingleton<SIsNightTime>() + "; players=" + PlayersQuery.CalculateEntityCount());
+			Debug.Log("[FreeBuild] Construction available=" + Ready + "; night=" + night + "; players=" + PlayersQuery.CalculateEntityCount());
 			LastReady = Ready;
 		}
 		if (!Ready)
 		{
-			Pending = null;
+			Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+			PushState(force: false);
 			return;
 		}
 		if (Pending == null && AutoChecked != LayoutEntity)
@@ -100,85 +171,158 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			LayoutBlueprint current = Read();
 			if (RoomPartition.Normalize(current))
 			{
-				Pending = current;
-				PendingPaid = false;
+				Pending = new ConstructionJob
+				{
+					Layout = current,
+					Silent = true
+				};
 				Debug.Log("[FreeBuild] Existing layout has stale rooms; re-deriving rooms from enclosed areas");
 			}
 		}
 		if (Pending != null)
 		{
-			LayoutBlueprint next = Pending;
-			bool pendingPaid = PendingPaid;
+			ConstructionJob job = Pending;
 			Pending = null;
-			PendingPaid = false;
-			LayoutBlueprint layoutBlueprint = Read();
-			bool changed = false;
-			try
-			{
-				Editing.Validate(next);
-				LayoutView view = LayoutViews.Find(layoutBlueprint, UnityEngine.Object.FindObjectsOfType<LayoutView>());
-				if (view == null)
-				{
-					throw new InvalidOperationException("Ресторан загружается. Закрой панель и открой её снова через несколько секунд.");
-				}
-				string text = Path.Combine(Application.persistentDataPath, "FreeBuildBackups");
-				Directory.CreateDirectory(text);
-				File.WriteAllBytes(Path.Combine(text, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(layoutBlueprint).Data);
-				int cost = (pendingPaid ? ConstructionCosts.Quote(layoutBlueprint, next) : 0);
-				RoomPartition.Normalize(next);
-				Editing.Validate(next);
-				ConstructionCosts.Commit(base.EntityManager, cost, delegate
-				{
-					changed = true;
-					Apply(next, view);
-					Snapshot = Read();
-				});
-				Undo = layoutBlueprint;
-				Revision++;
-				Status = "Готово! Планировка применена, комнаты пересчитаны по стенам.";
-				Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt");
-			}
-			catch (Exception ex)
-			{
-				if (changed)
-				{
-					try
-					{
-						LayoutView layoutView = LayoutViews.Find(layoutBlueprint, UnityEngine.Object.FindObjectsOfType<LayoutView>());
-						if (layoutView != null)
-						{
-							Apply(layoutBlueprint, layoutView);
-						}
-					}
-					catch (Exception exception)
-					{
-						Debug.LogException(exception);
-					}
-				}
-				Status = "Изменения не применены: " + ex.Message;
-				Debug.LogException(ex);
-			}
+			Process(job);
 		}
-		if (UnityEngine.Time.unscaledTime - LastRead > 0.5f)
+		if (UnityEngine.Time.unscaledTime - LastRead > 0.5f || Snapshot == null)
 		{
 			Snapshot = Read();
 			LastRead = UnityEngine.Time.unscaledTime;
 		}
+		PushState(force: false);
 	}
 
-	private LayoutBlueprint Read()
+	private void Process(ConstructionJob job)
+	{
+		LayoutBlueprint before = Read();
+		LayoutBlueprint next = job.Layout;
+		bool changed = false;
+		int cost = 0;
+		int refund = 0;
+		try
+		{
+			Editing.Validate(next);
+			LayoutView view = LayoutViews.Find(before, UnityEngine.Object.FindObjectsOfType<LayoutView>());
+			if (view == null)
+			{
+				throw new InvalidOperationException("Ресторан загружается. Закрой панель и открой её снова через несколько секунд.");
+			}
+			string text = Path.Combine(Application.persistentDataPath, "FreeBuildBackups");
+			Directory.CreateDirectory(text);
+			File.WriteAllBytes(Path.Combine(text, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(before).Data);
+			cost = (job.Paid && !job.UndoAll) ? ConstructionCosts.Quote(before, next) : 0;
+			RoomPartition.Normalize(next);
+			Editing.Validate(next);
+			ConstructionCosts.Commit(base.EntityManager, cost, delegate
+			{
+				changed = true;
+				Apply(next, view);
+				Snapshot = Read();
+			});
+			if (job.UndoAll)
+			{
+				refund = SpentTonight;
+				ConstructionCosts.Refund(base.EntityManager, refund);
+				SpentTonight = 0;
+				Origin = null;
+			}
+			else if (!job.Silent)
+			{
+				if (Origin == null)
+				{
+					Origin = before;
+				}
+				SpentTonight += cost;
+			}
+			Undo = before;
+			Revision++;
+			Status = (job.UndoAll ? "Все изменения этой ночи отменены." : "Готово! Планировка применена, комнаты пересчитаны по стенам.");
+			Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt; cost=" + cost + "; refund=" + refund + (job.UndoAll ? "; undo all" : ""));
+			job.Request?.Reply(ok: true, JsonUtility.ToJson(new ApplyResult
+			{
+				Revision = Revision,
+				Cost = cost,
+				Refund = refund
+			}));
+		}
+		catch (Exception ex)
+		{
+			if (changed)
+			{
+				try
+				{
+					LayoutView layoutView = LayoutViews.Find(before, UnityEngine.Object.FindObjectsOfType<LayoutView>()) ?? LayoutViews.FindRestaurant();
+					if (layoutView != null)
+					{
+						Apply(before, layoutView);
+					}
+				}
+				catch (Exception exception)
+				{
+					Debug.LogException(exception);
+				}
+			}
+			Status = "Изменения не применены: " + ex.Message;
+			Debug.LogException(ex);
+			job.Request?.Reply(ok: false, null, ex.Message);
+		}
+		PushState(force: true);
+	}
+
+	public LayoutBlueprint Read()
 	{
 		LayoutBlueprint layoutBlueprint = new LayoutBlueprint();
 		layoutBlueprint.FromEntity(base.EntityManager, LayoutEntity);
 		return layoutBlueprint;
 	}
 
+	/// <summary>Kept for compatibility: queues the previous layout (one level).</summary>
 	public void UndoLast()
 	{
 		if (Ready && Pending == null && Undo != null)
 		{
-			Pending = new LayoutBlueprint(Undo);
-			PendingPaid = ConstructionCosts.Enabled;
+			Pending = new ConstructionJob
+			{
+				Layout = new LayoutBlueprint(Undo),
+				Paid = ConstructionCosts.Enabled
+			};
+		}
+	}
+
+	public HostState BuildState()
+	{
+		int? balance = Ready ? Balance : null;
+		return new HostState
+		{
+			Ready = Ready,
+			Revision = Revision,
+			Costs = ConstructionCosts.Enabled,
+			Balance = balance ?? -1,
+			CanUndoAll = Ready && CanUndoAll,
+			UndoAllRefund = SpentTonight,
+			Busy = Busy,
+			Digest = (Ready && Snapshot != null) ? LayoutDigest.Of(Snapshot) : ""
+		};
+	}
+
+	private void PushState(bool force)
+	{
+		if (!NetChannel.IsAuthority)
+		{
+			return;
+		}
+		float now = UnityEngine.Time.realtimeSinceStartup;
+		if (!force && now - LastPush < 0.25f)
+		{
+			return;
+		}
+		string json = JsonUtility.ToJson(BuildState());
+		if (force || json != LastPushed || now - LastPush > 2f)
+		{
+			LastPushed = json;
+			LastPush = now;
+			NetChannel.Push(FreeBuildService.StateTopic, json);
 		}
 	}
 
@@ -195,4 +339,14 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		view.UpdateNavmesh();
 		LayoutNetwork.Broadcast(base.EntityManager, LayoutEntity, Read(), base.Router);
 	}
+}
+
+[Serializable]
+public class ApplyResult
+{
+	public int Revision;
+
+	public int Cost;
+
+	public int Refund;
 }

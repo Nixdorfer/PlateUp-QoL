@@ -4,15 +4,18 @@ using UnityEngine;
 namespace RestaurantFreeBuild;
 
 /// <summary>
-/// While the builder panel is open (or the cursor is on the Build [F8] button),
-/// mouse clicks belong to the panel: the game receives no input for that press,
-/// including the rest of the press after the panel closes.
+/// While edit mode is active the local players receive no game input at all (keyboard, mouse,
+/// gamepad): they cannot walk or interact. After leaving, input stays blocked until every mouse
+/// button is released and for a couple of frames, so the closing click/key never reaches the
+/// game. Unity UI still receives input as normal.
 /// </summary>
 public sealed class InputBlocker : IInputConsumer
 {
 	public static readonly InputBlocker Instance = new InputBlocker();
 
-	private static bool Latched;
+	private static int ClosedFrame = -100;
+
+	private static bool MouseLatched;
 
 	private InputBlocker()
 	{
@@ -26,17 +29,25 @@ public sealed class InputBlocker : IInputConsumer
 		}
 	}
 
+	public static void NotifyClosed()
+	{
+		ClosedFrame = Time.frameCount;
+		MouseLatched = AnyMouseButton();
+	}
+
+	public static bool IsBlocking => EditMode.IsActive || MouseLatched || Time.frameCount - ClosedFrame <= 2;
+
+	private static bool AnyMouseButton()
+	{
+		return Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2);
+	}
+
 	public InputConsumerState TakeInput(int player_id, InputState state)
 	{
-		if (!Input.GetMouseButton(0) && !Input.GetMouseButton(1))
+		if (MouseLatched && !AnyMouseButton())
 		{
-			Latched = false;
-			return InputConsumerState.NotConsumed;
+			MouseLatched = false;
 		}
-		if (BuilderPanel.BlocksMouse)
-		{
-			Latched = true;
-		}
-		return Latched ? InputConsumerState.Terminated : InputConsumerState.NotConsumed;
+		return IsBlocking ? InputConsumerState.Terminated : InputConsumerState.NotConsumed;
 	}
 }

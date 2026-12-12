@@ -15,8 +15,30 @@ public static class ConstructionCosts
 
 	public static void Toggle()
 	{
-		PlayerPrefs.SetInt("FreeBuild.Costs", (!Enabled) ? 1 : 0);
+		Set(!Enabled);
+	}
+
+	public static void Set(bool enabled)
+	{
+		PlayerPrefs.SetInt("FreeBuild.Costs", enabled ? 1 : 0);
 		PlayerPrefs.Save();
+	}
+
+	/// <summary>Gives coins back (used by "Undo all" for tonight's construction spending).</summary>
+	public static void Refund(EntityManager em, int amount)
+	{
+		if (amount <= 0)
+		{
+			return;
+		}
+		using EntityQuery entityQuery = em.CreateEntityQuery(typeof(SMoney));
+		if (entityQuery.CalculateEntityCount() != 1)
+		{
+			return;
+		}
+		SMoney singleton = entityQuery.GetSingleton<SMoney>();
+		singleton.Amount += amount;
+		entityQuery.SetSingleton(singleton);
 	}
 
 	public static int Price(FeatureType type)
@@ -101,12 +123,12 @@ public static class ConstructionCosts
 		using EntityQuery entityQuery = em.CreateEntityQuery(typeof(SMoney));
 		if (entityQuery.CalculateEntityCount() != 1)
 		{
-			throw new InvalidOperationException(L10n.T("Баланс ресторана ещё не готов.", "Restaurant balance is not ready yet."));
+			throw new InvalidOperationException("Баланс ресторана ещё не готов.");
 		}
 		SMoney singleton = entityQuery.GetSingleton<SMoney>();
 		if (singleton.Amount < cost)
 		{
-			throw new InvalidOperationException(L10n.T("Недостаточно монет. Нужно: ", "Not enough coins. Required: ") + cost);
+			throw new InvalidOperationException("Недостаточно монет. Нужно: " + cost);
 		}
 		singleton.Amount -= cost;
 		entityQuery.SetSingleton(singleton);

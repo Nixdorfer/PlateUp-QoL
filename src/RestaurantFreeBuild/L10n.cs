@@ -50,7 +50,9 @@ public static class L10n
 		{ "Найдено несколько ресторанов с одинаковой схемой. Открой панель заново.", "Multiple matching restaurants found. Reopen the panel." },
 		{ "Изменять ресторан может только хост.", "Only the host can modify the restaurant." },
 		{ "Сетевой канал ресторана ещё не готов.", "The restaurant network channel is not ready yet." },
-		{ "Не найден сетевой вид ресторана. Открой панель заново.", "Restaurant network view not found. Reopen the panel." }
+		{ "Не найден сетевой вид ресторана. Открой панель заново.", "Restaurant network view not found. Reopen the panel." },
+		{ "Баланс ресторана ещё не готов.", "Restaurant balance is not ready yet." },
+		{ "Все изменения этой ночи отменены.", "All of tonight's changes were undone." }
 	};
 
 	private static readonly Dictionary<string, string> Chinese = new Dictionary<string, string>
@@ -118,6 +120,49 @@ public static class L10n
 		{ "Проверка интерфейса пройдена.", "界面检查通过。" },
 		{ "Баланс ресторана ещё не готов.", "餐厅余额尚未就绪。" },
 		{ "Недостаточно монет. Нужно: ", "金币不足。需要：" },
+		{ "Все изменения этой ночи отменены.", "已撤销今晚的全部改动。" },
+	};
+
+	private static readonly Dictionary<string, string> German = new Dictionary<string, string>
+	{
+		{ "Перезапусти игру перед перестройкой ресторана.", "Starte das Spiel neu, bevor du das Restaurant umbaust." },
+		{ "Стройка [F8]", "Bauen [F8]" },
+		{ "Перестройка ресторана", "Restaurant umbauen" },
+		{ "Применить", "Anwenden" },
+		{ "Сбросить набросок", "Entwurf verwerfen" },
+		{ "Вернуть планировку", "Grundriss zurücksetzen" },
+		{ "Инструменты", "Werkzeuge" },
+		{ "Стена", "Wand" },
+		{ "Дверь", "Tür" },
+		{ "Окно выдачи", "Durchreiche" },
+		{ "Проход", "Durchgang" },
+		{ "Пол зала", "Speisesaal-Boden" },
+		{ "Пол кухни", "Küchenboden" },
+		{ "ВХОД", "EINGANG" },
+		{ "К", "K" },
+		{ "З", "S" },
+		{ "П", "R" },
+		{ "Планировку меняет хост. У всех игроков должны быть этот мод одной версии и HarmonyX.", "Alle Spieler brauchen dieselbe Version dieses Mods und HarmonyX." },
+		{ "Применяем планировку…", "Grundriss wird angewendet…" },
+		{ "Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.", "Umbauen geht nur nachts im Restaurant. Warte, bis es geladen ist." },
+		{ "Ожидаем ресторан…", "Warte auf ein Restaurant…" },
+		{ "Зайди в ресторан между рабочими днями.", "Betritt ein Restaurant zwischen zwei Arbeitstagen." },
+		{ "Менять можно внутренние границы соседних клеток.", "Nur Innenkanten zwischen benachbarten Feldern sind änderbar." },
+		{ "Не найден вход ресторана.", "Restauranteingang nicht gefunden." },
+		{ "Комната отрезана от входа. Добавь дверь или проход.", "Ein Raum ist vom Eingang abgeschnitten. Füge eine Tür oder einen Durchgang hinzu." },
+		{ "Пол меняется только внутри ресторана.", "Böden lassen sich nur im Restaurant ändern." },
+		{ "Ресторан загружается. Закрой панель и открой её снова через несколько секунд.", "Das Restaurant lädt noch. Versuche es in ein paar Sekunden erneut." },
+		{ "Готово! Планировка применена, комнаты пересчитаны по стенам.", "Fertig! Grundriss angewendet, Räume nach den Wänden neu berechnet." },
+		{ "Найдено несколько ресторанов с одинаковой схемой. Открой панель заново.", "Mehrere passende Restaurants gefunden. Versuche es erneut." },
+		{ "Изменять ресторан может только хост.", "Nur der Host kann das Restaurant ändern." },
+		{ "Сетевой канал ресторана ещё не готов.", "Der Netzwerkkanal des Restaurants ist noch nicht bereit." },
+		{ "Не найден сетевой вид ресторана. Открой панель заново.", "Netzwerkansicht des Restaurants nicht gefunden. Versuche es erneut." },
+		{ "Баланс ресторана ещё не готов.", "Der Kontostand des Restaurants ist noch nicht bereit." },
+		{ "Недостаточно монет. Нужно: ", "Nicht genug Münzen. Benötigt: " },
+		{ "Все изменения этой ночи отменены.", "Alle Änderungen dieser Nacht wurden rückgängig gemacht." },
+		{ "Бесплатная стройка включена.", "Kostenloses Bauen ist aktiv." },
+		{ "Стоимость: ВКЛ", "Kosten: AN" },
+		{ "Стоимость: ВЫКЛ", "Kosten: AUS" }
 	};
 
 	public const int Russian = 0;
@@ -126,7 +171,9 @@ public static class L10n
 
 	public const int ChineseLanguage = 2;
 
-	/// <summary>Follows the game's interface language: Russian, Chinese, otherwise English.</summary>
+	public const int GermanLanguage = 3;
+
+	/// <summary>Follows the game's interface language: Russian, Chinese, German, otherwise English.</summary>
 	public static int Language
 	{
 		get
@@ -136,6 +183,10 @@ public static class L10n
 			{
 				return 2;
 			}
+			if (locale == KitchenData.Locale.German)
+			{
+				return 3;
+			}
 			return (locale == KitchenData.Locale.Russian) ? 0 : 1;
 		}
 	}
@@ -144,8 +195,14 @@ public static class L10n
 
 	public static bool IsChinese => Language == 2;
 
+	public static bool IsGerman => Language == 3;
+
 	public static string T(string ru, string en)
 	{
+		if (IsGerman)
+		{
+			return German.TryGetValue(ru, out var de) ? de : en;
+		}
 		if (IsChinese)
 		{
 			if (!Chinese.TryGetValue(ru, out var value))
@@ -165,6 +222,26 @@ public static class L10n
 	{
 		if (text == null)
 		{
+			return text;
+		}
+		if (text.StartsWith("Недостаточно монет. Нужно: "))
+		{
+			return T("Недостаточно монет. Нужно: ", "Not enough coins. Required: ") + text.Substring("Недостаточно монет. Нужно: ".Length);
+		}
+		if (IsGerman)
+		{
+			if (German.TryGetValue(text, out var de))
+			{
+				return de;
+			}
+			if (text.StartsWith("Изменения не применены: "))
+			{
+				return "Nicht angewendet: " + Translate(text.Substring("Изменения не применены: ".Length));
+			}
+			if (Texts.TryGetValue(text, out var deEn))
+			{
+				return deEn;
+			}
 			return text;
 		}
 		if (IsChinese)

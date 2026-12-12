@@ -8,6 +8,6 @@ public static class PlayerUITick
 {
 	public static void Postfix()
 	{
-		BuilderPanel.Tick();
+		EditMode.Tick();
 	}
 }

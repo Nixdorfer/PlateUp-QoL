@@ -9,6 +9,8 @@ namespace RestaurantFreeBuild;
 
 public class Main : IModInitializer
 {
+	public const string Version = "0.5.0-mapedit";
+
 	public void PreInject()
 	{
 	}
@@ -21,11 +23,9 @@ public class Main : IModInitializer
 	public void PostActivate(Mod mod)
 	{
 		new Harmony("local.restaurant.freebuild").PatchAll(Assembly.GetExecutingAssembly());
-		if (Environment.GetCommandLineArgs().Contains("--freebuild-smoketest"))
-		{
-			SmokeTests.Run();
-		}
-		BuilderPanel.Initialize();
-		Debug.Log("[FreeBuild] Loaded 0.4.2-rooms. All indoor restaurant rooms supported.");
+		NetChannel.InstallAssemblyResolve();
+		FreeBuildService.Register();
+		SelfTest.Init();
+		Debug.Log("[FreeBuild] Loaded " + Version + ". F8 toggles the in-map layout editor.");
 	}
 }

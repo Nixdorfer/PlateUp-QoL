@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Kitchen.Layouts.Features;
+using UnityEngine;
 using Kitchen;
 using Kitchen.Layouts;
 
@@ -54,5 +57,34 @@ public static class LayoutViews
 			}
 		}
 		return layoutView;
+	}
+
+	/// <summary>
+	/// The local restaurant layout view (host and clients alike): an initialised, active view
+	/// whose blueprint has an entrance, preferring the one closest to the world origin.
+	/// </summary>
+	public static LayoutView FindRestaurant()
+	{
+		LayoutView best = null;
+		float bestDistance = float.MaxValue;
+		foreach (LayoutView view in UnityEngine.Object.FindObjectsOfType<LayoutView>())
+		{
+			if (view == null || !view.gameObject.activeInHierarchy || !view.IsInitialised || view.Builder == null || view.Builder.Blueprint == null)
+			{
+				continue;
+			}
+			LayoutBlueprint bp = view.Builder.Blueprint;
+			if (!bp.Features.Any((Feature f) => f.Type == FeatureType.FrontDoor) || !bp.Tiles.Values.Any(Editing.Interior))
+			{
+				continue;
+			}
+			float d = view.transform.position.sqrMagnitude;
+			if (d < bestDistance)
+			{
+				best = view;
+				bestDistance = d;
+			}
+		}
+		return best;
 	}
 }

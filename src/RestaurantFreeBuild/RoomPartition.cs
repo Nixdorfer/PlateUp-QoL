@@ -93,6 +93,10 @@ public static class RoomPartition
 	public static bool Normalize(LayoutBlueprint bp)
 	{
 		List<List<LayoutPosition>> regions = Regions(bp);
+		// Visual floor of every tile, so re-typing a room never repaints a single tile.
+		Dictionary<LayoutPosition, RoomType> visual = (from t in bp.Tiles
+			where Editing.Interior(t.Value)
+			select t.Key).ToDictionary((LayoutPosition p) => p, (LayoutPosition p) => Floors.Get(bp, p));
 		Dictionary<LayoutPosition, Room> old = bp.Tiles.ToDictionary((KeyValuePair<LayoutPosition, Room> t) => t.Key, (KeyValuePair<LayoutPosition, Room> t) => t.Value);
 		HashSet<int> usedIds = new HashSet<int>(from r in bp.Tiles.Values
 			where !Editing.Interior(r)
@@ -147,7 +151,16 @@ public static class RoomPartition
 				bp.Tiles[p] = new Room(ids[j], types[j]);
 			}
 		}
-		bool changed = bp.Tiles.Any((KeyValuePair<LayoutPosition, Room> t) => old[t.Key].ID != t.Value.ID || old[t.Key].Type != t.Value.Type);
+		int repainted = 0;
+		foreach (KeyValuePair<LayoutPosition, RoomType> v in visual)
+		{
+			if (Floors.Get(bp, v.Key) != v.Value)
+			{
+				Floors.Set(bp, v.Key, v.Value);
+				repainted++;
+			}
+		}
+		bool changed = repainted > 0 || bp.Tiles.Any((KeyValuePair<LayoutPosition, Room> t) => old[t.Key].ID != t.Value.ID || old[t.Key].Type != t.Value.Type);
 		int removed = bp.Features.RemoveAll(delegate(Feature f)
 		{
 			if (Floors.Marker(f))
