@@ -161,9 +161,11 @@ public sealed class PointerCamera : MonoBehaviour
 	private static Vector2Int CachedSize;
 
 	/// <summary>
-	/// True while the vanilla framing cuts part of the applied lot off (a lot far larger than vanilla's,
-	/// e.g. 30 x 30: the game camera centres on it but cannot back off far enough). The gameplay base
-	/// pose is then the closest pose with the game's own orientation and lens that shows the whole lot.
+	/// True while the vanilla framing cuts part of the building off (a lot far larger than vanilla's,
+	/// e.g. 30 x 30: the game camera centres on the lot but cannot back off far enough, and the front of
+	/// the building drops below the screen). The gameplay base pose is then the closest pose with the
+	/// game's own orientation and lens that shows the whole building (indoor box, one tile around it and
+	/// the street row) clear of the HUD; zoom and player-centring work relative to it.
 	/// </summary>
 	public bool LotFitActive { get; private set; }
 
@@ -183,8 +185,14 @@ public sealed class PointerCamera : MonoBehaviour
 
 	private static readonly List<Vector3> LotFitPoints = new List<Vector3>(8);
 
-	/// <summary>Screen margin (fraction) kept around the lot when the fitted framing is used.</summary>
-	public const float LotFitMargin = 0.04f;
+	private static readonly List<Vector3> LotFitFramePoints = new List<Vector3>(8);
+
+	/// <summary>Screen margins (fractions) kept free when the fitted framing is used: sides, bottom (player panels), top (day bar).</summary>
+	public const float LotFitSide = 0.05f;
+
+	public const float LotFitBottom = 0.11f;
+
+	public const float LotFitTop = 0.13f;
 
 	private void Awake()
 	{
@@ -428,10 +436,12 @@ public sealed class PointerCamera : MonoBehaviour
 	/// <summary>
 	/// Normal-play framing of an enlarged lot. Vanilla keeps its camera bound markers (lot corners) in
 	/// view only up to its own distance limit; past that the front of the building drops off the bottom
-	/// of the screen. While any lot corner (floor or wall top) is off screen in the vanilla pose, the base
-	/// pose is the closest one with the same orientation and lens that shows the whole lot. Hysteresis:
-	/// it starts when a corner is clearly off screen and ends only when every corner is back inside.
-	/// Normal lots always fit, so the game camera stays the live one there.
+	/// of the screen. While any corner of the building (indoor box, floor or wall top) is off screen in
+	/// the vanilla pose, the base pose is the closest one with the same orientation and lens that shows
+	/// the building with a tile around it and the street row, clear of the HUD (the empty back of a huge
+	/// lot is not worth shrinking the restaurant for; the wheel zooms out to it). Hysteresis: it starts
+	/// when a corner is clearly off screen and ends only when every corner is back inside. Normal lots
+	/// always fit, so the game camera stays the live one there.
 	/// </summary>
 	private bool UpdateLotFit(Vector3 from, Quaternion rotation, LensSettings lens)
 	{
@@ -440,21 +450,14 @@ public sealed class PointerCamera : MonoBehaviour
 			LotFitActive = false;
 			return false;
 		}
-		Bounds lot = BuildingInfo.LotWorldBounds;
+		Bounds lot = BuildingInfo.IndoorWorldBounds;
 		if (lot.size.x <= 0f || lot.size.z <= 0f)
 		{
 			LotFitActive = false;
 			return false;
 		}
 		List<Vector3> pts = LotFitPoints;
-		pts.Clear();
-		foreach (float h in new float[2] { 0f, 2.5f })
-		{
-			pts.Add(new Vector3(lot.min.x, h, lot.min.z));
-			pts.Add(new Vector3(lot.max.x, h, lot.min.z));
-			pts.Add(new Vector3(lot.max.x, h, lot.max.z));
-			pts.Add(new Vector3(lot.min.x, h, lot.max.z));
-		}
+		Box3(pts, lot.min.x, lot.max.x, lot.min.z, lot.max.z);
 		float w = Screen.width;
 		float hgt = Screen.height;
 		EditFraming.Factors(lens.FieldOfView, w, hgt, out double kx, out double ky);
@@ -467,9 +470,11 @@ public sealed class PointerCamera : MonoBehaviour
 		Vector2Int screen = new Vector2Int(Screen.width, Screen.height);
 		if (!LotFitCached || LotFitBounds != lot || LotFitScreen != screen || Mathf.Abs(LotFitFov - lens.FieldOfView) > 0.01f || Quaternion.Angle(LotFitRotation, rotation) > 0.05f)
 		{
-			Box free = new Box(w * LotFitMargin, hgt * LotFitMargin, w * (1f - LotFitMargin), hgt * (1f - LotFitMargin));
+			Box free = new Box(w * LotFitSide, hgt * LotFitBottom, w * (1f - LotFitSide), hgt * (1f - LotFitTop));
 			Vector3 forward = rotation * Vector3.forward;
-			if (!EditFraming.Fit(pts, rotation, lens.FieldOfView, w, hgt, free, out Vector3 position, out _, out _, out _, out _) || forward.y > -0.05f)
+			List<Vector3> frame = LotFitFramePoints;
+			Box3(frame, lot.min.x - 1f, lot.max.x + 1f, lot.min.z - 1.5f, lot.max.z + 1f);
+			if (!EditFraming.Fit(frame, rotation, lens.FieldOfView, w, hgt, free, out Vector3 position, out _, out _, out _, out _) || forward.y > -0.05f)
 			{
 				LotFitActive = false;
 				LotFitCached = false;
@@ -491,6 +496,20 @@ public sealed class PointerCamera : MonoBehaviour
 			LotFitCached = true;
 		}
 		return true;
+	}
+
+	/// <summary>Floor and wall-top corners of an x/z box.</summary>
+	private static void Box3(List<Vector3> into, float x0, float x1, float z0, float z1)
+	{
+		into.Clear();
+		for (int i = 0; i < 2; i++)
+		{
+			float h = (i == 0) ? 0f : 2.5f;
+			into.Add(new Vector3(x0, h, z0));
+			into.Add(new Vector3(x1, h, z0));
+			into.Add(new Vector3(x1, h, z1));
+			into.Add(new Vector3(x0, h, z1));
+		}
 	}
 
 	/// <summary>Largest |NDC| coordinate of the points for a camera at <paramref name="from"/> (above 1 = off screen; behind = infinite).</summary>

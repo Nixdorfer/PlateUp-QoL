@@ -658,21 +658,7 @@ public sealed class PointerSelfTest
 		foreach ((string kind, Entity entity, Vector3 pos) in targets.OrderBy(t => t.kind).Take(8))
 		{
 			Vector2Int at = Tile(pos);
-			Vector2Int? stand = null;
-			for (int r = 1; r <= 2 && !stand.HasValue; r++)
-			{
-				for (int dx = -r; dx <= r && !stand.HasValue; dx++)
-				{
-					for (int dz = -r; dz <= r && !stand.HasValue; dz++)
-					{
-						Vector2Int c = new Vector2Int(at.x + dx, at.y + dz);
-						if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) == r && Free(tiles, c) && tiles.IsSuitableEmptyTile(new IntVector3(c.x, 0, c.y), allow_oob: false, allow_outside: true, allow_features: true))
-						{
-							stand = c;
-						}
-					}
-				}
-			}
+			Vector2Int? stand = StandNear(tiles, at);
 			if (!stand.HasValue)
 			{
 				Write("INFO no free tile next to " + kind + " at " + pos);
@@ -823,9 +809,24 @@ public sealed class PointerSelfTest
 		return (holder != Entity.Null && em.Exists(holder) && em.HasComponent<CItemHolder>(holder)) ? em.GetComponentData<CItemHolder>(holder).HeldItem : Entity.Null;
 	}
 
-	/// <summary>A free floor tile next to <paramref name="at"/> (ring 1, then ring 2).</summary>
+	/// <summary>
+	/// A free floor tile next to <paramref name="at"/>: first one the chef can reach it from without a
+	/// wall in between (HQ pedestals stand at the front wall; the tile outside the wall is no use), then
+	/// any free tile in ring 1, then ring 2.
+	/// </summary>
 	private static Vector2Int? StandNear(TileManager tiles, Vector2Int at)
 	{
+		for (int dx = -1; dx <= 1; dx++)
+		{
+			for (int dz = -1; dz <= 1; dz++)
+			{
+				Vector2Int c = new Vector2Int(at.x + dx, at.y + dz);
+				if ((dx != 0 || dz != 0) && Free(tiles, c) && tiles.IsSuitableEmptyTile(new IntVector3(c.x, 0, c.y), allow_oob: false, allow_outside: true, allow_features: true) && PointerReach.VanillaCanReach(tiles, c.x, c.y, at.x, at.y))
+				{
+					return c;
+				}
+			}
+		}
 		for (int r = 1; r <= 2; r++)
 		{
 			for (int dx = -r; dx <= r; dx++)

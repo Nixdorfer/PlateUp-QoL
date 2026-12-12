@@ -486,22 +486,37 @@ internal static class EditorUxSelfTest
 				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, h, lot.MinY - 0.5f)));
 			}
 		}
-		SelfTest.Line("INFO " + prefix + " lot=" + lot);
+		Lot indoor = BuildingInfo.Indoor;
+		List<Vector3> building = new List<Vector3>();
+		if (view != null && !indoor.IsEmpty)
+		{
+			Transform tr = view.transform;
+			foreach (float h in new[] { 0f, 2.5f })
+			{
+				building.Add(tr.TransformPoint(new Vector3(indoor.MinX - 0.5f, h, indoor.MaxY + 0.5f)));
+				building.Add(tr.TransformPoint(new Vector3(indoor.MaxX + 0.5f, h, indoor.MaxY + 0.5f)));
+				building.Add(tr.TransformPoint(new Vector3(indoor.MinX - 0.5f, h, indoor.MinY - 0.5f)));
+				building.Add(tr.TransformPoint(new Vector3(indoor.MaxX + 0.5f, h, indoor.MinY - 0.5f)));
+			}
+		}
+		bool bigLot = prefix.Contains("max-lot");
+		SelfTest.Line("INFO " + prefix + " lot=" + lot + " indoor=" + indoor);
 		cam.PlayerCentred = false;
 		cam.SetZoomTarget(1f);
 		yield return Wait(2.5f);
 		string live = "own camera live=" + cam.OwnCameraLive + " lot fit=" + cam.LotFitActive + " game far extended=" + cam.GameFarExtended + " vanilla far=" + cam.VanillaFar.ToString("0.0");
-		if (prefix.Contains("max-lot"))
+		if (bigLot)
 		{
-			// The vanilla framing cannot back off far enough for a 30 x 30 lot (the front dropped off the
-			// bottom of the screen): the same orientation and lens, moved back until the whole lot shows.
-			SelfTest.Check(prefix + "-zoom1-fitted-because-vanilla-cuts-lot", cam.LotFitActive && cam.OwnCameraLive, live);
+			// The vanilla framing cannot back off far enough for a 30 x 30 lot (the front of the building
+			// dropped off the bottom of the screen): same orientation and lens, framed on the building.
+			SelfTest.Check(prefix + "-zoom1-fitted-because-vanilla-cuts-building", cam.LotFitActive && cam.OwnCameraLive, live);
+			SelfTest.Check(prefix + "-zoom1-building-in-view-clear-of-hud", OnScreen(Camera.main, building, out string seenB, 0.04f, 0.96f, 0.10f, 0.88f), seenB);
 		}
 		else
 		{
 			SelfTest.Check(prefix + "-zoom1-game-camera-not-taken-over", !cam.OwnCameraLive && !cam.LotFitActive, live);
+			SelfTest.Check(prefix + "-zoom1-whole-lot-in-view", OnScreen(Camera.main, corners, out string seen1), seen1);
 		}
-		SelfTest.Check(prefix + "-zoom1-whole-lot-in-view", OnScreen(Camera.main, corners, out string seen1), seen1);
 		SelfTest.Check(prefix + "-zoom1-far-plane", FarCovers(Camera.main, corners, out string far1), far1 + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
 		string pixels1 = "no view";
 		bool rendered1 = view != null && SampleVisible(BackPoints(view, lot), out pixels1, skipOffScreen: true);
@@ -510,7 +525,7 @@ internal static class EditorUxSelfTest
 		cam.SetZoomTarget(PointerMath.MaxZoom);
 		yield return Wait(2.5f);
 		SelfTest.Check(prefix + "-max-zoom-far-plane", FarCovers(Camera.main, corners, out string far), far + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
-		SelfTest.Check(prefix + "-max-zoom-whole-lot-in-view", OnScreen(Camera.main, corners, out string seen), seen);
+		SelfTest.Check(prefix + (bigLot ? "-max-zoom-building-in-view" : "-max-zoom-whole-lot-in-view"), OnScreen(Camera.main, bigLot ? building : corners, out string seen), seen);
 		string pixels = "no view";
 		bool rendered = view != null && SampleVisible(BackPoints(view, lot), out pixels, skipOffScreen: true);
 		SelfTest.Check(prefix + "-max-zoom-back-rendered", rendered, pixels);
@@ -537,7 +552,7 @@ internal static class EditorUxSelfTest
 	}
 
 	/// <summary>Every lot corner (floor and wall top) projects inside the screen.</summary>
-	private static bool OnScreen(Camera c, List<Vector3> pts, out string detail)
+	private static bool OnScreen(Camera c, List<Vector3> pts, out string detail, float x0 = -0.005f, float x1 = 1.005f, float y0 = -0.005f, float y1 = 1.005f)
 	{
 		if (c == null || pts.Count == 0)
 		{
@@ -549,7 +564,7 @@ internal static class EditorUxSelfTest
 		foreach (Vector3 p in pts)
 		{
 			Vector3 v = c.WorldToViewportPoint(p);
-			bool inside = v.z > 0f && v.x >= -0.005f && v.x <= 1.005f && v.y >= -0.005f && v.y <= 1.005f;
+			bool inside = v.z > 0f && v.x >= x0 && v.x <= x1 && v.y >= y0 && v.y <= y1;
 			ok &= inside;
 			if (!inside || parts.Count < 4)
 			{

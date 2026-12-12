@@ -651,10 +651,31 @@ public class SelfTestRunner : MonoBehaviour
 		yield return FramingSelfTest.Run("frame.size-grow", simulate: true);
 		yield return SelfTest.Shot("13-size-grow");
 		// a) outdoor → indoor (prefer the back of the building, away from the street path)
-		LayoutPosition grow = s.Draft.Tiles.Keys.ToList().Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).FirstOrDefault();
+		List<LayoutPosition> growable = s.Draft.Tiles.Keys.Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).ToList();
+		bool hasGrow = growable.Count > 0;
+		LayoutPosition grow = hasGrow ? growable[0] : default(LayoutPosition);
 		EditMode.SelectTool(indoorTool);
-		bool madeIndoor = EditMode.ApplyAt(EditTarget.Tile(grow));
-		SelfTest.Check("shape.tile-to-indoor", madeIndoor && Shape.Indoor(s.Draft, grow), grow.x + "," + grow.y);
+		bool madeIndoor = false;
+		if (hasGrow)
+		{
+			madeIndoor = EditMode.ApplyAt(EditTarget.Tile(grow));
+			SelfTest.Check("shape.tile-to-indoor", madeIndoor && Shape.Indoor(s.Draft, grow), grow.x + "," + grow.y);
+		}
+		else
+		{
+			// Some settings ring the building with special outdoor tiles (e.g. a garden): those keep their
+			// type, so no outdoor tile touches the building. Every refusal must then be one of the rules.
+			Dictionary<string, int> reasons = new Dictionary<string, int>();
+			foreach (LayoutPosition p in s.Draft.Tiles.Keys.Where(p => !Shape.Indoor(s.Draft, p) && Shape.Dirs.Any(d => Shape.Indoor(s.Draft, p + d))))
+			{
+				indoorTool.Check(s.Draft, EditTarget.Tile(p), out string why);
+				string key = why ?? "none";
+				reasons[key] = (reasons.TryGetValue(key, out int n) ? n : 0) + 1;
+			}
+			string summary = string.Join(", ", reasons.Select(kv => kv.Key + "=" + kv.Value));
+			SelfTest.Line("INFO no outdoor tile can become indoor in this layout (" + summary + ")");
+			SelfTest.Check("shape.tile-to-indoor-no-candidate-explained", reasons.Count > 0 && reasons.Keys.All(k => k == "why.special" || k == "why.occupied" || k == "why.entranceStreet" || k == "why.entranceOutside"), summary);
+		}
 		SelfTest.Check("shape.indoor-price", !madeIndoor || s.Quote() >= ConstructionCosts.IndoorTilePrice, s.Quote().ToString());
 		EditMode.FlushLayers();
 		yield return SelfTest.Shot("10-shape-indoor");
@@ -727,7 +748,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("shape.applied-view-matches-draft", LayoutDigest.Of(after) == draftDigest);
 		SelfTest.Check("shape.applied-ecs-matches-draft", LayoutDigest.Of(ecs) == draftDigest);
 		SelfTest.Check("shape.applied-lot", Shape.LotOf(after) == lot1 && Shape.LotOf(ecs) == lot1, Shape.LotOf(after).ToString());
-		SelfTest.Check("shape.applied-tiles", Shape.Indoor(ecs, grow) && (!cutFound || !Shape.Indoor(ecs, cut)));
+		SelfTest.Check("shape.applied-tiles", (!madeIndoor || Shape.Indoor(ecs, grow)) && (!cutFound || !Shape.Indoor(ecs, cut)));
 		SelfTest.Check("shape.applied-exactly-one-entrance", Shape.Entrances(after).Count == 1 && Shape.Entrances(ecs).Count == 1 && (!moved || (Shape.TryEntrance(ecs, out LayoutPosition ein, out _) && EditTarget.Edge(ein, ein + new LayoutPosition(0, -1)) == newDoor)), Entrance(ecs));
 		Vector3? marker1 = cs.FrontDoorMarker();
 		SelfTest.Check("shape.applied-front-door-marker", marker1.HasValue && (marker1.Value - ecs.GetFrontDoor()).sqrMagnitude < 0.01f, marker1 + " vs " + ecs.GetFrontDoor());
