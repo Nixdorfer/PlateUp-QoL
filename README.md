@@ -7,7 +7,7 @@ An improved version of **Restaurant Free Build** for PlateUp!: rebuild your rest
 | | |
 |---|---|
 | Original mod / 原作 | Restaurant Free Build (0.4.2) |
-| Original author / 原作者 | ?question? |
+| Original author / 原作者 | `?question?` (Steam name / Steam 昵称, [profile / 主页](https://steamcommunity.com/profiles/76561199083898541)) |
 | Workshop | https://steamcommunity.com/sharedfiles/filedetails/?id=3815218502 |
 
 ## Changes compared to the original / 相比原作的更新
