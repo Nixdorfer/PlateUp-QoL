@@ -14,13 +14,12 @@ namespace RestaurantFreeBuild.Softcore;
 /// While softcore applies (host: own option; client: the host's pushed value) the entry holds the mod's
 /// text in the game language, otherwise the vanilla entry is put back. No Harmony: when the dictionary
 /// or the vanilla entry is missing (game update) this logs once and leaves the vanilla text alone.
-/// The cancel button keeps vanilla's generic "POPUP_CANCEL" text.
+/// The cancel button keeps vanilla's generic "POPUP_CANCEL" text. Runs every frame (a dictionary lookup):
+/// a popup that opens right after a language change or a toggle still reads the right entry.
 /// </summary>
 public static class RetryPopupText
 {
 	public const PopupType Type = PopupType.RestartRestaurantAfterFailure;
-
-	private const float Interval = 0.25f;
 
 	private static Dictionary<PopupType, PopupDetails> Seen;
 
@@ -32,7 +31,8 @@ public static class RetryPopupText
 
 	private static bool LoggedMissing;
 
-	private static float NextCheck;
+	/// <summary>Mod text per language, built once (no per-frame allocations).</summary>
+	private static readonly Dictionary<PointerL10n.Lang, PopupDetails> ModCache = new Dictionary<PointerL10n.Lang, PopupDetails>();
 
 	/// <summary>The vanilla text of the current language (self-test), if known.</summary>
 	public static PopupDetails? VanillaText => HasVanilla ? Vanilla : null;
@@ -49,19 +49,13 @@ public static class RetryPopupText
 		};
 	}
 
-	/// <summary>Called every frame; <paramref name="force"/> skips the throttle (self-test).</summary>
-	public static void Update(bool softcore, bool force = false)
+	/// <summary>Called every frame.</summary>
+	public static void Update(bool softcore)
 	{
 		if (Disabled)
 		{
 			return;
 		}
-		float now = Time.realtimeSinceStartup;
-		if (!force && now < NextCheck)
-		{
-			return;
-		}
-		NextCheck = now + Interval;
 		try
 		{
 			Dictionary<PopupType, PopupDetails> text = GameData.Main?.GlobalLocalisation?.PopupTextLocalisation?.Text;
@@ -71,6 +65,11 @@ public static class RetryPopupText
 			}
 			if (!ReferenceEquals(text, Seen))
 			{
+				// Leave the previous dictionary vanilla, so it can never be captured as "vanilla" with the mod text in it.
+				if (Seen != null && HasVanilla)
+				{
+					Seen[Type] = Vanilla;
+				}
 				Seen = text;
 				HasVanilla = text.TryGetValue(Type, out Vanilla);
 				if (!HasVanilla && !LoggedMissing)
@@ -83,7 +82,15 @@ public static class RetryPopupText
 			{
 				return;
 			}
-			PopupDetails want = softcore ? ModText(PointerL10n.Current) : Vanilla;
+			PopupDetails want = Vanilla;
+			if (softcore)
+			{
+				PointerL10n.Lang lang = PointerL10n.Current;
+				if (!ModCache.TryGetValue(lang, out want))
+				{
+					want = ModCache[lang] = ModText(lang);
+				}
+			}
 			if (!text.TryGetValue(Type, out PopupDetails have) || have.Title != want.Title || have.Description != want.Description)
 			{
 				text[Type] = want;

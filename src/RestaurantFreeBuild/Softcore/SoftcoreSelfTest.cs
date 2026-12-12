@@ -74,6 +74,7 @@ public sealed class SoftcoreSelfTest
 			noDays &= !(mod.Title + mod.Description).Any(char.IsDigit);
 		}
 		Check("popup-text.no-day-numbers", noDays, "zh=" + RetryPopupText.ModText(PointerL10n.Lang.Chinese).Title);
+		RetryPopupText.Update(SoftcoreMode.PopupSoftcore);
 		Check("popup-text.hook", RetryPopupText.Working, "vanilla title=" + (RetryPopupText.VanillaText?.Title ?? "<none>"));
 	}
 
