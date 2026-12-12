@@ -78,6 +78,26 @@ public static class PointerOptions
 
 	public static bool PreferenceSystemAvailable => Available;
 
+	/// <summary>Reads a boolean option by key (default when PreferenceSystem is missing).</summary>
+	public static bool GetOption(string key, bool fallback) => GetBool(key, fallback);
+
+	/// <summary>Writes a boolean option by key (saved by PreferenceSystem; no-op when it is missing).</summary>
+	public static void SetOption(string key, bool value)
+	{
+		if (!Available)
+		{
+			return;
+		}
+		try
+		{
+			Backend.SetBool(key, value);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Could not set option " + key + ": " + ex.Message);
+		}
+	}
+
 	public static void Register()
 	{
 		if (Registered)
@@ -199,6 +219,9 @@ public static class PointerOptions
 			Add(Kind.Toggle, KeyZoom, lang);
 			Manager.AddSpacer();
 			Add(Kind.Info, "mpInfo", lang);
+			Manager.AddSpacer();
+			Add(Kind.Toggle, Softcore.SoftcoreRules.Key, lang);
+			Add(Kind.Info, "softcoreInfo", lang);
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
 		}
 
@@ -248,6 +271,11 @@ public static class PointerOptions
 			return Manager.TryGet<int>(key, out var value) ? value : fallback;
 		}
 
+		public static void SetBool(string key, bool value)
+		{
+			Manager?.Set(key, value);
+		}
+
 		private static bool DefaultFor(string key)
 		{
 			return key switch
@@ -257,6 +285,7 @@ public static class PointerOptions
 				KeyZoom => DefaultZoom,
 				KeyObstacles => DefaultObstacles,
 				KeyWalkThrough => DefaultWalkThrough,
+				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
 				_ => false,
 			};
 		}
@@ -270,6 +299,7 @@ public static class PointerOptions
 				KeyZoom => "zoom",
 				KeyObstacles => "obstacles",
 				KeyWalkThrough => "walk",
+				Softcore.SoftcoreRules.Key => "softcore",
 				_ => key,
 			};
 		}

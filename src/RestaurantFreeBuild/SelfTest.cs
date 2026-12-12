@@ -57,21 +57,26 @@ public static class SelfTest
 	/// <summary>Only <c>--freebuild-pointer-selftest</c> was given: offline checks + pointer phase.</summary>
 	public static bool PointerOnly { get; private set; }
 
+	/// <summary><c>--freebuild-softcore-selftest</c>: offline checks + the softcore phase (ends the run).</summary>
+	public static bool SoftcoreOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
 		bool full = args.Contains(Argument);
 		bool pointer = args.Contains(PointerArgument);
-		if (!full && !pointer)
+		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
+		if (!full && !pointer && !softcore)
 		{
 			return;
 		}
 		Enabled = true;
 		PointerOnly = pointer && !full;
+		SoftcoreOnly = softcore && !full && !pointer;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -885,6 +890,7 @@ public class SelfTestRunner : MonoBehaviour
 		List<string> missingMessages = L10n.MissingTranslations();
 		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
 		Pointer.PointerSelfTest.PureChecks();
+		Softcore.SoftcoreSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
@@ -893,6 +899,12 @@ public class SelfTestRunner : MonoBehaviour
 		if (SelfTest.PointerOnly)
 		{
 			yield return pointerTest.Run();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.SoftcoreOnly)
+		{
+			yield return new Softcore.SoftcoreSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}

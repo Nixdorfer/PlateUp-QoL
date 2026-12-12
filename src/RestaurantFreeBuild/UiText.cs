@@ -140,6 +140,8 @@ public static class UiText
 		{ "ptr.centredInfo", new[] { "X switches between building and player framing. Turns on by itself for buildings larger than 16×12.", "X переключает обзор здания и камеру за игроком. Для зданий больше 16×12 включается сама.", "X wechselt zwischen Gebäude- und Spieleransicht. Bei Gebäuden über 16×12 automatisch an.", "按 X 在建筑居中与人物居中之间切换。建筑大于 16×12 时自动开启。" } },
 		{ "ptr.zoom", new[] { "Mouse wheel zoom", "Масштаб колесом мыши", "Mausrad-Zoom", "鼠标滚轮缩放" } },
 		{ "ptr.mpInfo", new[] { "Each player uses their own settings. Everyone needs the same mod version.", "У каждого игрока свои настройки. У всех должна быть одна версия мода.", "Jeder Spieler nutzt seine eigenen Einstellungen. Alle brauchen dieselbe Mod-Version.", "每位玩家使用自己的设置。所有玩家需要相同版本的 mod。" } },
+		{ "ptr.softcore", new[] { "Softcore mode", "Мягкий режим", "Softcore-Modus", "软核模式" } },
+		{ "ptr.softcoreInfo", new[] { "Losing no longer ends the run on any day: like on days 1–3 you can retry the day from the save made when it began. Multiplayer: the host's setting applies.", "Поражение больше не завершает забег ни в какой день: как в дни 1–3, день можно переиграть с сохранения на его начало. Мультиплеер: действует настройка хоста.", "Eine Niederlage beendet den Lauf an keinem Tag mehr: wie an Tag 1–3 lässt sich der Tag ab dem Speicherstand vom Tagesbeginn wiederholen. Mehrspieler: Die Einstellung des Hosts gilt.", "任何一天失败都不再结束存档：像前三天一样，可以从当天开始时的存档重新开始这一天。联机时以房主的设置为准。" } },
 		{ "ptr.on", new[] { "On", "Вкл", "An", "开" } },
 		{ "ptr.off", new[] { "Off", "Выкл", "Aus", "关" } },
 		{ "ptr.tiles", new[] { "tiles", "кл.", "Felder", "格" } },
