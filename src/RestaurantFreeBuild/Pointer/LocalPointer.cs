@@ -260,7 +260,7 @@ public sealed class LocalPointer : MonoBehaviour
 	{
 		target = default(Vector3);
 		LocalPointer p = Instance;
-		if (p == null || !p.HasPointer || p.InputBlocked || Suspended || !PointerOptions.FacingPointer || !IsKeyboard(playerId))
+		if (p == null || !p.HasPointer || p.InputBlocked || Suspended || Crane.CraneClient.IsLocalCrane(playerId) || !PointerOptions.FacingPointer || !IsKeyboard(playerId))
 		{
 			return false;
 		}
@@ -273,7 +273,7 @@ public sealed class LocalPointer : MonoBehaviour
 		return new PointerState
 		{
 			PlayerId = playerId,
-			Active = HasPointer && !Suspended && PointerOptions.FacingPointer && IsKeyboard(playerId),
+			Active = HasPointer && !Suspended && !Crane.CraneClient.IsLocalCrane(playerId) && PointerOptions.FacingPointer && IsKeyboard(playerId),
 			GroundX = Ground.x,
 			GroundZ = Ground.z,
 			TopX = Top.x,

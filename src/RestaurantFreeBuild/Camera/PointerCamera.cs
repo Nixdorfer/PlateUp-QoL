@@ -69,6 +69,20 @@ public sealed class PointerCamera : MonoBehaviour
 	/// <summary>Editor pan (world x/z offset of the looked-at point) chosen with WASD.</summary>
 	public Vector3 EditPan;
 
+	/// <summary>
+	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
+	/// WASD pans the gameplay camera (<see cref="CranePan"/>), X is ignored, the wheel still zooms.
+	/// </summary>
+	public bool CranePanning { get; private set; }
+
+	/// <summary>Build-mode pan: world x/z offset of the looked-at point from the vanilla focus, clamped to the lot.</summary>
+	public Vector3 CranePan;
+
+	/// <summary>Point the build-mode camera looks at (vanilla focus + pan), before easing (self-test).</summary>
+	public Vector3 CraneFocus { get; private set; }
+
+	private bool WasCrane;
+
 	/// <summary>Fitted top-down focus / distance of this editor session (grow-only).</summary>
 	public Vector3 EditBaseFocus { get; private set; }
 
@@ -296,8 +310,10 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		WasEditing = editing;
 		EditOverride = editing;
+		bool crane = !editing && CraneActive();
+		CranePanning = crane;
 		bool blocked = editing || UiBlockers.Any();
-		if (!blocked && centreFeature && XPressed())
+		if (!blocked && !crane && centreFeature && XPressed())
 		{
 			PlayerCentred = !PlayerCentred;
 		}
@@ -343,12 +359,27 @@ public sealed class PointerCamera : MonoBehaviour
 			Focus = vanillaFocus;
 			FocusValid = true;
 		}
-		bool centred = PlayerCentred;
-		Vector3 wanted = centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus;
+		if (crane && !WasCrane)
+		{
+			// Entering build mode: keep the current view (e.g. player-centred) as the pan start.
+			CranePan = new Vector3(Focus.x - vanillaFocus.x, 0f, Focus.z - vanillaFocus.z);
+		}
+		else if (!crane)
+		{
+			CranePan = Vector3.zero;
+		}
+		WasCrane = crane;
+		if (crane)
+		{
+			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
+		}
+		CraneFocus = vanillaFocus + CranePan;
+		bool centred = PlayerCentred && !crane;
+		Vector3 wanted = crane ? (vanillaFocus + CranePan) : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
 		Focus = Vector3.Lerp(Focus, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
 		float gameDistance = Mathf.Clamp(t * Zoom, MinDistance, (Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
 		Vector3 gamePos = Focus - forward * gameDistance;
-		bool gameNeeded = LotFitActive || centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		bool gameNeeded = LotFitActive || centred || (crane && CranePan.sqrMagnitude > 0.0025f) || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
 		// Editor pose: straight down from above the lot, screen-up = the gameplay view direction.
 		EditBlend = PointerMath.Damp(EditBlend, editing ? 1f : 0f, 7f, dt);
 		if (Mathf.Abs(EditBlend - (editing ? 1f : 0f)) < 0.002f)
@@ -588,6 +619,34 @@ public sealed class PointerCamera : MonoBehaviour
 			EditPan += (right.normalized * axis.x + up.normalized * axis.y) * (speed * dt);
 		}
 		ClampPan();
+	}
+
+	/// <summary>
+	/// Build mode: WASD / arrows move the looked-at point along the screen axes on the floor, speed
+	/// proportional to the camera distance (so it feels the same at any zoom), clamped to the lot.
+	/// The crane itself stays on the mouse (see CraneFeature.CraneMovementPrefix).
+	/// </summary>
+	private void CraneInputTick(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance)
+	{
+		Vector2 axis = UiBlockers.OtherUiOpen() ? Vector2.zero : EditInput.PanAxis();
+		Vector3 right = rotation * Vector3.right;
+		Vector3 up = rotation * Vector3.forward;
+		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
+		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
+		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, CranePan.x, CranePan.z, axis.x, axis.y, right.x, right.z, up.x, up.z, Crane.CraneMath.PanSpeed(distance), dt, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
+		CranePan = new Vector3(x, 0f, z);
+	}
+
+	private static bool CraneActive()
+	{
+		try
+		{
+			return Crane.CraneClient.CameraPanActive;
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	/// <summary>Keeps the looked-at point over the framed lot.</summary>

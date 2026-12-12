@@ -10,5 +10,6 @@
   <ItemGroup>
     <Compile Include="..\..\src\RestaurantFreeBuild\Pointer\PointerMath.cs" Link="PointerMath.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Camera\FramingMath.cs" Link="FramingMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Crane\CraneMath.cs" Link="CraneMath.cs" />
   </ItemGroup>
 </Project>

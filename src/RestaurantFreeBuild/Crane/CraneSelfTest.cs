@@ -1,0 +1,363 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kitchen;
+using RestaurantFreeBuild.CameraControl;
+using RestaurantFreeBuild.Pointer;
+using Unity.Collections;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace RestaurantFreeBuild.Crane;
+
+/// <summary>
+/// Self-test of the build-mode features (part of <c>--freebuild-selftest</c>), driven through real
+/// Input System events (Tab, L, K, WASD, mouse): pure checks offline; at the start of the night
+/// (host / single player) automatic build mode, no excavator, Tab back to the chef (the other phases
+/// need the chef); at the end Tab into build mode, hold L ignored, WASD pans the camera while the
+/// crane stays on the mouse, pan clamped to the lot, wheel zoom, F8 editor next to build mode, and
+/// K = leave build mode + ready (the ready tick is removed again at once, so the day does not start).
+/// </summary>
+internal static class CraneSelfTest
+{
+	private static Mouse MouseDevice => Mouse.current;
+
+	private static Keyboard KeyboardDevice => Keyboard.current;
+
+	public static void PureChecks()
+	{
+		List<string> fails = CraneMath.SelfCheck();
+		SelfTest.Check("offline.crane-math", fails.Count == 0, string.Join(",", fails));
+		List<string> f8 = UiText.RowsContaining("F8");
+		SelfTest.Check("offline.no-f8-hint-texts", f8.Count == 0, string.Join(",", f8));
+		SelfTest.Check("crane.patches-applied", CraneFeature.Patched.Count == 4, string.Join(",", CraneFeature.Patched));
+	}
+
+	private static IEnumerator Keys(float hold, params Key[] keys)
+	{
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState(keys));
+		yield return null;
+		yield return null;
+		if (hold > 0f)
+		{
+			float end = Time.realtimeSinceStartup + hold;
+			while (Time.realtimeSinceStartup < end)
+			{
+				yield return null;
+			}
+		}
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
+		yield return null;
+		yield return null;
+	}
+
+	private static IEnumerator MouseAt(Vector2 position, float scroll = 0f)
+	{
+		InputSystem.QueueStateEvent(MouseDevice, new MouseState
+		{
+			position = position,
+			scroll = new Vector2(0f, scroll)
+		});
+		yield return null;
+		yield return null;
+	}
+
+	private static IEnumerator Wait(float seconds)
+	{
+		float end = Time.realtimeSinceStartup + seconds;
+		while (Time.realtimeSinceStartup < end)
+		{
+			yield return null;
+		}
+	}
+
+	private static bool LocalPlayer(out PlayerView view, out int id)
+	{
+		view = LocalPlayers.Local().OrderByDescending(v => LocalPointer.IsKeyboard(LocalPlayers.PlayerId(v))).FirstOrDefault();
+		id = view != null ? LocalPlayers.PlayerId(view) : 0;
+		return view != null;
+	}
+
+	private static bool? HostCrane(int id)
+	{
+		return CraneModeSystem.Current?.IsCrane(id);
+	}
+
+	/// <summary>Waits until the host's build-mode flag of the player equals <paramref name="crane"/>.</summary>
+	private static IEnumerator WaitCrane(int id, bool crane, float seconds)
+	{
+		float end = Time.realtimeSinceStartup + seconds;
+		while (Time.realtimeSinceStartup < end && HostCrane(id) != crane)
+		{
+			yield return null;
+		}
+		// The view switch (chef <-> crane) follows a few frames later.
+		float viewEnd = Time.realtimeSinceStartup + 2f;
+		while (Time.realtimeSinceStartup < viewEnd && CraneClient.IsLocalCrane(id) != crane)
+		{
+			yield return null;
+		}
+		yield return Wait(0.3f);
+	}
+
+	/// <summary>Where the mouse points on the floor (as vanilla's crane targeting computes it).</summary>
+	private static bool MouseGround(out Vector3 point)
+	{
+		point = default(Vector3);
+		Camera cam = Camera.main;
+		if (cam == null)
+		{
+			return false;
+		}
+		Ray ray = cam.ScreenPointToRay(EditInput.MousePosition);
+		if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float enter) || enter <= 0f)
+		{
+			return false;
+		}
+		point = ray.GetPoint(enter);
+		if (!GameInfo.GetCurrentPlayableBounds().Contains(point))
+		{
+			point = GameInfo.RestrictToPlayableBounds(point);
+		}
+		return true;
+	}
+
+	private static Vector3 CraneTarget(PlayerView view)
+	{
+		PlayerMovementComponent m = LocalPlayers.Movement(view);
+		return m != null ? m.GetCurrentPosition() : view.transform.position;
+	}
+
+	private static float FlatDistance(Vector3 a, Vector3 b)
+	{
+		a.y = 0f;
+		b.y = 0f;
+		return Vector3.Distance(a, b);
+	}
+
+	/// <summary>Start of the night: automatic build mode, no excavator, then Tab back to the chef for the other phases.</summary>
+	public static IEnumerator NightStart()
+	{
+		SelfTest.Line("PHASE build mode (night start)");
+		if (!NetChannel.IsAuthority)
+		{
+			SelfTest.Line("INFO build mode checks need the host / single player; skipped");
+			yield break;
+		}
+		PlayerView view = null;
+		int id = 0;
+		float end = Time.realtimeSinceStartup + 5f;
+		while (Time.realtimeSinceStartup < end && (!LocalPlayer(out view, out id) || CraneModeSystem.Current == null || HostCrane(id) != true))
+		{
+			yield return null;
+		}
+		if (view == null)
+		{
+			SelfTest.Check("crane.local-player", ok: false, "no local player view");
+			yield break;
+		}
+		SelfTest.Line("INFO crane player=" + id + " keyboard=" + LocalPointer.IsKeyboard(id) + " speedrun=" + CraneClient.SpeedrunMode + " autoEntered=" + CraneHost.AutoEntered);
+		SelfTest.Check("crane.auto-build-mode-at-night", HostCrane(id) == true && CraneHost.AutoEntered > 0, "host=" + HostCrane(id) + " auto=" + CraneHost.AutoEntered + " prep=" + CraneHost.Preparation);
+		yield return WaitCrane(id, crane: true, 2f);
+		SelfTest.Check("crane.local-view-is-crane", CraneClient.IsLocalCrane(id), LocalPlayers.Movement(view)?.GetType().Name ?? "-");
+		int explainers = CraneModeSystem.Current.CountExplainers();
+		SelfTest.Check("crane.no-excavator", explainers == 0, "explainers=" + explainers + " removed=" + CraneHost.ExplainersRemoved + " skips=" + CraneFeature.ExplainerSkips);
+		SelfTest.Check("crane.explainer-system-skipped", CraneFeature.ExplainerSkips > 0 || !CraneFeature.Patched.Contains("CreateCraneExplainer.OnUpdate"), "skips=" + CraneFeature.ExplainerSkips);
+		yield return SelfTest.Shot("30-build-mode-night-start");
+		yield return Keys(0f, Key.Tab);
+		yield return WaitCrane(id, crane: false, 3f);
+		SelfTest.Check("crane.tab-to-character", HostCrane(id) == false && !CraneClient.IsLocalCrane(id), "host=" + HostCrane(id) + " requests=" + CraneClient.TabRequests);
+		yield return SelfTest.Shot("31-tab-character");
+	}
+
+	/// <summary>Pointer sub-mode: the pointer checks need the chef, not the crane.</summary>
+	public static IEnumerator EnsureCharacter()
+	{
+		if (!NetChannel.IsAuthority || !LocalPlayer(out _, out int id) || HostCrane(id) != true)
+		{
+			yield break;
+		}
+		CraneHost.RequestToggle(id);
+		yield return WaitCrane(id, crane: false, 3f);
+		SelfTest.Line("INFO left build mode for the pointer checks: crane=" + HostCrane(id));
+	}
+
+	/// <summary>End of the night phases: Tab / hold L / WASD pan / mouse / F8 / K.</summary>
+	public static IEnumerator Run()
+	{
+		SelfTest.Line("PHASE build mode (Tab, L, WASD, mouse, F8, K)");
+		if (!NetChannel.IsAuthority || CraneModeSystem.Current == null || !CraneHost.Preparation)
+		{
+			SelfTest.Line("INFO build mode phase needs the host at night; skipped (prep=" + CraneHost.Preparation + ")");
+			yield break;
+		}
+		if (EditMode.IsActive)
+		{
+			EditMode.Exit(null);
+			yield return Wait(0.5f);
+		}
+		if (!LocalPlayer(out PlayerView view, out int id))
+		{
+			SelfTest.Check("crane.local-player", ok: false, "no local player view");
+			yield break;
+		}
+		PointerCamera cam = PointerCamera.Instance;
+		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+		// Tab: chef -> build mode.
+		if (HostCrane(id) == true)
+		{
+			CraneHost.RequestToggle(id);
+			yield return WaitCrane(id, crane: false, 3f);
+		}
+		yield return Keys(0f, Key.Tab);
+		yield return WaitCrane(id, crane: true, 3f);
+		LocalPlayer(out view, out id);
+		SelfTest.Check("crane.tab-to-build", HostCrane(id) == true && CraneClient.IsLocalCrane(id), "host=" + HostCrane(id) + " view=" + CraneClient.IsLocalCrane(id));
+		SelfTest.Check("crane.keyboard-registered", CraneHost.Keyboard.IsKeyboard(id, Time.realtimeSinceStartup));
+		// Holding L (ping) no longer toggles for keyboard players.
+		yield return Keys(1.2f, Key.L);
+		yield return Wait(0.5f);
+		SelfTest.Check("crane.hold-l-does-not-toggle", HostCrane(id) == true, "host=" + HostCrane(id));
+		if (HostCrane(id) != true)
+		{
+			CraneHost.RequestToggle(id);
+			yield return WaitCrane(id, crane: true, 3f);
+		}
+		LocalPlayer(out view, out id);
+		// WASD pans the camera; the crane stays under the (still) mouse.
+		yield return Wait(0.5f);
+		SelfTest.Check("crane.camera-pan-mode", cam != null && cam.CranePanning, "cam=" + (cam != null));
+		if (cam == null)
+		{
+			yield break;
+		}
+		Vector3 right = Camera.main.transform.right;
+		right.y = 0f;
+		right.Normalize();
+		Vector3 pan0 = cam.CranePan;
+		Vector3 camPos0 = Camera.main.transform.position;
+		yield return Keys(0.6f, Key.D);
+		Vector3 pan1 = cam.CranePan;
+		yield return Wait(1f);
+		float moved = Vector3.Dot(pan1 - pan0, right);
+		float camMoved = Vector3.Dot(Camera.main.transform.position - camPos0, right);
+		SelfTest.Check("crane.wasd-pans-camera", moved > 1f && camMoved > 0.5f, "pan=" + moved.ToString("0.00") + " camera=" + camMoved.ToString("0.00"));
+		yield return SelfTest.Shot("32-build-mode-pan");
+		bool ground = MouseGround(out Vector3 point);
+		Vector3 target = CraneTarget(view);
+		SelfTest.Check("crane.follows-mouse-after-pan", ground && FlatDistance(target, point) < 0.75f, "target=" + target + " mouse=" + point);
+		Vector3 targetBefore = CraneTarget(view);
+		yield return Keys(0.5f, Key.W);
+		yield return Wait(0.6f);
+		ground = MouseGround(out point);
+		target = CraneTarget(view);
+		SelfTest.Check("crane.wasd-does-not-drive-crane", ground && FlatDistance(target, point) < 0.75f, "before=" + targetBefore + " after=" + target + " mouse=" + point);
+		yield return MouseAt(new Vector2(Screen.width * 0.3f, Screen.height * 0.4f));
+		yield return Wait(0.8f);
+		ground = MouseGround(out point);
+		target = CraneTarget(view);
+		SelfTest.Check("crane.mouse-drives-crane", ground && FlatDistance(target, point) < 0.75f, "target=" + target + " mouse=" + point);
+		// Pan clamped to the lot.
+		yield return Keys(3f, Key.A);
+		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
+		Vector3 f = cam.CraneFocus;
+		SelfTest.Check("crane.pan-clamped-to-lot", f.x >= lot.min.x - 0.01f && f.x <= lot.max.x + 0.01f && f.z >= lot.min.z - 0.01f && f.z <= lot.max.z + 0.01f, "focus=" + f + " lot=" + lot.min + ".." + lot.max);
+		// Wheel still zooms.
+		float zoom0 = cam.ZoomTarget;
+		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 120f);
+		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+		SelfTest.Check("crane.wheel-zooms", !Options.PointerOptions.CameraZoom || Mathf.Abs(cam.ZoomTarget - zoom0) > 0.01f, zoom0 + " -> " + cam.ZoomTarget);
+		cam.SetZoomTarget(zoom0);
+		yield return Wait(0.8f);
+		// F8 editor next to build mode: the editor owns camera and input, the crane is frozen.
+		EditMode.RequestEnter();
+		yield return Wait(1.5f);
+		SelfTest.Check("crane.f8-editor-opens", EditMode.IsActive && cam.EditFramed && !cam.CranePanning, "active=" + EditMode.IsActive + " framed=" + cam.EditFramed + " panning=" + cam.CranePanning);
+		Vector3 frozen = CraneTarget(view);
+		yield return MouseAt(new Vector2(Screen.width * 0.6f, Screen.height * 0.6f));
+		yield return Keys(0f, Key.Tab);
+		yield return Wait(0.6f);
+		SelfTest.Check("crane.frozen-in-editor", FlatDistance(CraneTarget(view), frozen) < 0.05f, frozen + " -> " + CraneTarget(view));
+		SelfTest.Check("crane.tab-ignored-in-editor", HostCrane(id) == true);
+		EditMode.Exit(null);
+		yield return Wait(1.5f);
+		SelfTest.Check("crane.after-editor-pans-again", !EditMode.IsActive && cam.CranePanning && cam.EditBlend == 0f, "panning=" + cam.CranePanning + " blend=" + cam.EditBlend);
+		yield return SelfTest.Shot("33-build-mode-after-editor");
+		// K = leave build mode, then ready (the tick is taken back at once: the day must not start).
+		string blocking = BlockingWarning();
+		int applied = CraneFeature.ReadyApplied;
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState(Key.K));
+		bool left = false;
+		bool readied = false;
+		float end = Time.realtimeSinceStartup + 2f;
+		int releaseFrame = Time.frameCount + 3;
+		while (Time.realtimeSinceStartup < end)
+		{
+			yield return null;
+			if (Time.frameCount == releaseFrame)
+			{
+				InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
+			}
+			left |= HostCrane(id) == false;
+			StartDayWarningView sv = CraneFeature.LastView;
+			if (CraneFeature.IsReady(sv, id))
+			{
+				readied = true;
+				CraneFeature.SetReady(sv, id, value: false);
+				break;
+			}
+		}
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
+		SelfTest.Check("crane.k-leaves-build-mode", left || HostCrane(id) == false, "host=" + HostCrane(id) + " leftByReady=" + CraneHost.LeftByReady);
+		if (blocking != null)
+		{
+			SelfTest.Line("INFO ready blocked by the vanilla warning " + blocking + " (as for the chef); ready check skipped");
+		}
+		else
+		{
+			SelfTest.Check("crane.k-readies-after-leaving", readied && CraneFeature.ReadyApplied > applied, "readied=" + readied + " applied=" + (CraneFeature.ReadyApplied - applied));
+		}
+		yield return Wait(1.5f);
+		SelfTest.Check("crane.test-did-not-start-day", CraneHost.Preparation && GameInfo.IsPreparationTime);
+		yield return SelfTest.Shot("34-k-ready");
+	}
+
+	/// <summary>A vanilla start-day warning above "players in build mode" / "not ready" (popup, post, table size, …), or null.</summary>
+	private static string BlockingWarning()
+	{
+		try
+		{
+			World world = PointerNet.GameWorld;
+			if (world == null)
+			{
+				return null;
+			}
+			using EntityQuery q = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<SStartDayWarnings>());
+			if (q.CalculateEntityCount() == 0)
+			{
+				return null;
+			}
+			using NativeArray<SStartDayWarnings> all = q.ToComponentDataArray<SStartDayWarnings>(Allocator.Temp);
+			SStartDayWarnings w = all[0];
+			foreach (StartDayWarning type in SStartDayWarnings.Priority)
+			{
+				if (type == StartDayWarning.PlayersInCraneMode || type == StartDayWarning.PlayersNotReady)
+				{
+					continue;
+				}
+				if (w.GetLevel(type).IsBlocking())
+				{
+					return type.ToString();
+				}
+			}
+			return null;
+		}
+		catch (Exception ex)
+		{
+			return "unknown (" + ex.Message + ")";
+		}
+	}
+}

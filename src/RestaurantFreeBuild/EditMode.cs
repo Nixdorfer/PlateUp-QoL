@@ -156,6 +156,14 @@ public static class EditMode
 			BuildingInfo.Poll();
 			EditHud.Ensure();
 			InputBlocker.Ensure();
+			try
+			{
+				Crane.CraneClient.Tick();
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("[FreeBuild] Build mode tick error: " + ex);
+			}
 			if (EditInput.KeyDown(KeyCode.F8))
 			{
 				if (IsActive)
@@ -275,7 +283,6 @@ public static class EditMode
 		FurnitureLayer.Set(Furniture);
 		EditHud.Ensure();
 		EditHud.SetEditVisible(visible: true);
-		EditHud.Toast(UiText.Get("msg.enter"));
 		FreeBuildService.RequestState();
 		UpdateLayers();
 		EditHud.Refresh(force: true);

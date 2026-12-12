@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace RestaurantFreeBuild.Crane;
+
+/// <summary>
+/// Pure logic of the build-mode (vanilla "advanced build mode" / crane) features: player id lists on
+/// the request channel, key edges, camera pan clamping, the "ready after leaving build mode" queue,
+/// the keyboard-player registry and the once-per-night automatic entry. No Unity / game types, so
+/// tests/PointerMathTests covers it offline.
+/// </summary>
+public static class CraneMath
+{
+	/// <summary>Seconds a keyboard heartbeat stays valid on the host.</summary>
+	public const float KeyboardTimeout = 6f;
+
+	/// <summary>Seconds between keyboard heartbeats from each game instance.</summary>
+	public const float KeyboardHeartbeat = 2f;
+
+	/// <summary>"3,17,-5" (invariant culture). Empty for no ids.</summary>
+	public static string FormatIds(IEnumerable<int> ids)
+	{
+		StringBuilder sb = new StringBuilder();
+		foreach (int id in ids)
+		{
+			if (sb.Length > 0)
+			{
+				sb.Append(',');
+			}
+			sb.Append(id.ToString(CultureInfo.InvariantCulture));
+		}
+		return sb.ToString();
+	}
+
+	/// <summary>Parses <see cref="FormatIds"/>; skips malformed parts and duplicates (at most 16 ids).</summary>
+	public static List<int> ParseIds(string payload)
+	{
+		List<int> ids = new List<int>();
+		if (string.IsNullOrEmpty(payload))
+		{
+			return ids;
+		}
+		foreach (string part in payload.Split(','))
+		{
+			if (ids.Count >= 16)
+			{
+				break;
+			}
+			if (int.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) && !ids.Contains(id))
+			{
+				ids.Add(id);
+			}
+		}
+		return ids;
+	}
+
+	/// <summary>A key counts as pressed when it is down now and was not down in the previous sample.</summary>
+	public static bool PressEdge(bool wasDown, bool isDown)
+	{
+		return isDown && !wasDown;
+	}
+
+	/// <summary>Camera pan speed (world units per second) for a camera at <paramref name="distance"/>: about one screen in 1.5 s.</summary>
+	public static float PanSpeed(float distance)
+	{
+		return Math.Max(4f, distance * 0.7f);
+	}
+
+	/// <summary>
+	/// New pan offset after one frame: <paramref name="axisX"/> / <paramref name="axisY"/> are the
+	/// screen-right / screen-up input (unit or zero), (rx, rz) / (ux, uz) the flattened screen axes on
+	/// the floor. The looked-at point (base + pan) is clamped to the box [minX, maxX] x [minZ, maxZ].
+	/// </summary>
+	public static (float x, float z) Pan(float baseX, float baseZ, float panX, float panZ, float axisX, float axisY, float rx, float rz, float ux, float uz, float speed, float dt, float minX, float maxX, float minZ, float maxZ)
+	{
+		float rl = (float)Math.Sqrt(rx * rx + rz * rz);
+		float ul = (float)Math.Sqrt(ux * ux + uz * uz);
+		if (rl > 1e-6f)
+		{
+			rx /= rl;
+			rz /= rl;
+		}
+		if (ul > 1e-6f)
+		{
+			ux /= ul;
+			uz /= ul;
+		}
+		float step = speed * dt;
+		float fx = baseX + panX + (rx * axisX + ux * axisY) * step;
+		float fz = baseZ + panZ + (rz * axisX + uz * axisY) * step;
+		if (minX <= maxX)
+		{
+			fx = Math.Min(Math.Max(fx, minX), maxX);
+		}
+		if (minZ <= maxZ)
+		{
+			fz = Math.Min(Math.Max(fz, minZ), maxZ);
+		}
+		return (fx - baseX, fz - baseZ);
+	}
+
+	/// <summary>Pure checks of this file; returns the names of failed checks (offline tests and the in-game self-test).</summary>
+	public static List<string> SelfCheck()
+	{
+		List<string> fails = new List<string>();
+		void Check(string name, bool ok)
+		{
+			if (!ok)
+			{
+				fails.Add(name);
+			}
+		}
+		Check("ids round trip", FormatIds(new[] { 3, -17, 42 }) == "3,-17,42" && string.Join("|", ParseIds("3,-17,42")) == "3|-17|42");
+		Check("ids skip junk and duplicates", string.Join("|", ParseIds(" 5, x,5,,7 ")) == "5|7" && ParseIds(null).Count == 0 && ParseIds("").Count == 0);
+		Check("press edge", PressEdge(false, true) && !PressEdge(true, true) && !PressEdge(false, false) && !PressEdge(true, false));
+		Check("pan speed grows with distance", PanSpeed(1f) == 4f && PanSpeed(20f) > PanSpeed(10f));
+		// Screen right = +x, screen up = +z, 10 units/s for 0.5 s.
+		var p = Pan(0f, 0f, 0f, 0f, 1f, 0f, 2f, 0f, 0f, 3f, 10f, 0.5f, -100f, 100f, -100f, 100f);
+		Check("pan right", Math.Abs(p.x - 5f) < 1e-4f && Math.Abs(p.z) < 1e-4f);
+		p = Pan(1f, 1f, 0f, 0f, 0f, 1f, 1f, 0f, 0f, 1f, 10f, 0.5f, -100f, 100f, -100f, 100f);
+		Check("pan up", Math.Abs(p.x) < 1e-4f && Math.Abs(p.z - 5f) < 1e-4f);
+		p = Pan(0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f, 0f, 1f, 1000f, 1f, -3f, 4f, -2f, 6f);
+		Check("pan clamped to lot", Math.Abs(p.x + 3f) < 1e-4f && Math.Abs(p.z) < 1e-4f);
+		p = Pan(10f, 10f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 5f, 1f, -3f, 4f, -2f, 6f);
+		Check("pan pulls an outside focus back to the lot", Math.Abs(p.x + 6f) < 1e-4f && Math.Abs(p.z + 4f) < 1e-4f);
+		p = Pan(0f, 0f, 2f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 5f, 1f, 1f, 0f, 1f, 0f);
+		Check("pan unbounded without a lot", Math.Abs(p.x - 2f) < 1e-4f && Math.Abs(p.z - 1f) < 1e-4f);
+		ConsentQueue q = new ConsentQueue();
+		Check("queue: press in build-mode warning waits", q.Step(true, false, new[] { 7 }).Count == 0 && q.Contains(7));
+		Check("queue: still waiting while the warning stays", q.Step(true, false, new int[0]).Count == 0 && q.Contains(7));
+		List<int> ready = q.Step(false, true, new int[0]);
+		Check("queue: readied once when the warning is gone", ready.Count == 1 && ready[0] == 7 && q.Count == 0 && q.Step(false, true, new int[0]).Count == 0);
+		q.Step(true, false, new[] { 1 });
+		q.Step(true, false, new[] { 1 });
+		Check("queue: second press cancels", q.Count == 0 && q.Step(false, true, new int[0]).Count == 0);
+		q.Step(true, false, new[] { 2, 3 });
+		Check("queue: other warning clears", q.Step(false, false, new int[0]).Count == 0 && q.Count == 0);
+		Check("queue: press in ready phase left to vanilla", q.Step(false, true, new[] { 4 }).Count == 0 && q.Count == 0);
+		KeyboardRegistry kb = new KeyboardRegistry();
+		kb.Mark(5, 10f);
+		Check("keyboard registry", kb.IsKeyboard(5, 10f) && kb.IsKeyboard(5, 10f + KeyboardTimeout) && !kb.IsKeyboard(5, 10.1f + KeyboardTimeout) && !kb.IsKeyboard(6, 10f));
+		AutoEntry auto = new AutoEntry();
+		Check("auto entry once per night", auto.ShouldEnter(1, true) && !auto.ShouldEnter(1, true) && auto.ShouldEnter(2, true) && !auto.ShouldEnter(3, false));
+		auto.Reset();
+		Check("auto entry again next night", auto.ShouldEnter(1, true));
+		return fails;
+	}
+}
+
+/// <summary>
+/// "K in build mode = leave build mode, then ready up". Vanilla ignores the ready key while any player
+/// is in build mode (the start-day warning "players in build mode" outranks "players not ready" and
+/// clears every ready tick), so the press that takes a player out of build mode would be lost. Each
+/// start-day warning view keeps one queue: a ready press seen while the build-mode warning is shown is
+/// remembered (a second press forgets it again, like the vanilla toggle); as soon as the warning is
+/// back to "not ready" / "ready" the remembered players are marked ready, exactly once. Any other
+/// warning (popup, post, table size, …) clears the queue, as vanilla clears every ready tick then.
+/// Driven only by the view data, so every game instance's copy of the view decides the same.
+/// </summary>
+public sealed class ConsentQueue
+{
+	private readonly List<int> Pending = new List<int>();
+
+	public int Count => Pending.Count;
+
+	public bool Contains(int playerId) => Pending.Contains(playerId);
+
+	/// <param name="craneWarning">The view shows the "players in build mode" warning.</param>
+	/// <param name="readyPhase">The view shows "not ready" / "ready" (vanilla handles ready presses itself).</param>
+	/// <param name="pressed">Players whose ready key was pressed in this update.</param>
+	/// <returns>Players to mark ready now (empty most of the time).</returns>
+	public List<int> Step(bool craneWarning, bool readyPhase, IEnumerable<int> pressed)
+	{
+		List<int> result = new List<int>();
+		if (craneWarning)
+		{
+			foreach (int id in pressed)
+			{
+				if (!Pending.Remove(id))
+				{
+					Pending.Add(id);
+				}
+			}
+			return result;
+		}
+		if (readyPhase)
+		{
+			result.AddRange(Pending);
+		}
+		Pending.Clear();
+		return result;
+	}
+}
+
+/// <summary>Host: which player ids are played with keyboard + mouse (heartbeats from every game instance).</summary>
+public sealed class KeyboardRegistry
+{
+	private readonly Dictionary<int, float> Seen = new Dictionary<int, float>();
+
+	public void Mark(int playerId, float now)
+	{
+		Seen[playerId] = now;
+	}
+
+	public bool IsKeyboard(int playerId, float now)
+	{
+		return Seen.TryGetValue(playerId, out float t) && now - t <= CraneMath.KeyboardTimeout && now >= t - 1f;
+	}
+
+	public void Clear()
+	{
+		Seen.Clear();
+	}
+}
+
+/// <summary>Host: every player enters build mode once per preparation phase (also players who join later that night).</summary>
+public sealed class AutoEntry
+{
+	private readonly HashSet<int> Done = new HashSet<int>();
+
+	public int Count => Done.Count;
+
+	/// <summary>True exactly once per player and preparation phase.</summary>
+	public bool ShouldEnter(int playerId, bool preparation)
+	{
+		if (!preparation)
+		{
+			return false;
+		}
+		return Done.Add(playerId);
+	}
+
+	/// <summary>Called whenever the preparation phase is over (day, practice, outside the restaurant).</summary>
+	public void Reset()
+	{
+		Done.Clear();
+	}
+}

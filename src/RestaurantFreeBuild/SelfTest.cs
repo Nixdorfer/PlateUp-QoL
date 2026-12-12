@@ -885,6 +885,7 @@ public class SelfTestRunner : MonoBehaviour
 		List<string> missingMessages = L10n.MissingTranslations();
 		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
 		Pointer.PointerSelfTest.PureChecks();
+		Crane.CraneSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
@@ -892,6 +893,7 @@ public class SelfTestRunner : MonoBehaviour
 		}
 		if (SelfTest.PointerOnly)
 		{
+			yield return Crane.CraneSelfTest.EnsureCharacter();
 			yield return pointerTest.Run();
 			SelfTest.Finish();
 			yield break;
@@ -936,6 +938,8 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Line("INFO closed " + dismissed + " vanilla popup(s) (day-1 cards)");
 			yield return Wait(1.5f);
 		}
+		// Every night starts in build mode; the editor / pointer phases below need the chef.
+		yield return Crane.CraneSelfTest.NightStart();
 		EditorUxSelfTest.SnapshotScene();
 		LayoutView view = LayoutViews.FindRestaurant();
 		LayoutBlueprint original = new LayoutBlueprint(view.Builder.Blueprint);
@@ -1187,6 +1191,7 @@ public class SelfTestRunner : MonoBehaviour
 		yield return NormalMaxLot(originalDigest);
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
+		yield return Crane.CraneSelfTest.Run();
 		SelfTest.Finish();
 	}
 }
