@@ -28,6 +28,9 @@ public static class UiBlockers
 		("AppliancePicker.Main", "ShowMenu"),
 		("AppliancePicker.InputBlocker", "IsBlocking"),
 		("KitchenCardsManager.CardsModal", "IsOpen"),
+		// Internal: true while the F7 window is open and for a couple of frames after it closed, so the
+		// key that closed it (Esc) is not seen as a second action by FreeBuild in the same frame.
+		("KitchenCardsManager.CardsInputBlocker", "IsBlocking"),
 		("KitchenCardsManager.CardBrowserView", "IsOpen"),
 		("KitchenCardsManager.CardsManagerController", "IsOpen"),
 		("KitchenCardsManager.CardsManagerController", "IsBrowserOpen"),
@@ -135,7 +138,8 @@ public static class UiBlockers
 	{
 		EventSystem current = EventSystem.current;
 		GameObject selected = current != null ? current.currentSelectedGameObject : null;
-		if (selected == null)
+		// A closed window can leave its (now inactive) search box selected: that is not typing.
+		if (selected == null || !selected.activeInHierarchy)
 		{
 			return false;
 		}
@@ -159,6 +163,25 @@ public static class UiBlockers
 		try
 		{
 			return TextInputFocused() || ForeignFlagSet() || LocalInputBlocked();
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Another mod's window (F6 picker, F7 cards manager) or a focused text field owns the keyboard,
+	/// ignoring FreeBuild's own input blocker (which terminates game input while the editor is open,
+	/// so <see cref="LocalInputBlocked"/> is always true there). Used inside the editor and build mode:
+	/// Ctrl+Z / Ctrl+Y / tool digits / Esc / clicks / editor WASD then belong to that window only.
+	/// Fail-safe: false on errors.
+	/// </summary>
+	public static bool ForeignUiOpen()
+	{
+		try
+		{
+			return TextInputFocused() || ForeignFlagSet();
 		}
 		catch
 		{

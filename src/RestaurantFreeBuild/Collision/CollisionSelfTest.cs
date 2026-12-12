@@ -112,14 +112,18 @@ public sealed class CollisionSelfTest
 		PointerL10n.Lang current = PointerL10n.Current;
 		PointerOptions.TestRelabel(PointerL10n.Lang.Chinese);
 		bool infoZh = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.Chinese);
+		string buttonZh = PointerOptions.MenuButtonName();
 		string originalsZh = CollisionRules.OriginalsInfo(PointerL10n.Lang.Chinese);
 		bool lineZh = originalsZh == null || PointerOptions.MenuText("collOriginal") == originalsZh;
 		PointerOptions.TestRelabel(PointerL10n.Lang.English);
 		bool infoEn = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.English);
+		string buttonEn = PointerOptions.MenuButtonName();
 		string originalsEn = CollisionRules.OriginalsInfo(PointerL10n.Lang.English);
 		bool lineEn = originalsEn == null || PointerOptions.MenuText("collOriginal") == originalsEn;
 		PointerOptions.TestRelabel(current);
 		Check("menu_follows_game_language", infoZh && infoEn, "current=" + current);
+		// The mod-list button itself (PreferenceSystem shows the manager's English name unless renamed).
+		SelfTest.Check("options.menu-button-follows-game-language", buttonZh == PointerL10n.T("menuName", PointerL10n.Lang.Chinese) && buttonEn == PointerL10n.T("menuName", PointerL10n.Lang.English), "zh=" + (buttonZh ?? "null") + " en=" + (buttonEn ?? "null"));
 		if (originalsEn == null)
 		{
 			SelfTest.Line("INFO no original mod loaded: original-mod line not in the menu");

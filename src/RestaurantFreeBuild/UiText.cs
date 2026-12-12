@@ -128,6 +128,7 @@ public static class UiText
 		{ "tip.skipped", new[] { "{0} skipped", "пропущено: {0}", "{0} übersprungen", "跳过 {0} 处" } },
 		{ "hud.keys", new[] { "LMB click/drag · RMB revert piece · Wheel height · WASD move · 1–9 tools · Ctrl+Z / Ctrl+Y · Esc exit", "ЛКМ: клик/тянуть · ПКМ: откатить часть · Колесо: высота · WASD: сдвиг · 1–9 · Ctrl+Z / Ctrl+Y · Esc выход", "LMT klicken/ziehen · RMT Teil zurück · Rad Höhe · WASD bewegen · 1–9 · Strg+Z / Strg+Y · Esc Ende", "左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · Esc 退出" } },
 		// Pointer, reach, walk-through and camera options (PreferenceSystem menu)
+		{ "ptr.menuName", new[] { "Restaurant Free Build", "Свободная стройка ресторана", "Restaurant-Freibau", "餐厅自由建造" } },
 		{ "ptr.title", new[] { "Pointer & camera", "Указатель и камера", "Zeiger & Kamera", "指针与镜头" } },
 		{ "ptr.facing", new[] { "Face the mouse pointer", "Смотреть на указатель", "Zum Mauszeiger schauen", "面朝鼠标指针" } },
 		{ "ptr.facingInfo", new[] { "Keyboard + mouse only. The chef faces the pointer and uses the object under it; WASD movement is unchanged.", "Только клавиатура и мышь. Повар смотрит на указатель и работает с предметом под ним; движение WASD не меняется.", "Nur Tastatur und Maus. Der Koch schaut zum Zeiger und benutzt das Objekt darunter; WASD-Bewegung bleibt gleich.", "仅限键鼠。厨师面朝指针，并与指针下的物体交互；WASD 移动不变。" } },

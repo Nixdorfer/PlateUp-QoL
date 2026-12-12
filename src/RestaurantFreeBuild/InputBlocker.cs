@@ -48,6 +48,24 @@ public sealed class InputBlocker : IInputConsumer
 		{
 			MouseLatched = false;
 		}
-		return IsBlocking ? InputConsumerState.Terminated : InputConsumerState.NotConsumed;
+		return (IsBlocking || CraneTyping()) ? InputConsumerState.Terminated : InputConsumerState.NotConsumed;
+	}
+
+	/// <summary>
+	/// Build mode: K (ready) and the other game keys come from the game's own input, which does not
+	/// know about text fields. While an own keyboard player is a crane and a text field has focus, the
+	/// game gets no input, so typing "k" never leaves build mode / readies. (The F6 / F7 windows block
+	/// game input themselves; Tab and WASD panning check <see cref="CameraControl.UiBlockers"/>.)
+	/// </summary>
+	private static bool CraneTyping()
+	{
+		try
+		{
+			return CameraControl.UiBlockers.TextInputFocused() && Crane.CraneClient.OwnMouseCrane;
+		}
+		catch
+		{
+			return false;
+		}
 	}
 }

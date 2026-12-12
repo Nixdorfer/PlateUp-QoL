@@ -598,7 +598,8 @@ public sealed class PointerCamera : MonoBehaviour
 	private void EditInputTick(float dt, Quaternion topDown)
 	{
 		Vector2 mouse = EditInput.MousePosition;
-		bool typing = UiBlockers.TextInputFocused();
+		// A text field or another mod's window (F6 / F7) over the editor keeps WASD and the wheel.
+		bool typing = UiBlockers.ForeignUiOpen();
 		if (PointerOptions.CameraZoom && !typing && !EditHud.PointerOverUi(mouse))
 		{
 			float notches = EditInput.WheelNotches();

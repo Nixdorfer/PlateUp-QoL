@@ -348,6 +348,12 @@ public static class EditMode
 
 	private static void HandleKeys()
 	{
+		// Another mod's window (F7 cards manager, F6 picker) or a text field is open over the editor:
+		// its own Ctrl+Z / Ctrl+Y / Esc / digits must not also undo, close or switch tools here.
+		if (CameraControl.UiBlockers.ForeignUiOpen())
+		{
+			return;
+		}
 		if (EditInput.KeyDown(KeyCode.Escape))
 		{
 			if (Stroking)
@@ -445,7 +451,8 @@ public static class EditMode
 	private static void HandleMouse()
 	{
 		Vector2 mouse = EditInput.MousePosition;
-		bool overUi = EditHud.PointerOverUi(mouse);
+		// Clicks into another mod's window over the editor do not paint / revert under it.
+		bool overUi = EditHud.PointerOverUi(mouse) || CameraControl.UiBlockers.ForeignUiOpen();
 		EditTarget target = overUi ? EditTarget.None : EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
 		if (Gesture != null)
 		{

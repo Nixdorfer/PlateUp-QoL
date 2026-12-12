@@ -230,6 +230,23 @@ public static class PointerOptions
 		}
 	}
 
+	/// <summary>Self-test: the text of this mod's button in PreferenceSystem's mod list, or null.</summary>
+	public static string MenuButtonName()
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.MenuButtonName();
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
 	/// <summary>Self-test: re-labels the menu in <paramref name="lang"/> (the next periodic refresh puts the game language back).</summary>
 	public static void TestRelabel(PointerL10n.Lang lang)
 	{
@@ -358,6 +375,7 @@ public static class PointerOptions
 				Add(Kind.Originals, "collOriginal", lang);
 			}
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
+			RenameMenu(lang);
 		}
 
 		private static void Add(Kind kind, string key, PointerL10n.Lang lang)
@@ -497,6 +515,7 @@ public static class PointerOptions
 		/// </summary>
 		public static void Relabel(PointerL10n.Lang lang)
 		{
+			RenameMenu(lang);
 			if (TopLevel == null)
 			{
 				return;
@@ -561,6 +580,69 @@ public static class PointerOptions
 					list[i] = strings[i];
 				}
 			}
+		}
+
+		/// <summary>
+		/// The button in PreferenceSystem's mod list shows the name given to the manager's constructor
+		/// (English). PreferenceSystem keeps it in the private static
+		/// <c>PreferenceSystemMenu&lt;MenuAction&gt;.RegisteredMenus[(topLevelTypeKey, typeof(MenuAction))]</c>
+		/// and reads it on every redraw, so replacing that value renames the button the next time the list
+		/// opens. The manager's own MOD_NAME (also its type key) is left alone. Fail-safe: the English name stays.
+		/// </summary>
+		private static void RenameMenu(PointerL10n.Lang lang)
+		{
+			try
+			{
+				IDictionary menus = RegisteredMenus();
+				object topKey = Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
+				if (menus == null || !(topKey is Type top))
+				{
+					return;
+				}
+				string name = PointerL10n.T("menuName", lang);
+				List<object> keys = new List<object>();
+				foreach (object key in menus.Keys)
+				{
+					if (key is ValueTuple<Type, Type> k && k.Item1 == top)
+					{
+						keys.Add(key);
+					}
+				}
+				foreach (object key in keys)
+				{
+					menus[key] = name;
+				}
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Could not rename the options menu button: " + ex.Message);
+			}
+		}
+
+		/// <summary>The menu button text PreferenceSystem shows for this mod (self-test), or null.</summary>
+		public static string MenuButtonName()
+		{
+			IDictionary menus = RegisteredMenus();
+			object topKey = Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
+			if (menus == null || !(topKey is Type top))
+			{
+				return null;
+			}
+			foreach (DictionaryEntry e in menus)
+			{
+				if (e.Key is ValueTuple<Type, Type> k && k.Item1 == top)
+				{
+					return e.Value as string;
+				}
+			}
+			return null;
+		}
+
+		private static IDictionary RegisteredMenus()
+		{
+			Type open = typeof(PreferenceSystemManager).Assembly.GetType("PreferenceSystem.Menus.PreferenceSystemMenu`1");
+			Type closed = open?.MakeGenericType(typeof(Kitchen.MenuAction));
+			return closed?.GetField("RegisteredMenus", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null) as IDictionary;
 		}
 
 		private static IList FindTopLevel(PreferenceSystemManager manager)
