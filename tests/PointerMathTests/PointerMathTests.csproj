@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\RestaurantFreeBuild\Pointer\PointerMath.cs" Link="PointerMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\FramingMath.cs" Link="FramingMath.cs" />
   </ItemGroup>
 </Project>

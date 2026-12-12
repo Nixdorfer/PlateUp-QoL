@@ -18,10 +18,11 @@ namespace RestaurantFreeBuild.CameraControl;
 /// (player-centred). Lens and orientation are the game's, so movement directions stay correct.
 /// When zoom is 1 and building-centred, the own camera is switched off and the game camera is
 /// fully vanilla again.
-/// While FreeBuild's in-map editor is open (<see cref="EditMode.IsActive"/>) the camera eases back to
-/// the vanilla building framing (zoom 1, building-centred) so the whole lot is visible and picking
-/// sees the usual view; wheel and X are ignored then. The player's zoom and centring choice are
-/// kept and come back when the editor closes.
+/// While FreeBuild's in-map editor is open (<see cref="EditMode.IsActive"/>) the camera eases to the
+/// editor framing (<see cref="EditFraming"/>): same orientation and lens, moved so the whole lot fits
+/// between the editor's side columns, status bar and layer bar at any resolution (falls back to the
+/// vanilla building framing when that is not available); wheel and X are ignored then. The player's
+/// zoom and centring choice are kept and come back when the editor closes.
 /// </summary>
 public sealed class PointerCamera : MonoBehaviour
 {
@@ -33,8 +34,17 @@ public sealed class PointerCamera : MonoBehaviour
 	/// </summary>
 	public static Func<Vector2Int> BuildingSizeProvider = FreeBuildSize;
 
-	/// <summary>True while the edit mode forces the vanilla framing (diagnostics / self-test).</summary>
+	/// <summary>True while the edit mode overrides the player's zoom and centring (diagnostics / self-test).</summary>
 	public bool EditOverride { get; private set; }
+
+	/// <summary>True while the editor framing (whole lot between the editor panels) is in use.</summary>
+	public bool EditFramed { get; private set; }
+
+	/// <summary>Camera distance the editor framing asks for (0 when not framed).</summary>
+	public float EditFitDistance { get; private set; }
+
+	/// <summary>Upper distance limit while the editor frames a large lot.</summary>
+	public const float MaxEditDistance = 400f;
 
 	public const int PriorityBoost = 50;
 
@@ -141,6 +151,8 @@ public sealed class PointerCamera : MonoBehaviour
 
 	private void Tick(float dt)
 	{
+		EditFramed = false;
+		EditFitDistance = 0f;
 		bool zoomFeature = PointerOptions.CameraZoom;
 		bool centreFeature = PointerOptions.CentredCameraFeature;
 		if (!FindGameCamera() || !LocalPlayers.TryAverageLocalPosition(out var player))
@@ -181,13 +193,7 @@ public sealed class PointerCamera : MonoBehaviour
 				ZoomTarget = PointerMath.ZoomStep(ZoomTarget, notches);
 			}
 		}
-		float zoomGoal = editing ? 1f : ZoomTarget;
 		bool centred = PlayerCentred && !editing;
-		Zoom = PointerMath.Damp(Zoom, zoomGoal, 12f, dt);
-		if (Mathf.Abs(Zoom - zoomGoal) < 0.0005f)
-		{
-			Zoom = zoomGoal;
-		}
 		CameraState state = Game.State;
 		Quaternion rotation = state.FinalOrientation;
 		Vector3 from = state.FinalPosition;
@@ -200,12 +206,23 @@ public sealed class PointerCamera : MonoBehaviour
 		float t = (0f - from.y) / forward.y;
 		Vector3 vanillaFocus = from + forward * t;
 		LastBaseDistance = t;
+		Vector3 editFocus = Vector3.zero;
+		float editDistance = 0f;
+		bool framed = editing && !state.Lens.Orthographic && TryEditFrame(rotation, state.Lens.FieldOfView, out editFocus, out editDistance) && t > 0.01f;
+		EditFramed = framed;
+		EditFitDistance = framed ? editDistance : 0f;
+		float zoomGoal = framed ? (editDistance / t) : (editing ? 1f : ZoomTarget);
+		Zoom = PointerMath.Damp(Zoom, zoomGoal, 12f, dt);
+		if (Mathf.Abs(Zoom - zoomGoal) < 0.0005f)
+		{
+			Zoom = zoomGoal;
+		}
 		if (!FocusValid)
 		{
 			Focus = vanillaFocus;
 			FocusValid = true;
 		}
-		Vector3 wanted = centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus;
+		Vector3 wanted = framed ? editFocus : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
 		float k = PointerMath.Damp(0f, 1f, 8f, dt);
 		Focus = Vector3.Lerp(Focus, wanted, k);
 		bool needed = centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
@@ -215,7 +232,7 @@ public sealed class PointerCamera : MonoBehaviour
 			Deactivate();
 			return;
 		}
-		float distance = Mathf.Clamp(t * Zoom, MinDistance, MaxDistance);
+		float distance = Mathf.Clamp(t * Zoom, MinDistance, (framed || Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
 		EnsureOwn();
 		Own.transform.SetPositionAndRotation(Focus - forward * distance, rotation);
 		Own.m_Lens = state.Lens;
@@ -339,6 +356,21 @@ public sealed class PointerCamera : MonoBehaviour
 			raw = Input.mouseScrollDelta.y;
 		}
 		return PointerMath.NormaliseScroll(raw);
+	}
+
+	private static bool TryEditFrame(Quaternion rotation, float fov, out Vector3 focus, out float distance)
+	{
+		try
+		{
+			return EditFraming.TryFrame(rotation, fov, out focus, out distance);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Editor framing failed: " + ex.Message);
+			focus = Vector3.zero;
+			distance = 0f;
+			return false;
+		}
 	}
 
 	private static bool EditModeActive()

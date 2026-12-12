@@ -155,7 +155,7 @@ public sealed class PointerSelfTest
 		bool sent = NetChannel.Notify(PointerNet.Op, PointerWire.Format(fake), "selftest");
 		yield return new WaitForSecondsRealtime(0.5f);
 		SelfTest.Check("integration.pointer-over-request-channel", sent && PointerRegistry.TryGetFresh(fakeId, Time.realtimeSinceStartup, out var got) && got.Arm == 7 && !got.Obstacles, "sent=" + sent + " authority=" + NetChannel.IsAuthority);
-		// Edit mode: camera back to the building framing, wheel/X ignored, pointer off, picking works.
+		// Edit mode: camera frames the whole lot between the editor panels, wheel/X ignored, pointer off, picking works.
 		PlayerView view = LocalPlayers.Local()[0];
 		int playerId = LocalPlayers.PlayerId(view);
 		LocalPointer.TestForceKeyboard = true;
@@ -172,7 +172,8 @@ public sealed class PointerSelfTest
 		EditMode.RequestEnter();
 		yield return new WaitForSecondsRealtime(3f);
 		SelfTest.Check("integration.edit-active", EditMode.IsActive, "");
-		SelfTest.Check("integration.edit-restores-building-camera", cam.EditOverride && !cam.OwnCameraLive, "override=" + cam.EditOverride + " ownCamera=" + cam.OwnCameraLive + " zoom=" + cam.Zoom.ToString("0.00"));
+		SelfTest.Check("integration.edit-frames-building", cam.EditOverride && cam.EditFramed && Mathf.Abs(cam.LastDistance - Mathf.Clamp(cam.EditFitDistance, PointerCamera.MinDistance, PointerCamera.MaxEditDistance)) < Mathf.Max(0.5f, cam.EditFitDistance * 0.05f), "override=" + cam.EditOverride + " framed=" + cam.EditFramed + " distance=" + cam.LastDistance.ToString("0.0") + " fit=" + cam.EditFitDistance.ToString("0.0") + " zoom=" + cam.Zoom.ToString("0.00"));
+		SelfTest.Check("integration.edit-lot-clear-of-panels", FramingSelfTest.CheckLive(out string frameDetail), frameDetail);
 		SelfTest.Check("integration.edit-keeps-player-choice", Mathf.Approximately(cam.ZoomTarget, 0.5f) && cam.PlayerCentred, "zoomTarget=" + cam.ZoomTarget + " centred=" + cam.PlayerCentred);
 		SelfTest.Check("integration.edit-blocks-camera-input", UiBlockers.Any(), "modalFlag=" + UiBlockers.ModalFlagSet());
 		SelfTest.Check("integration.edit-facing-off", !LocalPointer.TryGetFacingTarget(playerId, out _) && LocalPointer.Suspended, "");

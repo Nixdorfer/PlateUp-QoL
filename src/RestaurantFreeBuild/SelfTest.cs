@@ -644,6 +644,7 @@ public class SelfTestRunner : MonoBehaviour
 		yPlus?.onClick.Invoke();
 		SelfTest.Check("size.regrow", EditMode.DraftLot == lot1, EditMode.DraftLot.ToString());
 		EditMode.FlushLayers();
+		yield return FramingSelfTest.Run("frame.size-grow", simulate: true);
 		yield return SelfTest.Shot("13-size-grow");
 		// a) outdoor → indoor (prefer the back of the building, away from the street path)
 		LayoutPosition grow = s.Draft.Tiles.Keys.ToList().Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).FirstOrDefault();
@@ -895,6 +896,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("overlay.rooms-counted", EditMode.RoomCount == originalRooms, EditMode.RoomCount + " vs " + originalRooms);
 		CheckWallMaterials("before-apply");
 		LogCanvases();
+		yield return FramingSelfTest.Run("frame.enter", simulate: true);
 		yield return SelfTest.Shot("01-enter");
 		EditSession s = EditMode.Session;
 		Camera cam = Camera.main;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
+using RestaurantFreeBuild.CameraControl;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,6 +13,9 @@ namespace RestaurantFreeBuild;
 /// Screen-space HUD of the in-map editor: tool column (left), action column (right), layer bar
 /// (bottom), status bar (top), toasts, cursor tooltip and room labels. Built once per language;
 /// per-frame updates only change texts, colours and interactability.
+/// Layout is in canvas units for 1280x720 and scaled uniformly by <see cref="HudLayout.Scale"/>
+/// (the smaller of width / 1280 and height / 720), so the panels never outgrow the screen; the
+/// editor camera frames the lot inside <see cref="FreeArea"/>, the space the panels leave free.
 /// </summary>
 public static class EditHud
 {
@@ -27,6 +31,16 @@ public static class EditHud
 	private static GameObject Root;
 
 	private static RectTransform CanvasRect;
+
+	private static CanvasScaler Scaler;
+
+	private static RectTransform ToolsPanel;
+
+	private static RectTransform ActionsPanel;
+
+	private static RectTransform TopBar;
+
+	private static RectTransform LayersBar;
 
 	private static GameObject EditGroup;
 
@@ -113,9 +127,25 @@ public static class EditHud
 			Build();
 			SetEditVisible(visible);
 		}
+		UpdateScale();
 		if (ToastBox != null && ToastBox.activeSelf && Time.unscaledTime > ToastUntil)
 		{
 			ToastBox.SetActive(value: false);
+		}
+	}
+
+	/// <summary>Current HUD scale factor (canvas units to pixels).</summary>
+	public static float Scale => HudLayout.Scale(Screen.width, Screen.height);
+
+	private static void UpdateScale()
+	{
+		if (Scaler != null)
+		{
+			float scale = Scale;
+			if (Mathf.Abs(Scaler.scaleFactor - scale) > 0.0001f)
+			{
+				Scaler.scaleFactor = scale;
+			}
 		}
 	}
 
@@ -144,10 +174,9 @@ public static class EditHud
 		Canvas = Root.GetComponent<Canvas>();
 		Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 		Canvas.sortingOrder = 30000;
-		CanvasScaler scaler = Root.GetComponent<CanvasScaler>();
-		scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-		scaler.referenceResolution = new Vector2(1280f, 720f);
-		scaler.matchWidthOrHeight = 0.5f;
+		Scaler = Root.GetComponent<CanvasScaler>();
+		Scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+		Scaler.scaleFactor = Scale;
 		CanvasRect = Root.GetComponent<RectTransform>();
 		EditGroup = new GameObject("Edit mode", typeof(RectTransform));
 		EditGroup.transform.SetParent(Root.transform, worldPositionStays: false);
@@ -178,7 +207,8 @@ public static class EditHud
 
 	private static void BuildTopBar()
 	{
-		RectTransform bar = PanelAt("Top bar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(720f, 58f));
+		RectTransform bar = PanelAt("Top bar", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0f - HudLayout.EdgeGap), new Vector2(720f, HudLayout.TopBarHeight));
+		TopBar = bar;
 		Image dot = UiKit.Box(bar, "Live dot", UiKit.Lime);
 		UiKit.Place(dot.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(16f, -19f), new Vector2(10f, 10f));
 		TopTitle = UiKit.Label(bar, UiText.Get("title"), 18, TextAnchor.MiddleLeft);
@@ -191,9 +221,9 @@ public static class EditHud
 
 	private static void BuildTools()
 	{
-		const float bw = 84f;
-		const float bh = 54f;
-		const float gap = 6f;
+		const float bw = HudLayout.ToolButtonWidth;
+		const float bh = HudLayout.ToolButtonHeight;
+		const float gap = HudLayout.ToolGap;
 		const float sizeH = 128f;
 		List<string> groups = new List<string>();
 		foreach (EditTool t in EditTools.All)
@@ -208,9 +238,10 @@ public static class EditHud
 		{
 			rows += (EditTools.All.FindAll(t => t.GroupKey == g).Count + 1) / 2;
 		}
-		float width = bw * 2f + gap + 20f;
+		const float width = HudLayout.ToolsWidth;
 		float height = 12f + groups.Count * 22f + rows * (bh + gap) + 40f + sizeH;
-		RectTransform panel = PanelAt("Tools", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 4f), new Vector2(width, height));
+		RectTransform panel = PanelAt("Tools", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(HudLayout.EdgeGap, 0f), new Vector2(width, height));
+		ToolsPanel = panel;
 		float y = -10f;
 		int index = 0;
 		foreach (string g in groups)
@@ -398,8 +429,9 @@ public static class EditHud
 
 	private static void BuildActions()
 	{
-		const float w = 196f;
-		RectTransform panel = PanelAt("Actions", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 10f), new Vector2(w + 20f, 334f));
+		const float w = HudLayout.ActionsInnerWidth;
+		RectTransform panel = PanelAt("Actions", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f - HudLayout.EdgeGap, 0f), new Vector2(HudLayout.ActionsWidth, 334f));
+		ActionsPanel = panel;
 		float y = -10f;
 		CostsButton = ActionButton(panel, "Costs", y, 10f, w, 38f, UiKit.Surface, EditMode.ToggleCosts, out CostsText, "");
 		y -= 50f;
@@ -449,7 +481,8 @@ public static class EditHud
 
 	private static void BuildLayers()
 	{
-		RectTransform bar = PanelAt("Layers", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(940f, 50f));
+		RectTransform bar = PanelAt("Layers", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, HudLayout.EdgeGap), new Vector2(940f, HudLayout.LayersHeight));
+		LayersBar = bar;
 		float x = 12f;
 		x = SegmentGroup(bar, x, "layer.furniture", new string[3] { "mode.hidden", "mode.translucent", "mode.normal" }, (int i) => EditMode.Furniture == (FurnitureMode)i, delegate(int i)
 		{
@@ -585,6 +618,39 @@ public static class EditHud
 			}
 		}
 		LastRefresh = -100f;
+	}
+
+	/// <summary>Pixel rectangle of a HUD panel on a screen of the given size (layout maths, any render mode).</summary>
+	private static Box ScreenBox(RectTransform rt, float screenWidth, float screenHeight)
+	{
+		return HudLayout.Place(screenWidth, screenHeight, HudLayout.Scale(screenWidth, screenHeight), rt.anchorMin.x, rt.anchorMin.y, rt.pivot.x, rt.pivot.y, rt.anchoredPosition.x, rt.anchoredPosition.y, rt.sizeDelta.x, rt.sizeDelta.y);
+	}
+
+	/// <summary>
+	/// Space the editor panels leave free on a screen of the given size (the current one or a
+	/// simulated resolution), shrunk by <see cref="HudLayout.LotPadding"/>. Optionally lists every
+	/// blocking panel's pixel rectangle. False while the HUD is not built or the area is empty.
+	/// </summary>
+	public static bool FreeArea(float screenWidth, float screenHeight, out Box free, List<Box> panels)
+	{
+		free = default;
+		if (ToolsPanel == null || ActionsPanel == null || TopBar == null || LayersBar == null || !(screenWidth > 0f) || !(screenHeight > 0f))
+		{
+			return false;
+		}
+		if (panels != null)
+		{
+			foreach (RectTransform rt in Blocking)
+			{
+				if (rt != null)
+				{
+					panels.Add(ScreenBox(rt, screenWidth, screenHeight));
+				}
+			}
+		}
+		float pad = HudLayout.LotPadding * HudLayout.Scale(screenWidth, screenHeight);
+		free = HudLayout.Free(ScreenBox(ToolsPanel, screenWidth, screenHeight), ScreenBox(ActionsPanel, screenWidth, screenHeight), ScreenBox(TopBar, screenWidth, screenHeight), ScreenBox(LayersBar, screenWidth, screenHeight), pad);
+		return free.IsValid;
 	}
 
 	/// <summary>True when the screen point is over an edit-mode panel.</summary>

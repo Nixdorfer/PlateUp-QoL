@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RestaurantFreeBuild.CameraControl;
 using RestaurantFreeBuild.Pointer;
 
 internal static class Program
@@ -7,6 +8,91 @@ internal static class Program
 	private static int Failed;
 
 	private static int Passed;
+
+	// Editor framing: the lot must fit between the HUD panels at common resolutions.
+	private static void FramingTests()
+	{
+		(int w, int h)[] screens = { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (2560, 1080), (1024, 768), (1280, 1024) };
+		(int x, int y)[] lots = { (3, 3), (12, 9), (16, 12), (30, 30), (30, 8) };
+		foreach (double pitch in new[] { 40.0, 55.0, 70.0 })
+		{
+			foreach (float fov in new[] { 15f, 30f, 45f })
+			{
+				foreach ((int lw, int lh) in lots)
+				{
+					foreach ((int sw, int sh) in screens)
+					{
+						string name = $"framing pitch={pitch} fov={fov} lot={lw}x{lh} screen={sw}x{sh}";
+						FramingCase(name, pitch, fov, lw, lh, sw, sh, verbose: pitch == 55.0 && fov == 30f && lw == 12);
+					}
+				}
+			}
+		}
+		Check("framing rejects empty", !FramingMath.FitPerspective(new List<(double, double, double)>(), 1, 1, new Box(-0.5f, -0.5f, 0.5f, 0.5f), 1, out _, out _, out _));
+		Check("framing rejects inverted box", !FramingMath.FitPerspective(new List<(double, double, double)> { (0, 0, 10) }, 1, 1, new Box(0.5f, -0.5f, -0.5f, 0.5f), 1, out _, out _, out _));
+		Check("hud scale", HudLayout.Scale(1280, 720) == 1f && HudLayout.Scale(1920, 1080) == 1.5f && HudLayout.Scale(3440, 1440) == 2f && Math.Abs(HudLayout.Scale(1280, 1024) - 1f) < 1e-5f && Math.Abs(HudLayout.Scale(1024, 768) - 0.8f) < 1e-5f);
+		Box tools = HudLayout.Place(1920, 1080, 1.5f, 0f, 0.5f, 0f, 0.5f, HudLayout.EdgeGap, 0f, HudLayout.ToolsWidth, 546f);
+		Check("hud place", Math.Abs(tools.X0 - 15f) < 1e-3f && Math.Abs(tools.X1 - (15f + HudLayout.ToolsWidth * 1.5f)) < 1e-3f && Math.Abs((tools.Y0 + tools.Y1) * 0.5f - 540f) < 1e-3f);
+	}
+
+	private static void FramingCase(string name, double pitchDeg, float fov, int lotW, int lotH, int sw, int sh, bool verbose)
+	{
+		float s = HudLayout.Scale(sw, sh);
+		List<Box> panels = new List<Box>
+		{
+			HudLayout.Place(sw, sh, s, 0f, 0.5f, 0f, 0.5f, HudLayout.EdgeGap, 0f, HudLayout.ToolsWidth, 546f),
+			HudLayout.Place(sw, sh, s, 1f, 0.5f, 1f, 0.5f, -HudLayout.EdgeGap, 0f, HudLayout.ActionsWidth, 334f),
+			HudLayout.Place(sw, sh, s, 0.5f, 1f, 0.5f, 1f, 0f, -HudLayout.EdgeGap, 720f, HudLayout.TopBarHeight),
+			HudLayout.Place(sw, sh, s, 0.5f, 0f, 0.5f, 0f, 0f, HudLayout.EdgeGap, 940f, HudLayout.LayersHeight)
+		};
+		bool inside = true;
+		foreach (Box b in panels)
+		{
+			inside &= b.X0 >= -0.01f && b.Y0 >= -0.01f && b.X1 <= sw + 0.01f && b.Y1 <= sh + 0.01f;
+		}
+		Box free = HudLayout.Free(panels[0], panels[1], panels[2], panels[3], HudLayout.LotPadding * s);
+		double p = pitchDeg * Math.PI / 180.0;
+		// camera basis: right = (1,0,0), up = (0,cos,sin), forward = (0,-sin,cos)
+		List<(double x, double y, double z)> pts = new List<(double x, double y, double z)>();
+		foreach (double wy in new[] { 0.0, 1.2 })
+		{
+			foreach (double wx in new[] { -0.5, lotW - 0.5 })
+			{
+				foreach (double wz in new[] { -0.5, lotH - 0.5 })
+				{
+					pts.Add((wx, wy * Math.Cos(p) + wz * Math.Sin(p), -wy * Math.Sin(p) + wz * Math.Cos(p)));
+				}
+			}
+		}
+		double ky = Math.Tan(fov * 0.5 * Math.PI / 180.0);
+		double kx = ky * sw / sh;
+		Box ndc = new Box(free.X0 / sw * 2f - 1f, free.Y0 / sh * 2f - 1f, free.X1 / sw * 2f - 1f, free.Y1 / sh * 2f - 1f);
+		bool fit = FramingMath.FitPerspective(pts, kx, ky, ndc, 2.0, out double cx, out double cy, out double cz);
+		bool clear = fit && FramingMath.Clear(pts, cx, cy, cz, kx, ky, sw, sh, panels, out string detail);
+		// tight: some point touches the free area's border (closest framing, not just "far away")
+		double gap = double.MaxValue;
+		if (fit)
+		{
+			foreach (var q in pts)
+			{
+				FramingMath.Project(q, cx, cy, cz, kx, ky, sw, sh, out float x, out float y);
+				gap = Math.Min(gap, Math.Min(Math.Min(x - free.X0, free.X1 - x), Math.Min(y - free.Y0, free.Y1 - y)));
+			}
+		}
+		bool ok = inside && free.IsValid && fit && clear && gap > -0.5 && gap < 1.0;
+		if (verbose || !ok)
+		{
+			Check(name, ok);
+			if (!ok)
+			{
+				Console.WriteLine($"  inside={inside} free={free} fit={fit} clear={clear} gap={gap:0.00}");
+			}
+		}
+		else
+		{
+			Passed++;
+		}
+	}
 
 	private static void Check(string name, bool ok)
 	{
@@ -107,6 +193,7 @@ internal static class Program
 		Check("registry fresh", PointerRegistry.TryGetFresh(12, 11f, out _));
 		Check("registry stale", !PointerRegistry.TryGetFresh(12, 13f, out _));
 		Check("registry unknown", !PointerRegistry.TryGetFresh(99, 10f, out _));
+		FramingTests();
 		Console.WriteLine($"passed={Passed} failed={Failed}");
 		return Failed == 0 ? 0 : 1;
 	}
