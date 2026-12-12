@@ -183,7 +183,7 @@ public static class EditGestures
 	/// new indoor tiles grows inward from the building (each tile needs an indoor neighbour).
 	/// Returns the number of targets changed.
 	/// </summary>
-	public static int ApplyAll(EditTool tool, LayoutBlueprint bp, IEnumerable<EditTarget> targets)
+	public static int ApplyAll(EditTool tool, LayoutBlueprint bp, IEnumerable<EditTarget> targets, List<string> skipped = null)
 	{
 		List<EditTarget> pending = targets.Where(t => !t.IsNone).Distinct().ToList();
 		int changed = 0;
@@ -206,6 +206,17 @@ public static class EditGestures
 			if (!any)
 			{
 				break;
+			}
+		}
+		if (skipped != null)
+		{
+			// Targets the tool refuses (occupied, would cut the lot, ...), with the reason key.
+			foreach (EditTarget t in pending)
+			{
+				if (tool.Check(bp, t, out string reason) == CheckResult.Invalid)
+				{
+					skipped.Add(reason);
+				}
 			}
 		}
 		return changed;

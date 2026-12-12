@@ -26,8 +26,10 @@ namespace RestaurantFreeBuild.CameraControl;
 /// the framing only grows with the lot (undoing a resize never moves the camera). X is ignored. The
 /// player's zoom and centring choice are kept and the gameplay camera comes back exactly on exit.
 /// Far clip: whenever the own camera is live its far plane covers every visible floor point and the
-/// whole lot; when the vanilla framing of a large lot would clip, the own camera takes over with the
-/// vanilla pose and a longer far plane (no black cut-off at any lot size or zoom).
+/// whole lot. When only the vanilla framing of a large lot would clip, the game's own virtual camera
+/// just gets a longer far plane in its lens (no takeover, no priority change: the gameplay camera,
+/// cut-scenes and other camera mods stay in charge); its original far plane comes back when no
+/// longer needed (no black cut-off at any lot size or zoom).
 /// </summary>
 public sealed class PointerCamera : MonoBehaviour
 {
@@ -77,6 +79,10 @@ public sealed class PointerCamera : MonoBehaviour
 	private Vector2Int EditBaseScreen;
 
 	private bool EditBaseValid;
+
+	private bool EditRefit;
+
+	private static readonly List<Vector3> PanCorners = new List<Vector3>(4);
 
 	private bool WasEditing;
 
@@ -142,6 +148,16 @@ public sealed class PointerCamera : MonoBehaviour
 
 	private static float CachedSizeTime = -10f;
 
+	/// <summary>Game virtual camera whose lens far plane is extended in place, its own far plane and what was written.</summary>
+	private CinemachineVirtualCamera FarCam;
+
+	private float FarBase;
+
+	private float FarWritten = -1f;
+
+	/// <summary>True while the game camera's own lens carries a longer far plane (self-test).</summary>
+	public bool GameFarExtended => FarCam != null && FarWritten > FarBase + 0.001f;
+
 	private static Vector2Int CachedSize;
 
 	private void Awake()
@@ -183,6 +199,7 @@ public sealed class PointerCamera : MonoBehaviour
 	{
 		BuildingInfo.Changed -= OnBuildingChanged;
 		Deactivate();
+		RestoreGameFar();
 		if (Own != null)
 		{
 			UnityEngine.Object.Destroy(Own.gameObject);
@@ -232,9 +249,13 @@ public sealed class PointerCamera : MonoBehaviour
 		bool editing = EditModeActive();
 		if (editing && !WasEditing)
 		{
-			// New editor session: fitted height, no pan.
-			EditBaseValid = false;
-			EditNowValid = false;
+			// New editor session: fitted height, no pan. The previous fit stays usable until the new one
+			// is ready (re-entering while the camera is still easing back must not snap to gameplay).
+			EditRefit = true;
+			if (EditBlend <= 0f)
+			{
+				EditNowValid = false;
+			}
 			EditHeight = 1f;
 			EditHeightNow = 1f;
 			EditPan = Vector3.zero;
@@ -339,24 +360,22 @@ public sealed class PointerCamera : MonoBehaviour
 			EditBlend = 0f;
 		}
 		LensSettings lens = state.Lens;
-		VanillaFar = lens.FarClipPlane;
-		float far = RequiredFar(pos, rot, lens.FieldOfView, lens.FarClipPlane);
-		// Vanilla framing of a big lot reaches past the vanilla far plane: take over with the vanilla pose.
-		bool farNeeded = RequiredDepth(from, rotation, lens.FieldOfView) > lens.FarClipPlane;
-		bool needed = gameNeeded || EditBlend > 0f || farNeeded;
+		float baseFar = GameBaseFar();
+		lens.FarClipPlane = baseFar;
+		VanillaFar = baseFar;
+		// Vanilla framing of a big lot reaches past the vanilla far plane: lengthen the game camera's
+		// own far plane (in its lens; the game camera stays the live one).
+		float depth = RequiredDepth(from, rotation, lens.FieldOfView);
+		SetGameFar(depth > baseFar ? RequiredFar(depth, baseFar) : baseFar);
+		bool needed = gameNeeded || EditBlend > 0f;
 		if (!needed)
 		{
 			Focus = vanillaFocus;
 			Deactivate();
+			LastFar = FarWritten > 0f ? FarWritten : baseFar;
 			return;
 		}
-		if (!gameNeeded && EditBlend <= 0f)
-		{
-			pos = from;
-			rot = rotation;
-			distance = t;
-			far = RequiredFar(pos, rot, lens.FieldOfView, lens.FarClipPlane);
-		}
+		float far = RequiredFar(pos, rot, lens.FieldOfView, baseFar);
 		lens.FarClipPlane = far;
 		EnsureOwn();
 		Own.transform.SetPositionAndRotation(pos, rot);
@@ -383,12 +402,13 @@ public sealed class PointerCamera : MonoBehaviour
 	{
 		Lot lot = EditFraming.FramedLot();
 		Vector2Int screen = new Vector2Int(Screen.width, Screen.height);
-		bool inside = EditBaseValid && !lot.IsEmpty && lot.MinX >= EditBaseLot.MinX && lot.MinY >= EditBaseLot.MinY && lot.MaxX <= EditBaseLot.MaxX && lot.MaxY <= EditBaseLot.MaxY;
+		bool fresh = EditRefit || !EditBaseValid;
+		bool inside = !fresh && !lot.IsEmpty && lot.MinX >= EditBaseLot.MinX && lot.MinY >= EditBaseLot.MinY && lot.MaxX <= EditBaseLot.MaxX && lot.MaxY <= EditBaseLot.MaxY;
 		if (inside && screen == EditBaseScreen)
 		{
 			return;
 		}
-		Lot union = (EditBaseValid && !EditBaseLot.IsEmpty && !lot.IsEmpty) ? new Lot(Math.Min(lot.MinX, EditBaseLot.MinX), Math.Min(lot.MinY, EditBaseLot.MinY), Math.Max(lot.MaxX, EditBaseLot.MaxX), Math.Max(lot.MaxY, EditBaseLot.MaxY)) : lot;
+		Lot union = (!fresh && !EditBaseLot.IsEmpty && !lot.IsEmpty) ? new Lot(Math.Min(lot.MinX, EditBaseLot.MinX), Math.Min(lot.MinY, EditBaseLot.MinY), Math.Max(lot.MaxX, EditBaseLot.MaxX), Math.Max(lot.MaxY, EditBaseLot.MaxY)) : lot;
 		if (!TryEditFrame(topDown, fov, union, out Vector3 focus, out float distance))
 		{
 			return;
@@ -398,6 +418,7 @@ public sealed class PointerCamera : MonoBehaviour
 		EditBaseFocus = focus;
 		EditBaseDistance = distance;
 		EditBaseValid = true;
+		EditRefit = false;
 	}
 
 	/// <summary>Wheel = height, WASD / arrows = pan, in the editor's top-down view (outside the editor HUD).</summary>
@@ -424,7 +445,8 @@ public sealed class PointerCamera : MonoBehaviour
 			Vector3 up = topDown * Vector3.up;
 			right.y = 0f;
 			up.y = 0f;
-			float speed = Mathf.Max(4f, EditBaseDistance * EditHeightNow * 0.8f);
+			// About two seconds across the framed lot at the fitted height.
+			float speed = Mathf.Max(3f, EditBaseDistance * EditHeightNow * 0.5f);
 			EditPan += (right.normalized * axis.x + up.normalized * axis.y) * (speed * dt);
 		}
 		ClampPan();
@@ -433,7 +455,8 @@ public sealed class PointerCamera : MonoBehaviour
 	/// <summary>Keeps the looked-at point over the framed lot.</summary>
 	private void ClampPan()
 	{
-		List<Vector3> corners = new List<Vector3>(4);
+		List<Vector3> corners = PanCorners;
+		corners.Clear();
 		if (!EditFraming.Corners(EditBaseLot, 0f, corners))
 		{
 			return;
@@ -458,8 +481,55 @@ public sealed class PointerCamera : MonoBehaviour
 	/// </summary>
 	public static float RequiredFar(Vector3 pos, Quaternion rot, float fov, float vanillaFar)
 	{
-		float needed = Mathf.Min(RequiredDepth(pos, rot, fov) * 1.1f + 5f, 2000f);
-		return Mathf.Max(vanillaFar, needed);
+		return RequiredFar(RequiredDepth(pos, rot, fov), vanillaFar);
+	}
+
+	public static float RequiredFar(float depth, float vanillaFar)
+	{
+		return Mathf.Max(vanillaFar, Mathf.Min(depth * 1.1f + 5f, 2000f));
+	}
+
+	/// <summary>The game camera's own far plane (what its lens had before this class lengthened it).</summary>
+	private float GameBaseFar()
+	{
+		float current = Game.m_Lens.FarClipPlane;
+		if (FarCam != Game)
+		{
+			RestoreGameFar();
+			FarCam = Game;
+			FarBase = current;
+			FarWritten = -1f;
+		}
+		else if (FarWritten >= 0f && Mathf.Abs(current - FarWritten) > 0.001f)
+		{
+			// The game wrote its lens again: that is the new vanilla far plane.
+			FarBase = current;
+			FarWritten = -1f;
+		}
+		return FarBase;
+	}
+
+	private void SetGameFar(float far)
+	{
+		if (FarCam == null)
+		{
+			return;
+		}
+		if (Mathf.Abs(FarCam.m_Lens.FarClipPlane - far) > 0.001f)
+		{
+			FarCam.m_Lens.FarClipPlane = far;
+		}
+		FarWritten = far;
+	}
+
+	private void RestoreGameFar()
+	{
+		if (FarCam != null && FarWritten >= 0f && Mathf.Abs(FarCam.m_Lens.FarClipPlane - FarWritten) < 0.001f)
+		{
+			FarCam.m_Lens.FarClipPlane = FarBase;
+		}
+		FarCam = null;
+		FarWritten = -1f;
 	}
 
 	/// <summary>Depth of the farthest point that must be drawn: floor in view, lot box (walls, 2 tiles of scenery around).</summary>
@@ -476,15 +546,10 @@ public sealed class PointerCamera : MonoBehaviour
 			Bounds lot = BuildingInfo.LotWorldBounds;
 			Vector3 min = lot.min - new Vector3(2f, 0f, 2f);
 			Vector3 max = lot.max + new Vector3(2f, 0f, 2f);
-			foreach (float x in new float[2] { min.x, max.x })
+			for (int i = 0; i < 8; i++)
 			{
-				foreach (float y in new float[2] { 0f, 2.5f })
-				{
-					foreach (float z in new float[2] { min.z, max.z })
-					{
-						needed = Mathf.Max(needed, Vector3.Dot(new Vector3(x, y, z) - pos, f));
-					}
-				}
+				Vector3 corner = new Vector3(((i & 1) == 0) ? min.x : max.x, ((i & 2) == 0) ? 0f : 2.5f, ((i & 4) == 0) ? min.z : max.z);
+				needed = Mathf.Max(needed, Vector3.Dot(corner - pos, f));
 			}
 		}
 		return needed;

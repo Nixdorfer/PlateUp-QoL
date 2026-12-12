@@ -28,6 +28,15 @@ public sealed class EditSession
 
 	private List<EditTarget> PreviewTargets;
 
+	private EditTool PreviewTool;
+
+	private readonly List<string> SkippedReasons = new List<string>();
+
+	/// <summary>Targets of the open preview the tool refused (shown while dragging), and the first reason key.</summary>
+	public int PreviewSkipped => SkippedReasons.Count;
+
+	public string PreviewSkipReason => (SkippedReasons.Count > 0) ? SkippedReasons[0] : null;
+
 	private readonly HashSet<EditTarget> StrokeTouched = new HashSet<EditTarget>();
 
 	public LayoutBlueprint Baseline { get; private set; }
@@ -106,6 +115,8 @@ public sealed class EditSession
 		StrokeDirty = false;
 		StrokeBase = null;
 		PreviewTargets = null;
+		PreviewTool = null;
+		SkippedReasons.Clear();
 		StrokeTouched.Clear();
 	}
 
@@ -135,8 +146,10 @@ public sealed class EditSession
 			return false;
 		}
 		PreviewTargets = targets.ToList();
+		PreviewTool = tool;
 		LayoutBlueprint next = new LayoutBlueprint(StrokeBase);
-		EditGestures.ApplyAll(tool, next, targets);
+		SkippedReasons.Clear();
+		EditGestures.ApplyAll(tool, next, targets, SkippedReasons);
 		if (LayoutDigest.Of(next) == LayoutDigest.Of(Draft))
 		{
 			return false;
@@ -334,9 +347,17 @@ public sealed class EditSession
 	/// The applied layout changed (own apply, undo-all or another player). The draft keeps its
 	/// edits relative to the new layout; edits that no longer apply are dropped. History is cleared
 	/// because the old snapshots refer to the old room ids. Returns the number of edits kept.
+	/// An open drag preview survives: it is taken out before rebasing and laid again on the rebased
+	/// draft, so it still grows / shrinks with the mouse and its release is one undo step.
 	/// </summary>
 	public int Rebase(LayoutBlueprint newBaseline)
 	{
+		EditTool previewTool = StrokeOpen ? PreviewTool : null;
+		List<EditTarget> previewTargets = (previewTool != null) ? PreviewTargets : null;
+		if (previewTool != null && StrokeBase != null)
+		{
+			Draft = StrokeBase;
+		}
 		List<EditOp> ops = Ops();
 		Baseline = new LayoutBlueprint(newBaseline);
 		BaselineDigest = LayoutDigest.Of(Baseline);
@@ -346,8 +367,14 @@ public sealed class EditSession
 		History.Clear();
 		Future.Clear();
 		DropStroke();
+		int kept = Changes();
+		if (previewTool != null && previewTargets != null)
+		{
+			BeginStroke();
+			PreviewStroke(previewTool, previewTargets);
+		}
 		Touch();
-		return Changes();
+		return kept;
 	}
 
 	/// <summary>
@@ -355,8 +382,10 @@ public sealed class EditSession
 	/// Edge: its wall/door/hatch change (and the entrance if it is that edge). Tile: its indoor /
 	/// outdoor change and the entrance on it; without one, the floor change of the room it lies in.
 	/// The remaining edits are replayed on the applied layout, so everything else stays as drafted.
+	/// <paramref name="shape"/> / <paramref name="floor"/> limit a tile revert to that kind of change
+	/// (the right click of a shape tool never reverts a room's floor, a floor tool never the shape).
 	/// </summary>
-	public bool RevertAt(EditTarget target)
+	public bool RevertAt(EditTarget target, bool shape = true, bool floor = true)
 	{
 		if (target.IsNone || StrokeOpen)
 		{
@@ -364,7 +393,7 @@ public sealed class EditSession
 		}
 		List<EditOp> ops = Ops();
 		HashSet<LayoutPosition> room = null;
-		if (target.Kind == TargetKind.Tile && !ops.Any(o => o.Kind == 'T' && o.A == target.A) && Draft.Tiles.TryGetValue(target.A, out Room r) && Editing.Interior(r))
+		if (target.Kind == TargetKind.Tile && floor && !(shape && ops.Any(o => o.Kind == 'T' && o.A == target.A)) && Draft.Tiles.TryGetValue(target.A, out Room r) && Editing.Interior(r))
 		{
 			room = new HashSet<LayoutPosition>(RoomPartition.RegionOf(Draft, target.A));
 		}
@@ -379,7 +408,7 @@ public sealed class EditSession
 			}
 			else
 			{
-				touches = (op.Kind == 'T' && op.A == target.A) || (op.Kind == 'D' && (op.A == target.A || op.B == target.A)) || (op.Kind == 'F' && room != null && room.Contains(op.A));
+				touches = (shape && op.Kind == 'T' && op.A == target.A) || (shape && op.Kind == 'D' && (op.A == target.A || op.B == target.A)) || (op.Kind == 'F' && room != null && room.Contains(op.A));
 			}
 			if (touches)
 			{
@@ -619,5 +648,22 @@ public sealed class EditSession
 		Expect(r.RevertAt(EditTarget.Tile(new LayoutPosition(0, 0))) && Floors.Get(r.Draft, new LayoutPosition(0, 0)) == Floors.Get(fixture, new LayoutPosition(0, 0)) && r.Changes() < before && r.Ops().All(o => o.Kind == 'E'), "revert the floor fill of the clicked room");
 		r.Undo();
 		Expect(r.Changes() == before, "undo of a revert");
+		// Scoped revert (right click of a shape tool): a tile without a shape change leaves the room's floor alone.
+		Expect(!r.RevertAt(EditTarget.Tile(new LayoutPosition(0, 0)), shape: true, floor: false) && r.Changes() == before, "shape-tool revert never reverts a floor fill");
+		Expect(r.RevertAt(EditTarget.Tile(new LayoutPosition(0, 0)), shape: false, floor: true) && r.Changes() < before, "floor-tool revert reverts the room's floor");
+		r.Undo();
+		// Rebase (another player applied) during an open drag: the preview survives on the rebased
+		// draft, can still shrink, and its release is one undo step.
+		EditSession g = new EditSession(fixture);
+		g.BeginStroke();
+		g.PreviewStroke(wall, line);
+		int keptByRebase = g.Rebase(fixture);
+		Expect(keptByRebase == 0 && g.InStroke && g.Changes() == 4 && g.UndoDepth == 0, "rebase keeps the open preview: kept=" + keptByRebase + " changes=" + g.Changes());
+		g.PreviewStroke(wall, EditGestures.Line(start, new Vector2(0.1f, 0.45f), new Vector2(1.2f, 0.5f)));
+		Expect(g.Changes() == 2, "preview still shrinks after a rebase: " + g.Changes());
+		g.EndStroke();
+		Expect(g.UndoDepth == 1 && g.Changes() == 2, "release after a rebase = one undo step: depth=" + g.UndoDepth);
+		g.Undo();
+		Expect(g.Changes() == 0, "undo after a rebase removes the whole line");
 	}
 }

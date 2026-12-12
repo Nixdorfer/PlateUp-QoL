@@ -374,37 +374,123 @@ internal static class EditorUxSelfTest
 			}
 		}
 		SelfTest.Check("normal.no-editor-objects-left", leftovers.Count == 0 && RendererHider.HiddenCount == 0, "renderers=" + string.Join(", ", leftovers.Take(6)) + " hidden=" + RendererHider.HiddenCount);
+		// p3: no translucent object that was not in the scene before the editor was first opened
+		// (the layout is back to the night's original here, so walls / doors are the same objects).
+		List<string> added = TransparentSignature().Except(SceneBefore ?? new HashSet<string>()).ToList();
+		SelfTest.Check("normal.no-new-translucent-objects", SceneBefore != null && added.Count == 0, "snapshot=" + (SceneBefore?.Count.ToString() ?? "none") + " new=" + string.Join(", ", added.Take(6)));
+		SelfTest.Line("INFO translucent renderers near the entrance (vanilla, present before the editor): " + string.Join(", ", NearEntrance(SceneBefore).Take(6)));
 		if (cam != null)
 		{
 			float angle = Quaternion.Angle(Camera.main.transform.rotation, cam.GameRotation);
 			SelfTest.Check("normal.gameplay-camera-orientation", cam.EditBlend == 0f && angle < 0.5f, "blend=" + cam.EditBlend.ToString("0.000") + " angle=" + angle.ToString("0.00"));
-			bool centred = cam.PlayerCentred;
-			float zoom = cam.ZoomTarget;
-			Options.PointerOptions.TestZoom = true;
-			cam.PlayerCentred = false;
-			cam.SetZoomTarget(PointerMath.MaxZoom);
-			yield return Wait(2.5f);
-			LayoutView view = LayoutViews.FindRestaurant();
-			Lot lot = BuildingInfo.Lot;
-			List<Vector3> corners = new List<Vector3>();
-			if (view != null && !lot.IsEmpty)
-			{
-				Transform tr = view.transform;
-				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, 0f, lot.MaxY + 0.5f)));
-				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, 0f, lot.MaxY + 0.5f)));
-				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, 0f, lot.MinY - 0.5f)));
-				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, 0f, lot.MinY - 0.5f)));
-			}
-			SelfTest.Check("fog.normal-max-zoom-far-plane", FarCovers(Camera.main, corners, out string far), far + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
-			string pixels = "no view";
-			bool rendered = view != null && SampleVisible(BackPoints(view, lot), out pixels);
-			SelfTest.Check("fog.normal-max-zoom-back-rendered", rendered, pixels);
-			yield return SelfTest.Shot("24-normal-max-zoom");
-			cam.SetZoomTarget(zoom);
-			cam.PlayerCentred = centred;
-			Options.PointerOptions.TestZoom = null;
-			yield return Wait(2f);
+			yield return NormalFog("fog.normal", cam, "24");
 		}
+	}
+
+	/// <summary>Translucent scene renderers before the editor was first opened (path @ position).</summary>
+	private static HashSet<string> SceneBefore;
+
+	/// <summary>Records the translucent renderers of the scene (call before the editor opens the first time).</summary>
+	public static void SnapshotScene()
+	{
+		SceneBefore = TransparentSignature();
+		SelfTest.Line("INFO translucent renderers before the editor: " + SceneBefore.Count);
+	}
+
+	/// <summary>Enabled mesh renderers with a transparent material (render queue >= 3000), players excluded.</summary>
+	private static HashSet<string> TransparentSignature()
+	{
+		HashSet<string> set = new HashSet<string>();
+		foreach (Renderer r in UnityEngine.Object.FindObjectsOfType<Renderer>())
+		{
+			if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || !(r is MeshRenderer || r is SkinnedMeshRenderer) || r.GetComponentInParent<PlayerView>() != null)
+			{
+				continue;
+			}
+			if (!r.sharedMaterials.Any(m => m != null && m.renderQueue >= 3000))
+			{
+				continue;
+			}
+			Vector3 p = r.bounds.center;
+			set.Add(Path(r.transform) + "@" + p.x.ToString("0.0") + "," + p.y.ToString("0.0") + "," + p.z.ToString("0.0"));
+		}
+		return set;
+	}
+
+	private static IEnumerable<string> NearEntrance(HashSet<string> set)
+	{
+		if (set == null || ConstructionSystem.Current == null)
+		{
+			return Enumerable.Empty<string>();
+		}
+		Vector3? door = ConstructionSystem.Current.FrontDoorMarker();
+		if (!door.HasValue)
+		{
+			return Enumerable.Empty<string>();
+		}
+		return set.Where(s =>
+		{
+			string[] xyz = s.Substring(s.LastIndexOf('@') + 1).Split(',');
+			return xyz.Length == 3 && float.TryParse(xyz[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) && float.TryParse(xyz[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z) && Mathf.Abs(x - door.Value.x) < 2.5f && Mathf.Abs(z - door.Value.z) < 2.5f;
+		});
+	}
+
+	private static string Path(Transform t)
+	{
+		string s = t.name;
+		for (int i = 0; i < 3 && t.parent != null; i++)
+		{
+			t = t.parent;
+			s = t.name + "/" + s;
+		}
+		return s;
+	}
+
+	/// <summary>
+	/// Normal play (editor closed), current applied lot: at zoom 1 / building-centred the game's own
+	/// camera stays live (no takeover) and its far plane covers the lot and the floor in view; at max
+	/// zoom the far plane still covers it and the back of the lot is drawn (no black cut-off).
+	/// </summary>
+	public static IEnumerator NormalFog(string prefix, PointerCamera cam, string shot)
+	{
+		bool centred = cam.PlayerCentred;
+		float zoom = cam.ZoomTarget;
+		Options.PointerOptions.TestZoom = true;
+		LayoutView view = LayoutViews.FindRestaurant();
+		Lot lot = BuildingInfo.Lot;
+		List<Vector3> corners = new List<Vector3>();
+		if (view != null && !lot.IsEmpty)
+		{
+			Transform tr = view.transform;
+			foreach (float h in new[] { 0f, 2.5f })
+			{
+				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, h, lot.MaxY + 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, h, lot.MaxY + 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, h, lot.MinY - 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, h, lot.MinY - 0.5f)));
+			}
+		}
+		SelfTest.Line("INFO " + prefix + " lot=" + lot);
+		cam.PlayerCentred = false;
+		cam.SetZoomTarget(1f);
+		yield return Wait(2.5f);
+		SelfTest.Check(prefix + "-zoom1-game-camera-not-taken-over", !cam.OwnCameraLive, "own camera live=" + cam.OwnCameraLive + " game far extended=" + cam.GameFarExtended + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+		SelfTest.Check(prefix + "-zoom1-far-plane", FarCovers(Camera.main, corners, out string far1), far1 + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+		string pixels1 = "no view";
+		bool rendered1 = view != null && SampleVisible(BackPoints(view, lot), out pixels1, skipOffScreen: true);
+		SelfTest.Check(prefix + "-zoom1-back-rendered", rendered1, pixels1);
+		yield return SelfTest.Shot(shot + "-" + prefix.Replace('.', '-') + "-zoom1");
+		cam.SetZoomTarget(PointerMath.MaxZoom);
+		yield return Wait(2.5f);
+		SelfTest.Check(prefix + "-max-zoom-far-plane", FarCovers(Camera.main, corners, out string far), far + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+		string pixels = "no view";
+		bool rendered = view != null && SampleVisible(BackPoints(view, lot), out pixels, skipOffScreen: true);
+		SelfTest.Check(prefix + "-max-zoom-back-rendered", rendered, pixels);
+		yield return SelfTest.Shot(shot + "-" + prefix.Replace('.', '-') + "-max-zoom");
+		cam.SetZoomTarget(zoom);
+		cam.PlayerCentred = centred;
+		Options.PointerOptions.TestZoom = null;
+		yield return Wait(2f);
 	}
 
 	/// <summary>Floor points one tile inside the two back corners of a lot (farthest from the street).</summary>
@@ -438,7 +524,7 @@ internal static class EditorUxSelfTest
 	}
 
 	/// <summary>Renders the main camera offscreen and checks the pixels at the points are scene, not the clear colour.</summary>
-	private static bool SampleVisible(List<Vector3> pts, out string detail)
+	private static bool SampleVisible(List<Vector3> pts, out string detail, bool skipOffScreen = false)
 	{
 		Camera cam = Camera.main;
 		detail = "";
@@ -463,6 +549,7 @@ internal static class EditorUxSelfTest
 			tex.Apply();
 			Color bg = cam.backgroundColor;
 			bool ok = true;
+			int sampled = 0;
 			List<string> parts = new List<string>();
 			foreach (Vector3 p in pts)
 			{
@@ -472,9 +559,10 @@ internal static class EditorUxSelfTest
 				if (sp.z <= 0f || x < 2 || y < 2 || x >= w - 2 || y >= h - 2)
 				{
 					parts.Add("off-screen");
-					ok = false;
+					ok &= skipOffScreen;
 					continue;
 				}
+				sampled++;
 				Color sum = Color.clear;
 				for (int dx = -2; dx <= 2; dx++)
 				{
@@ -488,6 +576,10 @@ internal static class EditorUxSelfTest
 				bool visible = diff > 0.1f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 0.15f;
 				ok &= visible;
 				parts.Add("(" + x + "," + y + ") rgb=" + c.r.ToString("0.00") + "/" + c.g.ToString("0.00") + "/" + c.b.ToString("0.00"));
+			}
+			if (sampled == 0 && skipOffScreen)
+			{
+				parts.Add("(all off-screen: far plane check covers them)");
 			}
 			detail = "clear=" + bg.r.ToString("0.00") + "/" + bg.g.ToString("0.00") + "/" + bg.b.ToString("0.00") + " " + string.Join(" ", parts);
 			return ok;

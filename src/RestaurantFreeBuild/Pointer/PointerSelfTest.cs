@@ -557,11 +557,22 @@ public sealed class PointerSelfTest
 		yield return new WaitForSecondsRealtime(0.5f);
 		PointerInteractionSystem.Decision d = Decision(playerId);
 		Check("fallback_pointer_target_first", d.Choice == InteractionChoice.PointerTarget && d.Key != 0L, Describe(d));
-		PointerInteractionSystem.Fallback.ForceReject(playerId, d.Key);
-		yield return new WaitForSecondsRealtime(0.3f);
+		PointerInteractionSystem.Fallback.ForceReject(playerId, d.Key, UnityEngine.Time.frameCount);
+		for (int i = 0; i < 3; i++)
+		{
+			yield return null;
+		}
 		PointerInteractionSystem.Decision r = Decision(playerId);
 		Entity attempt = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)).Target : Entity.Null;
 		Check("fallback_rejected_choice_uses_vanilla", !r.Overridden && r.Choice == InteractionChoice.Vanilla && attempt == r.Target, Describe(r) + " attempt=" + attempt);
+		// The pointer stays on the same target: the rejection expires and the pointer choice is retried
+		// (the world may have changed - order placed, hob freed); no feedback here, so it stays.
+		for (int i = 0; i < PointerFallback.RetryFrames + 5; i++)
+		{
+			yield return null;
+		}
+		PointerInteractionSystem.Decision retried = Decision(playerId);
+		Check("fallback_rejection_expires_same_target", retried.Choice == InteractionChoice.PointerTarget && retried.Key == d.Key, Describe(retried));
 		PointAt(empty);
 		yield return new WaitForSecondsRealtime(0.3f);
 		PointAt(target);
@@ -579,6 +590,125 @@ public sealed class PointerSelfTest
 		Check("fallback_real_game_feedback", possible ? (fed.Choice == InteractionChoice.PointerTarget) : (fed.Choice == InteractionChoice.Vanilla && !fed.Overridden), "result on the pointed appliance=" + live.Result + " then " + Describe(fed));
 		PointerInteractionSystem.TestNoFeedback = true;
 		PointerInteractionSystem.Fallback.Clear();
+	}
+
+	// ---------------- HQ (item 8) ----------------
+
+	/// <summary>
+	/// HQ: the map pedestals (layout slots) and location choices sit on / between tiles of the HQ.
+	/// With pointer facing on and the game's real feedback live, standing next to each and pointing
+	/// at it must never leave the player with an interaction nothing accepts while vanilla would
+	/// have had another target: either the game finds the attempt possible, or the decision is the
+	/// vanilla one (fallback), or the pointer chose what vanilla chose anyway.
+	/// Called in the HQ before the run starts (<c>--freebuild-start-run</c>).
+	/// </summary>
+	public IEnumerator HqChecks()
+	{
+		SelfTest.Line("PHASE pointer in HQ (map pedestals, location choices)");
+		float deadline = Time.realtimeSinceStartup + 30f;
+		while (!Ready() && Time.realtimeSinceStartup < deadline)
+		{
+			yield return new WaitForSecondsRealtime(1f);
+		}
+		if (!Ready())
+		{
+			Fail("hq.ready", "HQ with a local chef on the host not ready");
+			yield break;
+		}
+		World world = PointerNet.GameWorld;
+		EntityManager em = world.EntityManager;
+		TileManager tiles = world.GetExistingSystem<TileManager>();
+		PlayerView view = LocalPlayers.Local()[0];
+		int playerId = LocalPlayers.PlayerId(view);
+		PointerOptions.TestFacing = true;
+		PointerOptions.TestArm = 1;
+		PointerOptions.TestObstacles = true;
+		LocalPointer.TestForceKeyboard = true;
+		PointerInteractionSystem.TestNoFeedback = false;
+		PointerInteractionSystem.Fallback.Clear();
+		List<Entity> released = ReleaseInputCaptures();
+		Vector3 home = LocalPlayers.Position(view);
+		List<(string kind, Entity entity, Vector3 pos)> targets = new List<(string, Entity, Vector3)>();
+		EntityQuery q = em.CreateEntityQuery(typeof(CPosition));
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in all)
+			{
+				string kind = null;
+				foreach (ComponentType t in em.GetComponentTypes(e, Allocator.Temp))
+				{
+					string name = t.GetManagedType()?.Name;
+					if (name == "CLayoutSlot" || name == "CLocationChoice")
+					{
+						kind = name;
+					}
+				}
+				if (kind != null)
+				{
+					targets.Add((kind, e, em.GetComponentData<CPosition>(e).Position));
+				}
+			}
+		}
+		q.Dispose();
+		Write("INFO HQ targets: pedestals=" + targets.Count(t => t.kind == "CLayoutSlot") + " location choices=" + targets.Count(t => t.kind == "CLocationChoice"));
+		Check("hq.targets_found", targets.Count > 0, "pedestals / location choices in the HQ");
+		int tested = 0;
+		int pedestalsPicked = 0;
+		List<string> blocked = new List<string>();
+		foreach ((string kind, Entity entity, Vector3 pos) in targets.OrderBy(t => t.kind).Take(8))
+		{
+			Vector2Int at = Tile(pos);
+			Vector2Int? stand = null;
+			for (int r = 1; r <= 2 && !stand.HasValue; r++)
+			{
+				for (int dx = -r; dx <= r && !stand.HasValue; dx++)
+				{
+					for (int dz = -r; dz <= r && !stand.HasValue; dz++)
+					{
+						Vector2Int c = new Vector2Int(at.x + dx, at.y + dz);
+						if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) == r && Free(tiles, c) && tiles.IsSuitableEmptyTile(new IntVector3(c.x, 0, c.y), allow_oob: false, allow_outside: true, allow_features: true))
+						{
+							stand = c;
+						}
+					}
+				}
+			}
+			if (!stand.HasValue)
+			{
+				Write("INFO no free tile next to " + kind + " at " + pos);
+				continue;
+			}
+			yield return Teleport(view, stand.Value);
+			PointerOptions.TestArm = Mathf.Max(1, PointerMath.Chebyshev(stand.Value.x, stand.Value.y, at.x, at.y));
+			LocalPointer.TestGround = new Vector3(pos.x, 0f, pos.z);
+			LocalPointer.TestTop = LocalPointer.TestGround;
+			yield return new WaitForSecondsRealtime(0.8f);
+			PointerInteractionSystem.Decision d = Decision(playerId);
+			Entity player = PlayerEntity(em, playerId);
+			CAttemptingInteraction attempt = em.HasComponent<CAttemptingInteraction>(player) ? em.GetComponentData<CAttemptingInteraction>(player) : default(CAttemptingInteraction);
+			bool fine = attempt.Result != InteractionResult.None || !d.Overridden || d.Target == d.VanillaTarget;
+			tested++;
+			if (kind == "CLayoutSlot" && (d.Picked == entity || d.Target == entity || attempt.Target == entity))
+			{
+				pedestalsPicked++;
+			}
+			string line = kind + "@" + pos.x.ToString("0.0") + "," + pos.z.ToString("0.0") + " " + Describe(d) + " vanilla=" + d.VanillaTarget + " result=" + attempt.Result;
+			Write("INFO hq " + line);
+			if (!fine)
+			{
+				blocked.Add(line);
+			}
+			if (tested == 1)
+			{
+				yield return Shot("hq_pointer.png");
+			}
+		}
+		Check("hq.pointer_never_blocks_interaction", tested > 0 && blocked.Count == 0, "tested=" + tested + " blocked: " + string.Join(" | ", blocked));
+		Check("hq.pointer_reaches_map_pedestal", pedestalsPicked > 0 || targets.All(t => t.kind != "CLayoutSlot"), "pedestals picked=" + pedestalsPicked);
+		yield return Teleport(view, Tile(home));
+		RestoreInputCaptures(released);
+		PointerInteractionSystem.Fallback.Clear();
+		Restore();
 	}
 
 	// ---------------- walk through walls ----------------

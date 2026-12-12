@@ -73,6 +73,19 @@ internal static class Program
 		fb.KeptVanilla(1);
 		fb.Observe(1, false);
 		Check("fallback: vanilla frame not judged", !fb.IsRejected(1, 55L));
+		// Rejections expire: the world changes under a still pointer (order placed, hob freed, food cooked).
+		PointerFallback ex = new PointerFallback();
+		ex.Wrote(1, 11L, 22L);
+		ex.Observe(1, false, 100);
+		Check("fallback: rejection holds within retry window", ex.IsRejected(1, 11L, 100 + PointerFallback.RetryFrames - 1, true));
+		Check("fallback: no retry on a press frame", ex.IsRejected(1, 11L, 100 + PointerFallback.RetryFrames + 50, false));
+		Check("fallback: retried on a look frame after the window", !ex.IsRejected(1, 11L, 100 + PointerFallback.RetryFrames, true) && !ex.IsRejected(1, 11L));
+		ex.Wrote(1, 11L, 22L);
+		ex.Observe(1, false, 200);
+		Check("fallback: still impossible -> rejected again", ex.IsRejected(1, 11L, 201, true));
+		ex.Wrote(1, 66L, 22L);
+		ex.Observe(1, true, 300);
+		Check("fallback: became possible -> pointer kept", !ex.IsRejected(1, 66L, 301, true));
 		Check("choice key differs by held item", PointerMath.ChoiceKey(1, 5, 1, 7) != PointerMath.ChoiceKey(1, 5, 1, 8));
 	}
 

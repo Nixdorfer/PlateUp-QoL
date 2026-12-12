@@ -546,6 +546,10 @@ public class SelfTestRunner : MonoBehaviour
 			yield return Wait(1f);
 		}
 		yield return Wait(5f);
+		if (GameInfo.CurrentScene == SceneType.Franchise)
+		{
+			yield return new Pointer.PointerSelfTest().HqChecks();
+		}
 		IEnumerator routine = null;
 		try
 		{
@@ -795,6 +799,57 @@ public class SelfTestRunner : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// Item 1 in normal play at the largest lot: applies the max size, leaves the editor, checks the
+	/// gameplay camera (zoom 1 and max zoom) never cuts the lot off, then "Undo all" restores the night.
+	/// </summary>
+	private IEnumerator NormalMaxLot(string originalDigest)
+	{
+		SelfTest.Line("PHASE normal play at the largest lot");
+		EditMode.RequestEnter();
+		yield return Wait(1f);
+		if (!EditMode.IsActive)
+		{
+			SelfTest.Check("fog.normal-max-lot.enter", ok: false, "editor did not open");
+			yield break;
+		}
+		Lot lot = EditMode.DraftLot;
+		string why = EditMode.Resize(Shape.MaxSize, Shape.MaxSize);
+		if (why != null)
+		{
+			SelfTest.Line("INFO max size refused (" + why + "), trying +8");
+			why = EditMode.Resize(Math.Min(Shape.MaxSize, lot.Width + 8), Math.Min(Shape.MaxSize, lot.Height + 8));
+		}
+		bool canApply = why == null && EditMode.DraftProblem == null && EditMode.CanApply;
+		SelfTest.Check("fog.normal-max-lot.resized", canApply, "lot " + lot + " -> " + EditMode.DraftLot + " " + why + " " + EditMode.DraftProblem);
+		if (canApply)
+		{
+			EditMode.Apply();
+			yield return WaitReply();
+			SelfTest.Check("fog.normal-max-lot.applied", EditMode.LastReply != null && EditMode.LastReply.Ok, EditMode.LastReply?.Error);
+			yield return Wait(1.5f);
+			EditMode.Exit(null);
+			yield return Wait(2f);
+			if (CameraControl.PointerCamera.Instance != null)
+			{
+				yield return EditorUxSelfTest.NormalFog("fog.normal-max-lot", CameraControl.PointerCamera.Instance, "25");
+			}
+			EditMode.RequestEnter();
+			yield return Wait(1f);
+			EditMode.UndoAll();
+			yield return WaitReply();
+			yield return Wait(1.5f);
+			LayoutView view = LayoutViews.FindRestaurant();
+			SelfTest.Check("fog.normal-max-lot.undo-all-restored", view != null && LayoutDigest.Of(view.Builder.Blueprint) == originalDigest, EditMode.LastReply?.Error);
+		}
+		else if (why == null)
+		{
+			EditMode.Undo();
+		}
+		EditMode.Exit(null);
+		yield return Wait(1f);
+	}
+
 	private IEnumerator Run()
 	{
 		SelfTest.Line("PHASE offline");
@@ -860,6 +915,7 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Line("INFO closed " + dismissed + " vanilla popup(s) (day-1 cards)");
 			yield return Wait(1.5f);
 		}
+		EditorUxSelfTest.SnapshotScene();
 		LayoutView view = LayoutViews.FindRestaurant();
 		LayoutBlueprint original = new LayoutBlueprint(view.Builder.Blueprint);
 		string originalDigest = LayoutDigest.Of(original);
@@ -1107,6 +1163,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("exit.input-released", Input.GetMouseButton(0) || InputBlocker.Instance.TakeInput(0, default(InputState)) == InputConsumerState.NotConsumed);
 		yield return SelfTest.Shot("09-exit");
 		yield return EditorUxSelfTest.NormalMode();
+		yield return NormalMaxLot(originalDigest);
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
 		SelfTest.Finish();

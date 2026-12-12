@@ -481,7 +481,7 @@ public static class EditMode
 			Vector2 c = Hover.Centre;
 			tip = Camera.main.WorldToScreenPoint(View.transform.TransformPoint(new Vector3(c.x, 0f, c.y)));
 		}
-		EditHud.SetTooltip((Hover.IsNone || Gesture != null) ? null : TooltipText, tip);
+		EditHud.SetTooltip((Hover.IsNone || string.IsNullOrEmpty(TooltipText)) ? null : TooltipText, tip);
 	}
 
 	/// <summary>Mouse down: opens the stroke and shows the first preview (the pressed edge / tile).</summary>
@@ -558,25 +558,28 @@ public static class EditMode
 
 	private static List<LayoutPosition> GestureArea;
 
-	/// <summary>Right click: reverts the draft change under the mouse (current tool's kind first, then the other kind).</summary>
+	/// <summary>
+	/// Right click: reverts the draft change under the mouse, of the kind the current tool edits only
+	/// (wall tools: the clicked edge; shape tools: the clicked tile's indoor / outdoor change; floor
+	/// tools: the clicked room's floor). Nothing else is reverted when the click misses a change.
+	/// </summary>
 	private static bool RevertUnder(Vector2 mouse)
 	{
-		Camera cam = Camera.main;
-		bool colliders = DraftView != DraftMode.Draft;
-		foreach (TargetKind kind in (Tool.Target == TargetKind.Tile) ? new[] { TargetKind.Tile, TargetKind.Edge } : new[] { TargetKind.Edge, TargetKind.Tile })
-		{
-			if (RevertAt(EditPicker.Pick(cam, mouse, View, kind, colliders)))
-			{
-				return true;
-			}
-		}
-		return false;
+		EditTarget target = EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
+		return RevertAt(target, RevertScope(Tool, out bool floor), floor);
+	}
+
+	/// <summary>Which tile changes a right click of <paramref name="tool"/> may revert (shape, floor).</summary>
+	public static bool RevertScope(EditTool tool, out bool floor)
+	{
+		floor = !(tool is ShapeTool);
+		return !(tool is FloorTool);
 	}
 
 	/// <summary>Reverts the draft change at a target to the applied layout (one undo step).</summary>
-	public static bool RevertAt(EditTarget target)
+	public static bool RevertAt(EditTarget target, bool shape = true, bool floor = true)
 	{
-		if (!IsActive || Session == null || Stroking || !Session.RevertAt(target))
+		if (!IsActive || Session == null || Stroking || !Session.RevertAt(target, shape, floor))
 		{
 			return false;
 		}
@@ -712,6 +715,16 @@ public static class EditMode
 			return;
 		}
 		HoverArea = GestureArea ?? Tool.Affected(Session.Draft, Hover).ToList();
+		if (Gesture != null && Session.InStroke)
+		{
+			// Dragging: the draft already holds the preview, so judge the preview itself - green when it
+			// changes something, red when every target is refused; refused targets are named.
+			int skipped = Session.PreviewSkipped;
+			HoverResult = Session.StrokeChanged ? CheckResult.Valid : ((skipped > 0) ? CheckResult.Invalid : CheckResult.NoChange);
+			HoverReason = Session.PreviewSkipReason;
+			TooltipText = (skipped > 0) ? (UiText.Format("tip.skipped", skipped) + " · " + UiText.Get(HoverReason)) : "";
+			return;
+		}
 		HoverResult = Tool.Check(Session.Draft, Hover, out string reason);
 		HoverReason = reason;
 		string text = Tool.Describe(Session.Draft, Hover);

@@ -126,6 +126,7 @@ public static class UiText
 		{ "err.timeout", new[] { "The host did not answer.", "Хост не ответил.", "Der Host antwortet nicht.", "房主没有响应。" } },
 		{ "tip.price", new[] { "+{0} coins", "+{0} монет", "+{0} Münzen", "+{0} 金币" } },
 		{ "tip.free", new[] { "free", "бесплатно", "kostenlos", "免费" } },
+		{ "tip.skipped", new[] { "{0} skipped", "пропущено: {0}", "{0} übersprungen", "跳过 {0} 处" } },
 		{ "hud.keys", new[] { "LMB click/drag · RMB revert piece · Wheel height · WASD move · 1–9 tools · Ctrl+Z / Ctrl+Y · F8 / Esc exit", "ЛКМ: клик/тянуть · ПКМ: откатить часть · Колесо: высота · WASD: сдвиг · 1–9 · Ctrl+Z / Ctrl+Y · F8 / Esc выход", "LMT klicken/ziehen · RMT Teil zurück · Rad Höhe · WASD bewegen · 1–9 · Strg+Z / Strg+Y · F8 / Esc Ende", "左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · F8 / Esc 退出" } },
 		// Pointer, reach, walk-through and camera options (PreferenceSystem menu)
 		{ "ptr.title", new[] { "Pointer & camera", "Указатель и камера", "Zeiger & Kamera", "指针与镜头" } },

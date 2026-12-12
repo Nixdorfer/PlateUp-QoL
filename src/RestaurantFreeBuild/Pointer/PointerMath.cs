@@ -316,9 +316,11 @@ public enum InteractionChoice
 /// <summary>
 /// Remembers, per player, a pointer choice that the game's interaction systems found impossible
 /// (result None on the next frame) while vanilla would have chosen something else. That choice
-/// then falls back to vanilla until the pointer, its target or the held item changes, so a
-/// pointer target can never make an interaction impossible (e.g. the HQ location map) and the
-/// highlight does not flicker between the two.
+/// then falls back to vanilla until the pointer, its target or the held item changes, or until the
+/// retry window has passed (the world changes under a still pointer: an order is placed, a hob is
+/// freed); the retry happens on a look frame only, so a press never hits a still-impossible choice.
+/// A pointer target can thus never make an interaction impossible (e.g. the HQ location map) and
+/// the highlight flickers at most once per retry window.
 /// </summary>
 public sealed class PointerFallback
 {
@@ -333,9 +335,35 @@ public sealed class PointerFallback
 		public bool Rejected;
 
 		public long RejectedKey;
+
+		public int RejectedFrame;
 	}
 
+	/// <summary>A rejection is retried after this many frames (the world changes: orders, free hobs, cooked food).</summary>
+	public const int RetryFrames = 20;
+
 	private readonly Dictionary<int, Entry> Entries = new Dictionary<int, Entry>();
+
+	/// <summary>
+	/// True = the pointer choice <paramref name="key"/> was found impossible recently: use vanilla.
+	/// After <see cref="RetryFrames"/> the rejection expires, but only on a frame where retrying is
+	/// harmless (<paramref name="canRetry"/> = a look frame, no button pressed), so a press never
+	/// lands on a choice that is still impossible.
+	/// </summary>
+	public bool IsRejected(int player, long key, int frame, bool canRetry)
+	{
+		if (!Entries.TryGetValue(player, out Entry e) || !e.Rejected || e.RejectedKey != key)
+		{
+			return false;
+		}
+		if (canRetry && frame - e.RejectedFrame >= RetryFrames)
+		{
+			e.Rejected = false;
+			Entries[player] = e;
+			return false;
+		}
+		return true;
+	}
 
 	public bool IsRejected(int player, long key)
 	{
@@ -373,7 +401,7 @@ public sealed class PointerFallback
 	}
 
 	/// <summary>Result of last frame's attempt (any interaction system found it possible or performed it).</summary>
-	public void Observe(int player, bool possible)
+	public void Observe(int player, bool possible, int frame = 0)
 	{
 		if (!Entries.TryGetValue(player, out Entry e) || !e.Pending)
 		{
@@ -384,16 +412,18 @@ public sealed class PointerFallback
 		{
 			e.Rejected = true;
 			e.RejectedKey = e.Key;
+			e.RejectedFrame = frame;
 		}
 		Entries[player] = e;
 	}
 
 	/// <summary>Self-test hook: marks a choice as impossible.</summary>
-	public void ForceReject(int player, long key)
+	public void ForceReject(int player, long key, int frame = 0)
 	{
 		Entries.TryGetValue(player, out Entry e);
 		e.Rejected = true;
 		e.RejectedKey = key;
+		e.RejectedFrame = frame;
 		e.Pending = false;
 		Entries[player] = e;
 	}

@@ -35,11 +35,17 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 
 		public Entity Target;
 
+		/// <summary>What vanilla facing chose this frame (before any override).</summary>
+		public Entity VanillaTarget;
+
 		public Vector3 Location;
 
 		public InteractionChoice Choice;
 
 		public long Key;
+
+		/// <summary>Retry of an expired rejection: attempt rewritten, highlight left on the vanilla target.</summary>
+		public bool Probe;
 
 		public int Frame;
 	}
@@ -124,7 +130,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 					continue;
 				}
 				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
-				Fallback.Observe(em.GetComponentData<CPlayer>(player).ID, attempt.Result != InteractionResult.None);
+				Fallback.Observe(em.GetComponentData<CPlayer>(player).ID, attempt.Result != InteractionResult.None, UnityEngine.Time.frameCount);
 			}
 		}
 		finally
@@ -207,7 +213,13 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				int heldIndex = held.Index;
 				long key = reachable ? PointerMath.ChoiceKey(1, pointerTarget.Index, pointerTarget.Version, heldIndex) : (tileUsable ? PointerMath.ChoiceKey(2, PointerMath.RoundTile(pointerLocation.x), PointerMath.RoundTile(pointerLocation.z), heldIndex) : 0L);
 				Fallback.Forget(cPlayer.ID, key);
-				InteractionChoice choice = PointerMath.ChooseInteraction(reachable, holdingAppliance, tileUsable, key != 0L && Fallback.IsRejected(cPlayer.ID, key));
+				// A rejection that just expired is retried as a probe: the attempt carries the pointer
+				// choice so the game judges it, but the highlight stays on the vanilla target (no blink
+				// while the choice is still impossible).
+				bool wasRejected = key != 0L && Fallback.IsRejected(cPlayer.ID, key);
+				bool rejected = key != 0L && Fallback.IsRejected(cPlayer.ID, key, UnityEngine.Time.frameCount, attempt.Type == InteractionType.Look);
+				bool probe = wasRejected && !rejected;
+				InteractionChoice choice = PointerMath.ChooseInteraction(reachable, holdingAppliance, tileUsable, rejected);
 				if (choice == InteractionChoice.Vanilla)
 				{
 					Fallback.KeptVanilla(cPlayer.ID);
@@ -217,6 +229,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 						Overridden = false,
 						Picked = picked,
 						Target = attempt.Target,
+						VanillaTarget = attempt.Target,
 						Location = attempt.Location,
 						Choice = choice,
 						Frame = UnityEngine.Time.frameCount
@@ -227,7 +240,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				PointerReach.Register(px, pz, state);
 				Entity target = (choice == InteractionChoice.PointerTarget) ? pointerTarget : Entity.Null;
 				long vanillaKey = PointerMath.ChoiceKey(1, attempt.Target.Index, attempt.Target.Version, heldIndex);
-				Replace(em, player, attempt, target, pointerLocation);
+				Replace(em, player, attempt, target, pointerLocation, markers: !probe);
 				Fallback.Wrote(cPlayer.ID, key, vanillaKey);
 				LastDecisions[cPlayer.ID] = new Decision
 				{
@@ -235,9 +248,11 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 					Overridden = true,
 					Picked = picked,
 					Target = target,
+					VanillaTarget = attempt.Target,
 					Location = pointerLocation,
 					Choice = choice,
 					Key = key,
+					Probe = probe,
 					Frame = UnityEngine.Time.frameCount
 				};
 			}
@@ -355,17 +370,17 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 		return false;
 	}
 
-	private static void Replace(EntityManager em, Entity player, CAttemptingInteraction attempt, Entity target, Vector3 location)
+	private static void Replace(EntityManager em, Entity player, CAttemptingInteraction attempt, Entity target, Vector3 location, bool markers = true)
 	{
 		Entity old = attempt.Target;
-		if (old != target)
+		if (markers && old != target)
 		{
 			RemoveMarker(em, player, old, attempt.Type);
 		}
 		attempt.Target = target;
 		attempt.Location = location;
 		em.SetComponentData(player, attempt);
-		if (old != target)
+		if (markers && old != target)
 		{
 			AddMarker(em, player, target, attempt.Type);
 		}
