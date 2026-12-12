@@ -127,11 +127,24 @@ public sealed class SoftcoreSelfTest
 			Check("on.day5-started", Has<SIsDayTime>() && Day() == 5, "day=" + Day() + " " + StartWarnings());
 			if (Has<SIsDayTime>() && Day() >= 4)
 			{
-				yield return Lose();
-				Check("on.day5-loss-offers-retry", RetryOffered() && !Has<SGameOver>(), "day=" + Day() + " gameOver=" + Has<SGameOver>());
-				Check("on.lives-refilled", Lives() > 0, "lives=" + Lives());
-				yield return CheckPopupText(softcore: true, "on.popup-mod-text");
-				yield return SelfTest.Shot("softcore-01-retry-popup");
+				// Shown in Chinese (switched like the options menu does) to check the CJK glyphs too.
+				KitchenData.Locale previous = KitchenData.Localisation.CurrentLocale;
+				SetLocale(KitchenData.Locale.ChineseSimplified);
+				yield return new WaitForSecondsRealtime(1f);
+				try
+				{
+					yield return Lose();
+					Check("on.day5-loss-offers-retry", RetryOffered() && !Has<SGameOver>(), "day=" + Day() + " gameOver=" + Has<SGameOver>());
+					Check("on.lives-refilled", Lives() > 0, "lives=" + Lives());
+					yield return CheckPopupText(softcore: true, "on.popup-mod-text");
+					Check("on.popup-zh", PointerL10n.Current == PointerL10n.Lang.Chinese && PopupTexts().Contains(RetryPopupText.ModText(PointerL10n.Lang.Chinese).Title), "lang=" + PointerL10n.Current);
+					Check("on.popup-zh-glyphs", AllGlyphsPresent(out string glyphs), glyphs);
+					yield return SelfTest.Shot("softcore-01-retry-popup");
+				}
+				finally
+				{
+					SetLocale(previous);
+				}
 				yield return AcceptRetry(4, "on-day5");
 				yield return SelfTest.Shot("softcore-02-restarted");
 			}
@@ -145,8 +158,18 @@ public sealed class SoftcoreSelfTest
 				if (Has<SIsDayTime>() && Day() >= 4)
 				{
 					yield return Lose();
-					Check("off.day5-loss-game-over", Has<SGameOver>() && !RetryOffered(), "day=" + Day() + " gameOver=" + Has<SGameOver>() + " retry=" + RetryOffered());
+					// Vanilla leaves the restaurant right after the game over ("Restaurant Over" = scene Postgame) (the world is gone ~1 s later),
+					// so the check uses what Lose() saw while waiting.
+					Check("off.day5-loss-game-over", SawGameOver && !SawRetry, "day=" + Day() + " sawGameOver=" + SawGameOver + " sawRetry=" + SawRetry + " scene=" + GameInfo.CurrentScene);
 					yield return SelfTest.Shot("softcore-03-game-over");
+					float until = Time.realtimeSinceStartup + 90f;
+					while (GameInfo.CurrentScene != SceneType.Postgame && GameInfo.CurrentScene != SceneType.Franchise && Time.realtimeSinceStartup < until)
+					{
+						yield return new WaitForSecondsRealtime(1f);
+					}
+					yield return new WaitForSecondsRealtime(3f);
+					Check("off.day5-run-ended-postgame", (GameInfo.CurrentScene == SceneType.Postgame || GameInfo.CurrentScene == SceneType.Franchise) && !RetryOffered(), "scene=" + GameInfo.CurrentScene);
+					yield return SelfTest.Shot("softcore-04-restaurant-over");
 				}
 				else
 				{
@@ -188,6 +211,53 @@ public sealed class SoftcoreSelfTest
 			SelfTest.Line("INFO reading popup texts failed: " + ex.Message);
 		}
 		return texts;
+	}
+
+	/// <summary>Game language switch the way the options menu applies it (locale + game data re-localised).</summary>
+	private static void SetLocale(KitchenData.Locale locale)
+	{
+		try
+		{
+			KitchenData.Localisation.CurrentLocale = locale;
+			KitchenData.GameData.Main?.ReLocalise(locale);
+			SelfTest.Line("INFO game language -> " + locale + " (mod language " + PointerL10n.Current + ")");
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO language switch failed: " + ex.Message);
+		}
+	}
+
+	/// <summary>Every visible character of the open popups exists in its TMP font or a fallback (no tofu boxes).</summary>
+	private static bool AllGlyphsPresent(out string detail)
+	{
+		List<string> missing = new List<string>();
+		int texts = 0;
+		try
+		{
+			foreach (GenericChoiceView view in UnityEngine.Object.FindObjectsOfType<GenericChoiceView>())
+			{
+				foreach (TMP_Text t in view.GetComponentsInChildren<TMP_Text>(includeInactive: false))
+				{
+					if (string.IsNullOrEmpty(t.text) || t.font == null)
+					{
+						continue;
+					}
+					texts++;
+					string visible = new string(t.text.Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c)).ToArray());
+					if (!t.font.HasCharacters(visible, out uint[] absent, searchFallbacks: true, tryAddCharacter: true) && absent != null)
+					{
+						missing.Add(t.font.name + ":" + string.Join("", absent.Select(u => ((char)u).ToString())));
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			missing.Add("error " + ex.Message);
+		}
+		detail = "texts=" + texts + " missing=[" + string.Join(" | ", missing) + "]";
+		return texts > 0 && missing.Count == 0;
 	}
 
 	/// <summary>Softcore on: the retry popup shows exactly the mod's title and description; off: vanilla's.</summary>
@@ -327,13 +397,26 @@ public sealed class SoftcoreSelfTest
 		SelfTest.Line("INFO forcing a loss on day " + Day() + " (lives " + status.RemainingLives + "/" + status.TotalLives + ", softcore=" + SoftcoreMode.Enabled + ")");
 		status.RemainingLives = 0;
 		Put(status);
+		SawGameOver = false;
+		SawRetry = false;
 		float until = Time.realtimeSinceStartup + 10f;
-		while (!RetryOffered() && !Has<SGameOver>() && Time.realtimeSinceStartup < until)
+		while (!SawRetry && !SawGameOver && Time.realtimeSinceStartup < until)
 		{
+			SawRetry = RetryOffered();
+			SawGameOver = Has<SGameOver>();
 			yield return null;
 		}
-		yield return new WaitForSecondsRealtime(1f);
+		SelfTest.Line("INFO loss outcome: retry=" + SawRetry + " gameOver=" + SawGameOver);
+		if (!SawGameOver)
+		{
+			yield return new WaitForSecondsRealtime(1f);
+		}
 	}
+
+	/// <summary>What the last <see cref="Lose"/> observed (the game-over world may be gone right after).</summary>
+	private static bool SawGameOver;
+
+	private static bool SawRetry;
 
 	private static bool RetryOffered()
 	{
