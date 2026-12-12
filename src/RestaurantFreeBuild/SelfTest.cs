@@ -885,6 +885,7 @@ public class SelfTestRunner : MonoBehaviour
 		List<string> missingMessages = L10n.MissingTranslations();
 		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
 		Pointer.PointerSelfTest.PureChecks();
+		Collision.CollisionSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
@@ -893,6 +894,7 @@ public class SelfTestRunner : MonoBehaviour
 		if (SelfTest.PointerOnly)
 		{
 			yield return pointerTest.Run();
+			yield return new Collision.CollisionSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1187,6 +1189,7 @@ public class SelfTestRunner : MonoBehaviour
 		yield return NormalMaxLot(originalDigest);
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
+		yield return new Collision.CollisionSelfTest().Run();
 		SelfTest.Finish();
 	}
 }

@@ -145,6 +145,13 @@ public static class UiText
 		{ "ptr.tiles", new[] { "tiles", "кл.", "Felder", "格" } },
 		{ "ptr.camPlayer", new[] { "Camera: player", "Камера: игрок", "Kamera: Spieler", "镜头：人物居中" } },
 		{ "ptr.camBuilding", new[] { "Camera: building", "Камера: здание", "Kamera: Gebäude", "镜头：建筑居中" } },
+		{ "ptr.collTitle", new[] { "Collisions (shared)", "Столкновения (общие)", "Kollisionen (gemeinsam)", "碰撞（全员共享）" } },
+		{ "ptr.collPlayers", new[] { "Player collision", "Столкновения игроков", "Spieler-Kollision", "玩家碰撞" } },
+		{ "ptr.collCustomers", new[] { "Customer collision", "Столкновения с посетителями", "Kunden-Kollision", "顾客碰撞" } },
+		{ "ptr.collDoors", new[] { "Door collision", "Столкновения с дверями", "Tür-Kollision", "房门碰撞" } },
+		{ "ptr.collAppliances", new[] { "Appliance collision", "Столкновения с мебелью", "Geräte-Kollision", "建筑（家具设备）碰撞" } },
+		{ "ptr.collInfo", new[] { "Off = chefs walk through other chefs / customers / appliances; doors swing out of the way. The host's settings apply to everyone and any player may change them. Walls: see \"Walk through walls\".", "Выкл = повара проходят сквозь других поваров / посетителей / мебель; двери сами открываются. Действуют настройки хоста, менять может любой игрок. Стены: см. «Ходить сквозь стены».", "Aus = Köche gehen durch andere Köche / Kunden / Geräte; Türen schwingen von selbst auf. Es gelten die Einstellungen des Hosts, jeder Spieler darf sie ändern. Wände: siehe „Durch Wände gehen“.", "关 = 厨师可穿过其他厨师 / 顾客 / 家具设备；房门会自动让开。所有人使用房主的设置，任何玩家都可以修改。墙壁请见“穿墙行走”。" } },
+		{ "ptr.collOriginal", new[] { "Original mod loaded, it keeps this collision off: {0}", "Загружен оригинальный мод, он сам отключает это столкновение: {0}", "Originalmod geladen, er schaltet diese Kollision selbst ab: {0}", "检测到原版 mod，该碰撞由它保持关闭：{0}" } },
 	};
 
 	public static IEnumerable<string> Keys => Table.Keys;

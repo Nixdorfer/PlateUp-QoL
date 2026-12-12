@@ -142,6 +142,9 @@ public sealed class LocalPointer : MonoBehaviour
 
 	public int WallPairsIgnored => Ignored.Count;
 
+	/// <summary>True when walk-through-walls currently keeps this (chef, wall) pair ignored.</summary>
+	public bool WalkThroughOwns(Collider player, Collider wall) => WalkApplied && Ignored.Contains((player, wall));
+
 	private readonly HashSet<(Collider player, Collider wall)> Ignored = new HashSet<(Collider, Collider)>();
 
 	private float NextWalkScan;

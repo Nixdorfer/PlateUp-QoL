@@ -37,6 +37,7 @@ An improved version of **Restaurant Free Build** for PlateUp!: press F8 at night
 | Interaction target / 交互目标 | The tile in front of the chef / 厨师面前的格子 | Pointer first, vanilla as the safety net: the object under the mouse pointer wins (with the normal highlight) and held appliances are put down on the pointed tile; when there is nothing usable under the pointer (empty floor, out of reach, or the game finds the pointed interaction impossible, e.g. the HQ location map) the normal facing-based target is used, so no interaction is ever impossible. A refused pointer choice is retried about every 20 frames (only while no button is pressed), so it comes back as soon as it becomes possible (order placed, hob freed) even if the mouse does not move. Vanilla targeting while the layout editor is open<br>指针优先、原版兜底：指针下的物体优先（正常高亮），手里的家具放到指针所指的格子；指针下没有可用目标时（空地、超出手臂长度，或游戏判定该交互不可行，例如 HQ 里的地点地图）改用原版的面朝方向目标，任何交互都不会变得无法进行。被拒绝的指针目标约每 20 帧重试一次（仅在未按键时），所以鼠标不动、目标变为可交互（顾客已点单、灶台空出）后也会立刻恢复指针优先。编辑模式打开时恢复原版目标选择 |
 | Arm length / 手臂长度 | Only the 8 tiles around the chef / 只能碰到身边 8 格 | Option 1–10 tiles (default 1); walls block reach unless "Walls block reach" is off<br>选项 1–10 格（默认 1）；墙会阻挡，除非关闭“墙壁阻挡交互” |
 | Walls / 墙体 | Walls always block the chef / 墙总是挡住厨师 | Option "Walk through walls" (default off); the chef is still kept inside the map<br>选项“穿墙行走”（默认关）；厨师仍不会走出地图 |
+| Collisions / 碰撞 | Always on (separate mods: No Teammate Collision, No Customer Collision, Doors Get Out Of My Way) / 始终开启（需另装三个 mod：No Teammate Collision、No Customer Collision、Doors Get Out Of My Way） | Four independent options, all on by default (= vanilla): **player** (chef vs chef), **customer** (chef vs customers), **door** (off: chefs pass door panels, the door swings open away from the chef as they come close and turns see-through, then closes with its vanilla spring again), **appliance / furniture** (chef vs appliances, counters, tables, decorations). Walls are not part of it (they stay solid; use "Walk through walls"). Shared: the host's settings apply to every player and any player may change them without approval (request channel); changes apply live. If one of the three original mods is still installed it keeps owning its collision (logged, noted in the options) and nothing is patched twice<br>四个独立选项，默认全开（= 原版）：**玩家碰撞**（厨师之间）、**顾客碰撞**（厨师与顾客）、**房门碰撞**（关闭后厨师可穿过门板，靠近时房门朝远离厨师的方向自动打开并变为半透明，离开后按原版弹簧关回）、**建筑碰撞**（厨师与设备、台面、桌子、装饰等家具）。墙壁不在其中（保持实体；需要时用“穿墙行走”）。全员共享：所有玩家使用房主的设置，任何玩家都可直接修改（经请求通道，无需批准），立即生效。若仍订阅着原来的三个 mod 之一，对应碰撞继续由原 mod 负责（写入日志并在选项中提示），不会重复打补丁 |
 | Camera / 镜头 | Fixed framing of the whole building / 固定框住整栋建筑 | Mouse wheel zooms smoothly (not while a menu or UI is under the pointer); X switches between building-centred and player-centred; player-centred turns on by itself when the building (indoor area) is larger than 16×12, re-checked whenever the size changes. While the layout editor (F8) is open the camera looks straight down on the whole lot (wheel = height, WASD = move; X ignored); your zoom and centring come back afterwards. No black cut-off: the far clip plane always covers the whole lot and every visible floor point, at any lot size and zoom, in the editor and in normal play (at zoom 1 only the game camera's own far plane is lengthened; it stays the live camera, so cut-scenes and other camera mods are not overridden). Both are options<br>鼠标滚轮平滑缩放（菜单打开或指针在界面上时不缩放）；X 在建筑居中与人物居中之间切换；建筑（室内范围）大于 16×12 时自动人物居中，尺寸变化时重新判断。编辑模式（F8）打开时镜头从正上方俯视整块用地（滚轮调高度、WASD 移动，X 无效），退出后恢复你的缩放和居中设置。不再出现黑雾截断：远裁剪面始终覆盖整块用地和画面中所有可见地面，任何用地尺寸和缩放下、编辑器和正常游戏中都如此（缩放为 1 时只延长游戏镜头自身的远裁剪面，仍由游戏镜头控制，不会压过过场镜头或其他镜头 mod）。两项均可在选项中开关 |
 | Options / 选项 | — | Main menu and pause menu → Restaurant Free Build (needs PreferenceSystem, Workshop 2949018507); per player, follows the game language (English / 中文 / Русский / Deutsch)<br>主菜单和暂停菜单 → Restaurant Free Build（需要 PreferenceSystem，创意工坊 2949018507）；每位玩家各自设置，跟随游戏语言（英 / 中 / 俄 / 德） |
 | Testing / 测试 | `--freebuild-smoketest`, `--freebuild-ui-test` | One in-game self-test `--freebuild-selftest` covering editor, shape, integration, pointer and camera; `--freebuild-pointer-selftest` runs only the pointer part (see ARCHITECTURE.md) / 合并为一个游戏内自测参数 `--freebuild-selftest`（编辑器、外形、集成、指针、镜头）；`--freebuild-pointer-selftest` 只跑指针部分（见 ARCHITECTURE.md） |
@@ -70,11 +71,18 @@ Module overview: [ARCHITECTURE.md](ARCHITECTURE.md) / 模块说明见 ARCHITECTU
 | Walk through walls / 穿墙行走 | Off / 关 | Own chef (movement is client-side) / 自己的厨师（移动在本机计算） |
 | Player-centred camera (X) / 人物居中镜头（X 键） | On / 开 | Local camera; turns on by itself when the indoor area is larger than 16×12 (re-checked when the size changes) / 本地镜头；室内范围大于 16×12 时自动开启（尺寸变化时重新判断） |
 | Mouse wheel zoom / 鼠标滚轮缩放 | On / 开 | Local camera, 0.4–2.2 × the vanilla distance; in the editor 0.25–2 × the fitted top-down height / 本地镜头，原版距离的 0.4–2.2 倍；编辑器中为俯视适配高度的 0.25–2 倍 |
+| Player collision / 玩家碰撞 | On / 开 | Shared (host's value, any player may change it) / 全员共享（房主的值，任何玩家可改） |
+| Customer collision / 顾客碰撞 | On / 开 | Shared / 全员共享 |
+| Door collision / 房门碰撞 | On / 开 | Shared; off = doors swing out of the way / 全员共享；关 = 房门自动让开 |
+| Appliance collision / 建筑（家具设备）碰撞 | On / 开 | Shared; appliances and furniture only, never walls / 全员共享；只含设备和家具，不含墙壁 |
 
 In multiplayer every player needs this mod version; each client sends its pointer and reach settings to the host, which picks the interaction target.
 X is not bound by the vanilla keyboard layout; if you rebound an action to X, X does both.
+The four collision options are shared: the host pushes its values to everyone; a client changing one in its menu sends it to the host, which applies it for all. While connected, a client's menu shows the host's values; its own values come back when it hosts or plays alone again. Each machine applies the flags to its own physics (chef movement is simulated locally), so everyone sees the same.
 
 联机时所有玩家需要同一版本的本 mod；每个客户端把自己的指针位置和手臂设置发给房主，由房主选择交互目标。原版键盘布局没有占用 X；如果你把某个动作改绑到 X，按 X 会同时触发两者。
+
+四个碰撞选项全员共享：房主把设置推送给所有人；客户端在菜单里修改时会发给房主，由房主对所有人生效。联机期间客户端菜单显示房主的值，自己当房主或单人游戏时恢复自己的设置。每台机器按同一设置调整本机物理（厨师移动在本机计算），所以大家看到的效果一致。
 
 Options: main menu and pause menu → **Restaurant Free Build** (needs PreferenceSystem, Workshop 2949018507; without it the defaults above apply). Client pointer messages use the same request channel as the layout editor.
 While the layout editor is open, pointer facing and pointer targeting are off and the camera frames the whole lot between the editor panels.
@@ -108,6 +116,14 @@ and unsubscribe from the Workshop version. Steam may restore the Workshop DLL wh
 This is an unofficial modification. The original mod and all rights to its code belong to its author(s) listed above.
 The baseline commit is a decompile of the Workshop DLL, because no source was published; it is kept so the changes are reviewable.
 If you are the original author and want this taken down or merged upstream, please open an issue.
+
+The collision options reimplement the behaviour of these Workshop mods (no code or assets copied) / 碰撞选项重新实现了以下创意工坊 mod 的功能（未复制代码或资源）:
+
+| Mod | Author / 作者 | Workshop |
+|---|---|---|
+| No Teammate Collision | `ASIMOV` ([profile / 主页](https://steamcommunity.com/profiles/76561198983347588)) | https://steamcommunity.com/sharedfiles/filedetails/?id=3840849184 |
+| No Customer Collision | `Koro Sensei` ([profile / 主页](https://steamcommunity.com/profiles/76561198993928647)) | https://steamcommunity.com/sharedfiles/filedetails/?id=3662813991 |
+| Doors Get Out Of My Way | `Mapletav` ([profile / 主页](https://steamcommunity.com/id/mapletav)) | https://steamcommunity.com/sharedfiles/filedetails/?id=3818556776 |
 
 本仓库为非官方修改版。原 mod 及其代码的一切权利归上文所列原作者所有。基线提交是 Workshop DLL 的反编译结果（原作未公开源码），保留它是为了方便查看改动。
 原作者如希望下架或合并到原版，请提交 issue。

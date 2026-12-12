@@ -10,5 +10,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\RestaurantFreeBuild\Pointer\PointerMath.cs" Link="PointerMath.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Camera\FramingMath.cs" Link="FramingMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionMath.cs" Link="CollisionMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
   </ItemGroup>
 </Project>

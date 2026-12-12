@@ -194,6 +194,7 @@ internal static class Program
 	private static int Main()
 	{
 		Func<int, int, int, int, bool> open = Walls();
+		RestaurantFreeBuild.Collision.CollisionTests.Run(Check);
 		Check("chebyshev neighbours", PointerMath.Chebyshev(0, 0, 1, 1) == 1 && PointerMath.Chebyshev(0, 0, -1, 0) == 1);
 		Check("chebyshev distance", PointerMath.Chebyshev(2, 3, 5, 1) == 3);
 		Check("arm clamp", PointerMath.ClampArm(0) == 1 && PointerMath.ClampArm(5) == 5 && PointerMath.ClampArm(99) == 10);
