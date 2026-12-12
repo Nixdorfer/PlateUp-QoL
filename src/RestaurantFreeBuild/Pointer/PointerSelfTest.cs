@@ -174,6 +174,8 @@ public sealed class PointerSelfTest
 		SelfTest.Check("integration.edit-active", EditMode.IsActive, "");
 		SelfTest.Check("integration.edit-frames-building", cam.EditOverride && cam.EditFramed && Mathf.Abs(cam.LastDistance - Mathf.Clamp(cam.EditFitDistance, PointerCamera.MinDistance, PointerCamera.MaxEditDistance)) < Mathf.Max(0.5f, cam.EditFitDistance * 0.05f), "override=" + cam.EditOverride + " framed=" + cam.EditFramed + " distance=" + cam.LastDistance.ToString("0.0") + " fit=" + cam.EditFitDistance.ToString("0.0") + " zoom=" + cam.Zoom.ToString("0.00"));
 		SelfTest.Check("integration.edit-lot-clear-of-panels", FramingSelfTest.CheckLive(out string frameDetail), frameDetail);
+		float topDown = Vector3.Angle(UnityEngine.Camera.main.transform.forward, Vector3.down);
+		SelfTest.Check("integration.edit-top-down-view", topDown < 1f && Vector3.Angle(cam.LastRotation * Vector3.forward, Vector3.down) < 1f, "main camera " + topDown.ToString("0.00") + " deg from straight down");
 		SelfTest.Check("integration.edit-keeps-player-choice", Mathf.Approximately(cam.ZoomTarget, 0.5f) && cam.PlayerCentred, "zoomTarget=" + cam.ZoomTarget + " centred=" + cam.PlayerCentred);
 		SelfTest.Check("integration.edit-blocks-camera-input", UiBlockers.Any(), "modalFlag=" + UiBlockers.ModalFlagSet());
 		SelfTest.Check("integration.edit-facing-off", !LocalPointer.TryGetFacingTarget(playerId, out _) && LocalPointer.Suspended, "");
@@ -199,6 +201,8 @@ public sealed class PointerSelfTest
 		EditMode.Exit(null);
 		yield return new WaitForSecondsRealtime(3f);
 		SelfTest.Check("integration.exit-restores-player-camera", !cam.EditOverride && cam.OwnCameraLive && cam.PlayerCentred, "ownCamera=" + cam.OwnCameraLive + " centred=" + cam.PlayerCentred);
+		float back = Quaternion.Angle(UnityEngine.Camera.main.transform.rotation, cam.GameRotation);
+		SelfTest.Check("integration.exit-gameplay-orientation-back", cam.EditBlend == 0f && back < 0.5f, "blend=" + cam.EditBlend.ToString("0.000") + " angle to game camera=" + back.ToString("0.00"));
 		SelfTest.Check("integration.exit-facing-back", LocalPointer.TryGetFacingTarget(playerId, out _), "");
 		cam.SetZoomTarget(1f);
 		cam.PlayerCentred = false;
@@ -291,6 +295,24 @@ public sealed class PointerSelfTest
 		}
 		Check("l10n_en_zh_ru_de", l10n, "current=" + PointerL10n.Current);
 		Check("auto_centre_threshold_16x12", !PointerMath.ShouldAutoCentre(16, 12) && PointerMath.ShouldAutoCentre(17, 12) && PointerMath.ShouldAutoCentre(16, 13), "");
+		Check("fallback_choice_table", PointerMath.ChooseInteraction(true, false, false, false) == InteractionChoice.PointerTarget && PointerMath.ChooseInteraction(false, false, false, false) == InteractionChoice.Vanilla && PointerMath.ChooseInteraction(false, true, true, false) == InteractionChoice.PointerLocation && PointerMath.ChooseInteraction(false, false, true, false) == InteractionChoice.Vanilla && PointerMath.ChooseInteraction(true, true, true, true) == InteractionChoice.Vanilla, "");
+		PointerFallback fb = new PointerFallback();
+		fb.Wrote(1, 11L, 22L);
+		fb.Observe(1, possible: false);
+		bool rejected = fb.IsRejected(1, 11L);
+		fb.Forget(1, 33L);
+		bool forgotten = !fb.IsRejected(1, 11L);
+		fb.Wrote(1, 11L, 11L);
+		fb.Observe(1, possible: false);
+		bool sameAsVanilla = !fb.IsRejected(1, 11L);
+		fb.Wrote(1, 44L, 22L);
+		fb.Observe(1, possible: true);
+		bool accepted = !fb.IsRejected(1, 44L);
+		fb.Wrote(1, 55L, 22L);
+		fb.KeptVanilla(1);
+		fb.Observe(1, possible: false);
+		bool pendingCleared = !fb.IsRejected(1, 55L);
+		Check("fallback_memory", rejected && forgotten && sameAsVanilla && accepted && pendingCleared, "rejected=" + rejected + " forgotten=" + forgotten + " sameAsVanilla=" + sameAsVanilla + " accepted=" + accepted + " pendingCleared=" + pendingCleared);
 		Check("transport_uses_shared_channel", PointerNet.ClientTransport is ChannelPointerTransport && PointerNet.Op == "ptr.state", PointerNet.ClientTransport?.GetType().Name);
 		NetBatch batch = new NetBatch();
 		batch.Items.Add(new NetMessage { Kind = NetMessage.Request, Id = "", Op = PointerNet.Op, Payload = PointerWire.Format(s), Sender = "t" });
@@ -349,6 +371,26 @@ public sealed class PointerSelfTest
 	}
 
 	private IEnumerator ReachChecks()
+	{
+		// The pointer choice alone (the game's "nothing possible here" feedback is checked in FallbackChecks).
+		PointerInteractionSystem.TestNoFeedback = true;
+		PointerInteractionSystem.Fallback.Clear();
+		try
+		{
+			IEnumerator inner = ReachChecksInner();
+			while (inner.MoveNext())
+			{
+				yield return inner.Current;
+			}
+		}
+		finally
+		{
+			PointerInteractionSystem.TestNoFeedback = false;
+			PointerInteractionSystem.Fallback.Clear();
+		}
+	}
+
+	private IEnumerator ReachChecksInner()
 	{
 		World world = PointerNet.GameWorld;
 		EntityManager em = world.EntityManager;
@@ -447,11 +489,12 @@ public sealed class PointerSelfTest
 			PointerOptions.TestObstacles = true;
 			yield return new WaitForSecondsRealtime(0.5f);
 			PointerInteractionSystem.Decision d1 = Decision(playerId);
-			Check("reach1_far_object_not_targeted", d1.Overridden && d1.Picked != Entity.Null && d1.Target == Entity.Null, Describe(d1));
+			// Out of reach: no pointer target, the vanilla facing target stays (fallback, never "nothing").
+			Check("reach1_far_object_falls_back_to_vanilla", !d1.Overridden && d1.Choice == InteractionChoice.Vanilla && d1.Picked != Entity.Null, Describe(d1));
 			PointerOptions.TestArm = 5;
 			yield return new WaitForSecondsRealtime(0.5f);
 			PointerInteractionSystem.Decision d5 = Decision(playerId);
-			Check("reach5_far_object_targeted", d5.Target != Entity.Null, Describe(d5));
+			Check("reach5_far_object_targeted", d5.Overridden && d5.Choice == InteractionChoice.PointerTarget && d5.Target != Entity.Null, Describe(d5));
 			Entity attempt = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)).Target : Entity.Null;
 			Check("attempting_interaction_target_written", attempt != Entity.Null && attempt == d5.Target, "CAttemptingInteraction.Target=" + attempt);
 			bool highlighted = d5.Target != Entity.Null && em.Exists(d5.Target) && em.HasComponent<CBeingLookedAt>(d5.Target) && em.GetComponentData<CBeingLookedAt>(d5.Target).Interactor == PlayerEntity(em, playerId);
@@ -464,8 +507,9 @@ public sealed class PointerSelfTest
 				PointAt(empty);
 				yield return new WaitForSecondsRealtime(0.5f);
 				PointerInteractionSystem.Decision de = Decision(playerId);
-				Check("empty_floor_no_target", de.Overridden && de.Target == Entity.Null, Describe(de));
-				Check("empty_floor_location_is_pointed_tile", PointerMath.RoundTile(de.Location.x) == empty.x && PointerMath.RoundTile(de.Location.z) == empty.y, "location=" + de.Location);
+				Entity vanillaTarget = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)).Target : Entity.Null;
+				Check("empty_floor_keeps_vanilla_target", !de.Overridden && de.Choice == InteractionChoice.Vanilla && vanillaTarget == de.Target, Describe(de) + " attempt=" + vanillaTarget);
+				yield return FallbackChecks(em, playerId, s.Target, empty);
 			}
 			else
 			{
@@ -486,7 +530,7 @@ public sealed class PointerSelfTest
 			PointerOptions.TestObstacles = true;
 			yield return new WaitForSecondsRealtime(0.5f);
 			PointerInteractionSystem.Decision dw = Decision(playerId);
-			Check("wall_blocks_reach_when_obstacles_on", dw.Overridden && dw.Picked != Entity.Null && dw.Target == Entity.Null, Describe(dw));
+			Check("wall_blocks_reach_when_obstacles_on", !dw.Overridden && dw.Choice == InteractionChoice.Vanilla && dw.Picked != Entity.Null, Describe(dw));
 			PointerOptions.TestObstacles = false;
 			yield return new WaitForSecondsRealtime(0.5f);
 			PointerInteractionSystem.Decision dn = Decision(playerId);
@@ -499,6 +543,42 @@ public sealed class PointerSelfTest
 			Fail("wall_scenario_found", "no appliance 2-4 tiles away behind a wall from a free tile");
 		}
 		PointerOptions.TestArm = 1;
+	}
+
+	/// <summary>
+	/// Pointer first, vanilla fallback: a pointer choice the game finds impossible (no interaction
+	/// system accepts it) falls back to the vanilla facing target until the pointer moves on, so an
+	/// interaction (e.g. the HQ location map) can never become impossible in pointer mode.
+	/// Arm 5 is set by the caller; the chef stands next to <paramref name="empty"/>.
+	/// </summary>
+	private IEnumerator FallbackChecks(EntityManager em, int playerId, Vector2Int target, Vector2Int empty)
+	{
+		PointAt(target);
+		yield return new WaitForSecondsRealtime(0.5f);
+		PointerInteractionSystem.Decision d = Decision(playerId);
+		Check("fallback_pointer_target_first", d.Choice == InteractionChoice.PointerTarget && d.Key != 0L, Describe(d));
+		PointerInteractionSystem.Fallback.ForceReject(playerId, d.Key);
+		yield return new WaitForSecondsRealtime(0.3f);
+		PointerInteractionSystem.Decision r = Decision(playerId);
+		Entity attempt = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)).Target : Entity.Null;
+		Check("fallback_rejected_choice_uses_vanilla", !r.Overridden && r.Choice == InteractionChoice.Vanilla && attempt == r.Target, Describe(r) + " attempt=" + attempt);
+		PointAt(empty);
+		yield return new WaitForSecondsRealtime(0.3f);
+		PointAt(target);
+		yield return new WaitForSecondsRealtime(0.5f);
+		PointerInteractionSystem.Decision again = Decision(playerId);
+		Check("fallback_forgotten_when_pointer_moves", again.Choice == InteractionChoice.PointerTarget, Describe(again));
+		// Real feedback path: the game's own result of the pointer attempt (look frames: Possible / None).
+		// Possible -> the pointer keeps the target; None -> the next frame falls back to vanilla.
+		PointerInteractionSystem.TestNoFeedback = false;
+		yield return null;
+		CAttemptingInteraction live = em.HasComponent<CAttemptingInteraction>(PlayerEntity(em, playerId)) ? em.GetComponentData<CAttemptingInteraction>(PlayerEntity(em, playerId)) : default(CAttemptingInteraction);
+		bool possible = live.Result != InteractionResult.None;
+		yield return new WaitForSecondsRealtime(0.4f);
+		PointerInteractionSystem.Decision fed = Decision(playerId);
+		Check("fallback_real_game_feedback", possible ? (fed.Choice == InteractionChoice.PointerTarget) : (fed.Choice == InteractionChoice.Vanilla && !fed.Overridden), "result on the pointed appliance=" + live.Result + " then " + Describe(fed));
+		PointerInteractionSystem.TestNoFeedback = true;
+		PointerInteractionSystem.Fallback.Clear();
 	}
 
 	// ---------------- walk through walls ----------------
@@ -853,7 +933,7 @@ public sealed class PointerSelfTest
 
 	private static string Describe(PointerInteractionSystem.Decision d)
 	{
-		return "overridden=" + d.Overridden + " picked=" + d.Picked + " target=" + d.Target + " location=" + d.Location;
+		return "overridden=" + d.Overridden + " choice=" + d.Choice + " picked=" + d.Picked + " target=" + d.Target + " location=" + d.Location;
 	}
 
 	private static IEnumerator Shot(string name)

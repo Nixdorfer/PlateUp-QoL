@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cinemachine;
 using HarmonyLib;
 using Kitchen;
@@ -18,11 +19,15 @@ namespace RestaurantFreeBuild.CameraControl;
 /// (player-centred). Lens and orientation are the game's, so movement directions stay correct.
 /// When zoom is 1 and building-centred, the own camera is switched off and the game camera is
 /// fully vanilla again.
-/// While FreeBuild's in-map editor is open (<see cref="EditMode.IsActive"/>) the camera eases to the
-/// editor framing (<see cref="EditFraming"/>): same orientation and lens, moved so the whole lot fits
-/// between the editor's side columns, status bar and layer bar at any resolution (falls back to the
-/// vanilla building framing when that is not available); wheel and X are ignored then. The player's
-/// zoom and centring choice are kept and come back when the editor closes.
+/// While FreeBuild's in-map editor is open (<see cref="EditMode.IsActive"/>) the camera turns smoothly
+/// into a straight top-down view from directly above the lot (<see cref="EditFraming"/> fits the whole
+/// lot between the editor's side columns, status bar and layer bar at any resolution). In that view
+/// the wheel changes the height and WASD / arrow keys move the camera; neither is an undo step, and
+/// the framing only grows with the lot (undoing a resize never moves the camera). X is ignored. The
+/// player's zoom and centring choice are kept and the gameplay camera comes back exactly on exit.
+/// Far clip: whenever the own camera is live its far plane covers every visible floor point and the
+/// whole lot; when the vanilla framing of a large lot would clip, the own camera takes over with the
+/// vanilla pose and a longer far plane (no black cut-off at any lot size or zoom).
 /// </summary>
 public sealed class PointerCamera : MonoBehaviour
 {
@@ -45,6 +50,54 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>Upper distance limit while the editor frames a large lot.</summary>
 	public const float MaxEditDistance = 400f;
+
+	/// <summary>Editor height range relative to the fitted height (wheel).</summary>
+	public const float MinEditHeight = 0.25f;
+
+	public const float MaxEditHeight = 2f;
+
+	/// <summary>0 = gameplay pose, 1 = editor top-down pose (eased).</summary>
+	public float EditBlend { get; private set; }
+
+	/// <summary>Editor height factor chosen with the wheel (1 = whole lot fits).</summary>
+	public float EditHeight = 1f;
+
+	private float EditHeightNow = 1f;
+
+	/// <summary>Editor pan (world x/z offset of the looked-at point) chosen with WASD.</summary>
+	public Vector3 EditPan;
+
+	/// <summary>Fitted top-down focus / distance of this editor session (grow-only).</summary>
+	public Vector3 EditBaseFocus { get; private set; }
+
+	public float EditBaseDistance { get; private set; }
+
+	private Lot EditBaseLot = new Lot(0, 0, -1, -1);
+
+	private Vector2Int EditBaseScreen;
+
+	private bool EditBaseValid;
+
+	private bool WasEditing;
+
+	private bool EditNowValid;
+
+	private Vector3 EditFocusNow;
+
+	private float EditDistanceNow;
+
+	/// <summary>Pose and far plane the own camera got last frame (self-test).</summary>
+	public Quaternion LastRotation;
+
+	public Vector3 LastPosition;
+
+	public float LastFar;
+
+	/// <summary>Far plane the vanilla lens has (self-test).</summary>
+	public float VanillaFar;
+
+	/// <summary>Orientation of the game's own camera (self-test: the gameplay view comes back exactly).</summary>
+	public Quaternion GameRotation;
 
 	public const int PriorityBoost = 50;
 
@@ -159,6 +212,8 @@ public sealed class PointerCamera : MonoBehaviour
 		{
 			Deactivate();
 			SizeKnown = false;
+			EditBlend = 0f;
+			WasEditing = false;
 			return;
 		}
 		if (Time.unscaledTime >= NextSizeCheck)
@@ -175,6 +230,16 @@ public sealed class PointerCamera : MonoBehaviour
 			PlayerCentred = false;
 		}
 		bool editing = EditModeActive();
+		if (editing && !WasEditing)
+		{
+			// New editor session: fitted height, no pan.
+			EditBaseValid = false;
+			EditNowValid = false;
+			EditHeight = 1f;
+			EditHeightNow = 1f;
+			EditPan = Vector3.zero;
+		}
+		WasEditing = editing;
 		EditOverride = editing;
 		bool blocked = editing || UiBlockers.Any();
 		if (!blocked && centreFeature && XPressed())
@@ -193,25 +258,21 @@ public sealed class PointerCamera : MonoBehaviour
 				ZoomTarget = PointerMath.ZoomStep(ZoomTarget, notches);
 			}
 		}
-		bool centred = PlayerCentred && !editing;
 		CameraState state = Game.State;
 		Quaternion rotation = state.FinalOrientation;
 		Vector3 from = state.FinalPosition;
+		GameRotation = rotation;
 		Vector3 forward = rotation * Vector3.forward;
 		if (forward.y > -0.05f)
 		{
 			Deactivate();
 			return;
 		}
+		// Gameplay pose (also computed while editing, so leaving the editor returns to it exactly).
 		float t = (0f - from.y) / forward.y;
 		Vector3 vanillaFocus = from + forward * t;
 		LastBaseDistance = t;
-		Vector3 editFocus = Vector3.zero;
-		float editDistance = 0f;
-		bool framed = editing && !state.Lens.Orthographic && TryEditFrame(rotation, state.Lens.FieldOfView, out editFocus, out editDistance) && t > 0.01f;
-		EditFramed = framed;
-		EditFitDistance = framed ? editDistance : 0f;
-		float zoomGoal = framed ? (editDistance / t) : (editing ? 1f : ZoomTarget);
+		float zoomGoal = ZoomTarget;
 		Zoom = PointerMath.Damp(Zoom, zoomGoal, 12f, dt);
 		if (Mathf.Abs(Zoom - zoomGoal) < 0.0005f)
 		{
@@ -222,20 +283,84 @@ public sealed class PointerCamera : MonoBehaviour
 			Focus = vanillaFocus;
 			FocusValid = true;
 		}
-		Vector3 wanted = framed ? editFocus : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
-		float k = PointerMath.Damp(0f, 1f, 8f, dt);
-		Focus = Vector3.Lerp(Focus, wanted, k);
-		bool needed = centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		bool centred = PlayerCentred;
+		Vector3 wanted = centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus;
+		Focus = Vector3.Lerp(Focus, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		float gameDistance = Mathf.Clamp(t * Zoom, MinDistance, (Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
+		Vector3 gamePos = Focus - forward * gameDistance;
+		bool gameNeeded = centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		// Editor pose: straight down from above the lot, screen-up = the gameplay view direction.
+		EditBlend = PointerMath.Damp(EditBlend, editing ? 1f : 0f, 7f, dt);
+		if (Mathf.Abs(EditBlend - (editing ? 1f : 0f)) < 0.002f)
+		{
+			EditBlend = editing ? 1f : 0f;
+		}
+		Vector3 flat = new Vector3(forward.x, 0f, forward.z);
+		flat = (flat.sqrMagnitude > 1e-6f) ? flat.normalized : Vector3.forward;
+		Quaternion topDown = Quaternion.LookRotation(Vector3.down, flat);
+		Vector3 pos = gamePos;
+		Quaternion rot = rotation;
+		float distance = gameDistance;
+		if (editing && !state.Lens.Orthographic)
+		{
+			UpdateEditBase(topDown, state.Lens.FieldOfView);
+			if (EditBaseValid)
+			{
+				EditInputTick(dt, topDown);
+			}
+		}
+		if (EditBlend > 0f && EditBaseValid)
+		{
+			EditHeightNow = PointerMath.Damp(EditHeightNow, EditHeight, 12f, dt);
+			float editGoal = Mathf.Clamp(EditBaseDistance * EditHeightNow, MinDistance, MaxEditDistance);
+			Vector3 focusGoal = EditBaseFocus + EditPan;
+			if (!EditNowValid)
+			{
+				EditFocusNow = focusGoal;
+				EditDistanceNow = editGoal;
+				EditNowValid = true;
+			}
+			// Eased, so a growing lot or a pan never jumps.
+			float k = PointerMath.Damp(0f, 1f, 12f, dt);
+			EditFocusNow = Vector3.Lerp(EditFocusNow, focusGoal, k);
+			EditDistanceNow = Mathf.Lerp(EditDistanceNow, editGoal, k);
+			float editDistance = EditDistanceNow;
+			Vector3 editPos = EditFocusNow + Vector3.up * editDistance;
+			float b = Mathf.SmoothStep(0f, 1f, EditBlend);
+			pos = Vector3.Lerp(gamePos, editPos, b);
+			rot = Quaternion.Slerp(rotation, topDown, b);
+			distance = Mathf.Lerp(gameDistance, editDistance, b);
+			EditFramed = editing && EditBlend >= 1f;
+			EditFitDistance = EditBaseDistance;
+		}
+		else
+		{
+			// No fit available (HUD or lot missing): stay on the gameplay pose.
+			EditBlend = 0f;
+		}
+		LensSettings lens = state.Lens;
+		VanillaFar = lens.FarClipPlane;
+		float far = RequiredFar(pos, rot, lens.FieldOfView, lens.FarClipPlane);
+		// Vanilla framing of a big lot reaches past the vanilla far plane: take over with the vanilla pose.
+		bool farNeeded = RequiredDepth(from, rotation, lens.FieldOfView) > lens.FarClipPlane;
+		bool needed = gameNeeded || EditBlend > 0f || farNeeded;
 		if (!needed)
 		{
 			Focus = vanillaFocus;
 			Deactivate();
 			return;
 		}
-		float distance = Mathf.Clamp(t * Zoom, MinDistance, (framed || Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
+		if (!gameNeeded && EditBlend <= 0f)
+		{
+			pos = from;
+			rot = rotation;
+			distance = t;
+			far = RequiredFar(pos, rot, lens.FieldOfView, lens.FarClipPlane);
+		}
+		lens.FarClipPlane = far;
 		EnsureOwn();
-		Own.transform.SetPositionAndRotation(Focus - forward * distance, rotation);
-		Own.m_Lens = state.Lens;
+		Own.transform.SetPositionAndRotation(pos, rot);
+		Own.m_Lens = lens;
 		Own.Priority = Game.Priority + PriorityBoost;
 		if (!Own.enabled)
 		{
@@ -243,8 +368,126 @@ public sealed class PointerCamera : MonoBehaviour
 			Game.m_StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Always;
 			Own.enabled = true;
 		}
-		LastFocus = Focus;
+		LastFocus = pos + (rot * Vector3.forward) * distance;
 		LastDistance = distance;
+		LastPosition = pos;
+		LastRotation = rot;
+		LastFar = far;
+	}
+
+	/// <summary>
+	/// Fits the top-down view to the lot once per editor session and again only when the lot grows
+	/// past what is framed (or the screen size changes): shrinking / undo never moves the camera.
+	/// </summary>
+	private void UpdateEditBase(Quaternion topDown, float fov)
+	{
+		Lot lot = EditFraming.FramedLot();
+		Vector2Int screen = new Vector2Int(Screen.width, Screen.height);
+		bool inside = EditBaseValid && !lot.IsEmpty && lot.MinX >= EditBaseLot.MinX && lot.MinY >= EditBaseLot.MinY && lot.MaxX <= EditBaseLot.MaxX && lot.MaxY <= EditBaseLot.MaxY;
+		if (inside && screen == EditBaseScreen)
+		{
+			return;
+		}
+		Lot union = (EditBaseValid && !EditBaseLot.IsEmpty && !lot.IsEmpty) ? new Lot(Math.Min(lot.MinX, EditBaseLot.MinX), Math.Min(lot.MinY, EditBaseLot.MinY), Math.Max(lot.MaxX, EditBaseLot.MaxX), Math.Max(lot.MaxY, EditBaseLot.MaxY)) : lot;
+		if (!TryEditFrame(topDown, fov, union, out Vector3 focus, out float distance))
+		{
+			return;
+		}
+		EditBaseLot = union;
+		EditBaseScreen = screen;
+		EditBaseFocus = focus;
+		EditBaseDistance = distance;
+		EditBaseValid = true;
+	}
+
+	/// <summary>Wheel = height, WASD / arrows = pan, in the editor's top-down view (outside the editor HUD).</summary>
+	private void EditInputTick(float dt, Quaternion topDown)
+	{
+		Vector2 mouse = EditInput.MousePosition;
+		bool typing = UiBlockers.TextInputFocused();
+		if (PointerOptions.CameraZoom && !typing && !EditHud.PointerOverUi(mouse))
+		{
+			float notches = EditInput.WheelNotches();
+			if (notches != 0f)
+			{
+				EditHeight = PointerMath.ZoomStep(EditHeight, notches, MinEditHeight, MaxEditHeight);
+			}
+		}
+		if (typing)
+		{
+			return;
+		}
+		Vector2 axis = EditInput.PanAxis();
+		if (axis.sqrMagnitude > 0f)
+		{
+			Vector3 right = topDown * Vector3.right;
+			Vector3 up = topDown * Vector3.up;
+			right.y = 0f;
+			up.y = 0f;
+			float speed = Mathf.Max(4f, EditBaseDistance * EditHeightNow * 0.8f);
+			EditPan += (right.normalized * axis.x + up.normalized * axis.y) * (speed * dt);
+		}
+		ClampPan();
+	}
+
+	/// <summary>Keeps the looked-at point over the framed lot.</summary>
+	private void ClampPan()
+	{
+		List<Vector3> corners = new List<Vector3>(4);
+		if (!EditFraming.Corners(EditBaseLot, 0f, corners))
+		{
+			return;
+		}
+		float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+		foreach (Vector3 c in corners)
+		{
+			minX = Mathf.Min(minX, c.x);
+			maxX = Mathf.Max(maxX, c.x);
+			minZ = Mathf.Min(minZ, c.z);
+			maxZ = Mathf.Max(maxZ, c.z);
+		}
+		Vector3 f = EditBaseFocus + EditPan;
+		f.x = Mathf.Clamp(f.x, minX, maxX);
+		f.z = Mathf.Clamp(f.z, minZ, maxZ);
+		EditPan = new Vector3(f.x - EditBaseFocus.x, 0f, f.z - EditBaseFocus.z);
+	}
+
+	/// <summary>
+	/// Far plane that keeps every visible floor point (frustum corners on the ground) and the whole
+	/// lot (with its walls and some scenery around it) in view; never below the vanilla far plane.
+	/// </summary>
+	public static float RequiredFar(Vector3 pos, Quaternion rot, float fov, float vanillaFar)
+	{
+		float needed = Mathf.Min(RequiredDepth(pos, rot, fov) * 1.1f + 5f, 2000f);
+		return Mathf.Max(vanillaFar, needed);
+	}
+
+	/// <summary>Depth of the farthest point that must be drawn: floor in view, lot box (walls, 2 tiles of scenery around).</summary>
+	public static float RequiredDepth(Vector3 pos, Quaternion rot, float fov)
+	{
+		Camera main = Camera.main;
+		float aspect = (main != null && main.aspect > 0.1f) ? main.aspect : ((Screen.height > 0) ? ((float)Screen.width / Screen.height) : 1.7778f);
+		Vector3 f = rot * Vector3.forward;
+		Vector3 r = rot * Vector3.right;
+		Vector3 u = rot * Vector3.up;
+		float needed = PointerMath.FrustumFloorDepth(pos.y, f.y, r.y, u.y, fov, aspect, 0f, 300f);
+		if (BuildingInfo.Valid)
+		{
+			Bounds lot = BuildingInfo.LotWorldBounds;
+			Vector3 min = lot.min - new Vector3(2f, 0f, 2f);
+			Vector3 max = lot.max + new Vector3(2f, 0f, 2f);
+			foreach (float x in new float[2] { min.x, max.x })
+			{
+				foreach (float y in new float[2] { 0f, 2.5f })
+				{
+					foreach (float z in new float[2] { min.z, max.z })
+					{
+						needed = Mathf.Max(needed, Vector3.Dot(new Vector3(x, y, z) - pos, f));
+					}
+				}
+			}
+		}
+		return needed;
 	}
 
 	private void EnsureOwn()
@@ -358,11 +601,11 @@ public sealed class PointerCamera : MonoBehaviour
 		return PointerMath.NormaliseScroll(raw);
 	}
 
-	private static bool TryEditFrame(Quaternion rotation, float fov, out Vector3 focus, out float distance)
+	private static bool TryEditFrame(Quaternion rotation, float fov, Lot lot, out Vector3 focus, out float distance)
 	{
 		try
 		{
-			return EditFraming.TryFrame(rotation, fov, out focus, out distance);
+			return EditFraming.TryFrame(rotation, fov, lot, out focus, out distance);
 		}
 		catch (Exception ex)
 		{

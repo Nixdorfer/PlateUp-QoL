@@ -1097,6 +1097,7 @@ public class SelfTestRunner : MonoBehaviour
 			yield return Wait(1.5f);
 		}
 		SelfTest.Check("costs.restored", FreeBuildService.State.Costs == costsBefore);
+		yield return EditorUxSelfTest.Run();
 		EditMode.Exit(null);
 		yield return Wait(0.5f);
 		SelfTest.Check("exit.inactive", !EditMode.IsActive && !EditHud.EditVisible);
@@ -1105,6 +1106,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("exit.overlays-removed", GameObject.Find("FreeBuild EditOverlay") == null && GameObject.Find("FreeBuild DraftPreview") == null && GameObject.Find("FreeBuild FurnitureGhosts") == null);
 		SelfTest.Check("exit.input-released", Input.GetMouseButton(0) || InputBlocker.Instance.TakeInput(0, default(InputState)) == InputConsumerState.NotConsumed);
 		yield return SelfTest.Shot("09-exit");
+		yield return EditorUxSelfTest.NormalMode();
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
 		SelfTest.Finish();

@@ -111,25 +111,7 @@ public static class GeometryIndex
 public static class EditPicker
 {
 	/// <summary>Pure: classify a point in layout space. Edge tools take the nearest edge of the tile.</summary>
-	public static EditTarget Classify(float lx, float lz, TargetKind kind)
-	{
-		LayoutPosition tile = new LayoutPosition(Mathf.RoundToInt(lx), Mathf.RoundToInt(lz));
-		if (kind == TargetKind.Tile)
-		{
-			return EditTarget.Tile(tile);
-		}
-		if (kind != TargetKind.Edge)
-		{
-			return EditTarget.None;
-		}
-		float dx = lx - tile.x;
-		float dz = lz - tile.y;
-		if (Mathf.Abs(dx) >= Mathf.Abs(dz))
-		{
-			return EditTarget.Edge(tile, tile + new LayoutPosition((dx < 0f) ? (-1) : 1, 0));
-		}
-		return EditTarget.Edge(tile, tile + new LayoutPosition(0, (dz < 0f) ? (-1) : 1));
-	}
+	public static EditTarget Classify(float lx, float lz, TargetKind kind) => EditPickerMath.Classify(lx, lz, kind);
 
 	public static bool Ground(Camera cam, Vector2 screen, LayoutView view, out Vector3 local)
 	{

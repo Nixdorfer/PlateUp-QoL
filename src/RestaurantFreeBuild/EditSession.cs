@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
+using UnityEngine;
 
 namespace RestaurantFreeBuild;
 
@@ -20,7 +21,12 @@ public sealed class EditSession
 
 	private bool StrokeOpen;
 
-	private bool StrokeRemembered;
+	/// <summary>The draft when the open stroke started (committed as one undo step on release).</summary>
+	private LayoutBlueprint StrokeBase;
+
+	private bool StrokeDirty;
+
+	private List<EditTarget> PreviewTargets;
 
 	private readonly HashSet<EditTarget> StrokeTouched = new HashSet<EditTarget>();
 
@@ -67,25 +73,82 @@ public sealed class EditSession
 	/// </summary>
 	public void MarkChanged() => Touch();
 
-	/// <summary>Starts a stroke (mouse down). All changes until <see cref="EndStroke"/> form one undo step.</summary>
+	/// <summary>
+	/// Starts a stroke (mouse down). Everything until <see cref="EndStroke"/> is a preview on top of
+	/// the draft as it was now; releasing commits it as one undo step, Esc drops it.
+	/// </summary>
 	public void BeginStroke()
 	{
+		EndStroke();
 		StrokeOpen = true;
-		StrokeRemembered = false;
-		StrokeTouched.Clear();
+		StrokeBase = new LayoutBlueprint(Draft);
 	}
 
+	/// <summary>Ends the open stroke (mouse up): what it changed becomes one undo step.</summary>
 	public void EndStroke()
 	{
+		if (StrokeOpen && StrokeDirty && StrokeBase != null && LayoutDigest.Of(StrokeBase) != LayoutDigest.Of(Draft))
+		{
+			History.Add(StrokeBase);
+			if (History.Count > MaxHistory)
+			{
+				History.RemoveAt(0);
+			}
+			Future.Clear();
+		}
+		DropStroke();
+	}
+
+	/// <summary>Forgets the open stroke without committing or reverting it.</summary>
+	private void DropStroke()
+	{
 		StrokeOpen = false;
-		StrokeRemembered = false;
+		StrokeDirty = false;
+		StrokeBase = null;
+		PreviewTargets = null;
 		StrokeTouched.Clear();
 	}
 
 	public bool InStroke => StrokeOpen;
 
-	/// <summary>True when the open stroke has changed the draft (it owns the last undo step).</summary>
-	public bool StrokeChanged => StrokeOpen && StrokeRemembered;
+	/// <summary>True when the open stroke has changed the draft (not committed until <see cref="EndStroke"/>).</summary>
+	public bool StrokeChanged => StrokeOpen && StrokeDirty;
+
+	/// <summary>
+	/// Live preview of a drag gesture: the draft becomes the stroke's starting draft with the tool
+	/// applied to <paramref name="targets"/> (a wall line that grows and shrinks with the mouse, a
+	/// rectangle of tiles). Nothing reaches the undo history until <see cref="EndStroke"/>.
+	/// Returns true when the draft changed.
+	/// </summary>
+	public bool PreviewStroke(EditTool tool, IReadOnlyList<EditTarget> targets)
+	{
+		if (tool == null)
+		{
+			return false;
+		}
+		if (!StrokeOpen)
+		{
+			BeginStroke();
+		}
+		if (PreviewTargets != null && PreviewTargets.SequenceEqual(targets))
+		{
+			return false;
+		}
+		PreviewTargets = targets.ToList();
+		LayoutBlueprint next = new LayoutBlueprint(StrokeBase);
+		EditGestures.ApplyAll(tool, next, targets);
+		if (LayoutDigest.Of(next) == LayoutDigest.Of(Draft))
+		{
+			return false;
+		}
+		Draft = next;
+		StrokeDirty = true;
+		Touch();
+		return true;
+	}
+
+	/// <summary>Targets of the open preview stroke (null when none).</summary>
+	public IReadOnlyList<EditTarget> StrokeTargets => PreviewTargets;
 
 	/// <summary>
 	/// Cancels the open stroke: reverts what it painted (if anything) without touching earlier
@@ -94,13 +157,13 @@ public sealed class EditSession
 	public bool CancelStroke()
 	{
 		bool changed = StrokeChanged;
-		EndStroke();
-		if (!changed || History.Count == 0)
+		LayoutBlueprint start = StrokeBase;
+		DropStroke();
+		if (!changed || start == null)
 		{
 			return false;
 		}
-		Draft = History[History.Count - 1];
-		History.RemoveAt(History.Count - 1);
+		Draft = start;
 		Touch();
 		return true;
 	}
@@ -120,15 +183,15 @@ public sealed class EditSession
 		{
 			return false;
 		}
-		if (!StrokeOpen || !StrokeRemembered)
+		if (!StrokeOpen)
 		{
 			Remember();
-			StrokeRemembered = StrokeOpen;
 		}
 		tool.Apply(Draft, target);
 		if (StrokeOpen)
 		{
 			StrokeTouched.Add(target);
+			StrokeDirty = true;
 		}
 		Touch();
 		return true;
@@ -282,9 +345,65 @@ public sealed class EditSession
 		Draft = next;
 		History.Clear();
 		Future.Clear();
-		EndStroke();
+		DropStroke();
 		Touch();
 		return Changes();
+	}
+
+	/// <summary>
+	/// Right click on a draft change: reverts just that piece to the applied layout (one undo step).
+	/// Edge: its wall/door/hatch change (and the entrance if it is that edge). Tile: its indoor /
+	/// outdoor change and the entrance on it; without one, the floor change of the room it lies in.
+	/// The remaining edits are replayed on the applied layout, so everything else stays as drafted.
+	/// </summary>
+	public bool RevertAt(EditTarget target)
+	{
+		if (target.IsNone || StrokeOpen)
+		{
+			return false;
+		}
+		List<EditOp> ops = Ops();
+		HashSet<LayoutPosition> room = null;
+		if (target.Kind == TargetKind.Tile && !ops.Any(o => o.Kind == 'T' && o.A == target.A) && Draft.Tiles.TryGetValue(target.A, out Room r) && Editing.Interior(r))
+		{
+			room = new HashSet<LayoutPosition>(RoomPartition.RegionOf(Draft, target.A));
+		}
+		List<EditOp> keep = new List<EditOp>();
+		bool hit = false;
+		foreach (EditOp op in ops)
+		{
+			bool touches;
+			if (target.Kind == TargetKind.Edge)
+			{
+				touches = (op.Kind == 'E' || op.Kind == 'D') && EditTarget.Edge(op.A, op.B) == target;
+			}
+			else
+			{
+				touches = (op.Kind == 'T' && op.A == target.A) || (op.Kind == 'D' && (op.A == target.A || op.B == target.A)) || (op.Kind == 'F' && room != null && room.Contains(op.A));
+			}
+			if (touches)
+			{
+				hit = true;
+			}
+			else
+			{
+				keep.Add(op);
+			}
+		}
+		if (!hit)
+		{
+			return false;
+		}
+		LayoutBlueprint next = new LayoutBlueprint(Baseline);
+		EditOps.Apply(next, keep, strict: false);
+		if (LayoutDigest.Of(next) == LayoutDigest.Of(Draft))
+		{
+			return false;
+		}
+		Remember();
+		Draft = next;
+		Touch();
+		return true;
 	}
 
 	public IEnumerable<EditTarget> ChangedEdges()
@@ -426,5 +545,79 @@ public sealed class EditSession
 		{
 			throw new Exception("Digest depends on room ids");
 		}
+		RunGestureTests();
+	}
+
+	private static void Expect(bool ok, string what)
+	{
+		if (!ok)
+		{
+			throw new Exception("Gesture test failed: " + what);
+		}
+	}
+
+	/// <summary>Wall line drag, box selection, preview-until-release, Esc and right-click revert.</summary>
+	public static void RunGestureTests()
+	{
+		LayoutBlueprint fixture = RoomTests.Fixture();
+		EditTool wall = EditTools.Find("wall");
+		EditTool kitchen = EditTools.Find("floor.kitchen");
+		EditTool outdoor = EditTools.Find("shape.outdoor");
+		EditTool indoor = EditTools.Find("shape.indoor");
+		Expect(wall.Gesture == DragKind.Line && outdoor.Gesture == DragKind.Box && indoor.Gesture == DragKind.Box && kitchen.Gesture == DragKind.Click && EditTools.Find("shape.entrance").Gesture == DragKind.Click, "gesture kinds");
+		// Line maths: a drag through tile centres along x stays one straight line (no perpendicular stubs).
+		EditTarget start = EditTarget.Edge(new LayoutPosition(0, 0), new LayoutPosition(0, 1));
+		List<EditTarget> line = EditGestures.Line(start, new Vector2(0.1f, 0.45f), new Vector2(3.3f, 0.2f));
+		Expect(line.Count == 4 && line.All(e => e.A.x == e.B.x && e.A.y == 0 && e.B.y == 1) && line.Select(e => e.A.x).SequenceEqual(new[] { 0, 1, 2, 3 }), "line along x: " + string.Join(" ", line));
+		List<EditTarget> back = EditGestures.Line(start, new Vector2(0.1f, 0.45f), new Vector2(-0.2f, 0.4f));
+		Expect(back.Count == 1 && back[0] == start, "short drag = pressed edge");
+		List<EditTarget> up = EditGestures.Line(EditTarget.Edge(new LayoutPosition(1, 0), new LayoutPosition(2, 0)), new Vector2(1.5f, 0.1f), new Vector2(1.4f, 3.2f));
+		Expect(up.Count == 4 && up.All(e => e.A.y == e.B.y && e.A.x == 1 && e.B.x == 2), "line along y: " + string.Join(" ", up));
+		List<EditTarget> crossed = EditGestures.Line(start, new Vector2(0.1f, 0.45f), new Vector2(0.3f, 2.8f));
+		Expect(crossed.All(e => e.A.y == e.B.y) && crossed.Count == 4, "dominant axis switches the line to y: " + string.Join(" ", crossed));
+		List<EditTarget> box = EditGestures.Box(new Vector2(4.2f, 2.1f), new Vector2(5.4f, 3.3f));
+		Expect(box.Count == 4 && box.All(t => t.Kind == TargetKind.Tile && t.A.x >= 4 && t.A.y >= 2), "box 2x2");
+		// Preview stroke: grows and shrinks with the mouse, nothing in the history until release.
+		EditSession s = new EditSession(fixture);
+		s.BeginStroke();
+		s.PreviewStroke(wall, line);
+		Expect(s.Changes() == 4 && s.UndoDepth == 0 && s.StrokeChanged, "preview of 4 walls, not committed: changes=" + s.Changes() + " depth=" + s.UndoDepth);
+		s.PreviewStroke(wall, EditGestures.Line(start, new Vector2(0.1f, 0.45f), new Vector2(1.2f, 0.5f)));
+		Expect(s.Changes() == 2 && s.UndoDepth == 0, "preview shrinks to 2 walls: " + s.Changes());
+		Expect(s.Ops().All(o => o.Kind == 'E' && o.A.x == o.B.x), "only walls along the line");
+		s.EndStroke();
+		Expect(s.Changes() == 2 && s.UndoDepth == 1, "release = one undo step");
+		s.Undo();
+		Expect(s.Changes() == 0, "undo of a line removes the whole line");
+		s.Redo();
+		// Esc while dragging drops the preview, history untouched.
+		s.BeginStroke();
+		s.PreviewStroke(wall, up);
+		Expect(s.CancelStroke() && s.Changes() == 2 && s.UndoDepth == 1 && !s.CanRedo, "esc drops the preview only");
+		// Box: four tiles turn outdoor in one step, then indoor again (needs passes: corner tile has no indoor neighbour at first).
+		s.BeginStroke();
+		s.PreviewStroke(outdoor, box);
+		s.EndStroke();
+		Expect(box.All(t => !Shape.Indoor(s.Draft, t.A)) && s.UndoDepth == 2, "box outdoor, one step");
+		s.BeginStroke();
+		s.PreviewStroke(indoor, box);
+		s.EndStroke();
+		Expect(box.All(t => Shape.Indoor(s.Draft, t.A)) && s.UndoDepth == 3, "box indoor fills inward, one step");
+		s.Undo();
+		// Right click revert: only the clicked piece goes back to the applied layout, as one undo step.
+		EditSession r = new EditSession(fixture);
+		r.BeginStroke();
+		r.PreviewStroke(wall, line);
+		r.EndStroke();
+		r.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(0, 0)));
+		int changes = r.Changes();
+		int depth = r.UndoDepth;
+		Expect(r.RevertAt(line[2]) && r.Changes() == changes - 1 && r.UndoDepth == depth + 1 && Editing.EdgeType(r.Draft, line[2].A, line[2].B) == Editing.EdgeType(fixture, line[2].A, line[2].B), "revert one wall");
+		Expect(line.Where((e, i) => i != 2).All(e => Editing.EdgeType(r.Draft, e.A, e.B) == Editing.Solid), "other walls kept");
+		Expect(!r.RevertAt(line[2]), "revert of an unchanged edge does nothing");
+		int before = r.Changes();
+		Expect(r.RevertAt(EditTarget.Tile(new LayoutPosition(0, 0))) && Floors.Get(r.Draft, new LayoutPosition(0, 0)) == Floors.Get(fixture, new LayoutPosition(0, 0)) && r.Changes() < before && r.Ops().All(o => o.Kind == 'E'), "revert the floor fill of the clicked room");
+		r.Undo();
+		Expect(r.Changes() == before, "undo of a revert");
 	}
 }

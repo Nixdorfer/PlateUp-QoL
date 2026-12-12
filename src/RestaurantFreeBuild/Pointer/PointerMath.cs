@@ -215,6 +215,190 @@ public static class PointerMath
 		pz = oz + dz * t;
 		return true;
 	}
+
+	/// <summary>
+	/// Pointer first, vanilla as the safety net. The pointed object wins when it is within reach;
+	/// a held appliance goes to the pointed empty tile; everything else (nothing under the pointer,
+	/// object out of reach, a pointer choice the game found impossible) keeps the vanilla facing target.
+	/// </summary>
+	public static InteractionChoice ChooseInteraction(bool pickedReachable, bool holdingAppliance, bool pointedTileUsable, bool rejected)
+	{
+		if (rejected)
+		{
+			return InteractionChoice.Vanilla;
+		}
+		if (pickedReachable)
+		{
+			return InteractionChoice.PointerTarget;
+		}
+		if (holdingAppliance && pointedTileUsable)
+		{
+			return InteractionChoice.PointerLocation;
+		}
+		return InteractionChoice.Vanilla;
+	}
+
+	/// <summary>Stable key of an interaction choice (what, where, holding what).</summary>
+	public static long ChoiceKey(int kind, int a, int b, int held)
+	{
+		unchecked
+		{
+			long h = 1469598103934665603L;
+			h = (h ^ kind) * 1099511628211L;
+			h = (h ^ a) * 1099511628211L;
+			h = (h ^ b) * 1099511628211L;
+			h = (h ^ held) * 1099511628211L;
+			return h;
+		}
+	}
+
+	/// <summary>
+	/// Depth (along the view direction) of the farthest floor point inside the view frustum: the four
+	/// frustum corner rays are intersected with the floor plane y = <paramref name="floorY"/>. A corner
+	/// ray at or above the horizon sees the floor up to <paramref name="cap"/>. Only the y components of
+	/// the camera height and basis matter. Vertical FOV in degrees, aspect = width / height.
+	/// </summary>
+	public static float FrustumFloorDepth(float camY, float forwardY, float rightY, float upY, float fovDeg, float aspect, float floorY, float cap)
+	{
+		double ty = Math.Tan(fovDeg * 0.5 * Math.PI / 180.0);
+		double tx = ty * aspect;
+		double h = camY - floorY;
+		double depth = 0.0;
+		for (int sx = -1; sx <= 1; sx += 2)
+		{
+			for (int sy = -1; sy <= 1; sy += 2)
+			{
+				// Corner ray with unit depth: forward + right * sx * tx + up * sy * ty.
+				double dy = forwardY + rightY * sx * tx + upY * sy * ty;
+				if (dy >= -1e-4 || h <= 0.0)
+				{
+					return cap;
+				}
+				depth = Math.Max(depth, h / -dy);
+			}
+		}
+		return (float)Math.Min(depth, cap);
+	}
+
+	/// <summary>
+	/// Far clip distance that keeps every corner of a box (world min/max) in view from a camera
+	/// position, plus a margin; never below <paramref name="current"/>.
+	/// </summary>
+	public static float FarClipFor(float cx, float cy, float cz, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float margin, float current)
+	{
+		double far = 0.0;
+		foreach (float x in new float[2] { minX, maxX })
+		{
+			foreach (float y in new float[2] { minY, maxY })
+			{
+				foreach (float z in new float[2] { minZ, maxZ })
+				{
+					double dx = x - cx;
+					double dy = y - cy;
+					double dz = z - cz;
+					far = Math.Max(far, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+				}
+			}
+		}
+		float needed = (float)far + margin;
+		return needed > current ? needed : current;
+	}
+}
+
+/// <summary>Result of <see cref="PointerMath.ChooseInteraction"/>.</summary>
+public enum InteractionChoice
+{
+	Vanilla,
+	PointerTarget,
+	PointerLocation
+}
+
+/// <summary>
+/// Remembers, per player, a pointer choice that the game's interaction systems found impossible
+/// (result None on the next frame) while vanilla would have chosen something else. That choice
+/// then falls back to vanilla until the pointer, its target or the held item changes, so a
+/// pointer target can never make an interaction impossible (e.g. the HQ location map) and the
+/// highlight does not flicker between the two.
+/// </summary>
+public sealed class PointerFallback
+{
+	private struct Entry
+	{
+		public bool Pending;
+
+		public long Key;
+
+		public long VanillaKey;
+
+		public bool Rejected;
+
+		public long RejectedKey;
+	}
+
+	private readonly Dictionary<int, Entry> Entries = new Dictionary<int, Entry>();
+
+	public bool IsRejected(int player, long key)
+	{
+		return Entries.TryGetValue(player, out Entry e) && e.Rejected && e.RejectedKey == key;
+	}
+
+	/// <summary>Drops a rejection that no longer matches what the player points at.</summary>
+	public void Forget(int player, long currentKey)
+	{
+		if (Entries.TryGetValue(player, out Entry e) && e.Rejected && e.RejectedKey != currentKey)
+		{
+			e.Rejected = false;
+			Entries[player] = e;
+		}
+	}
+
+	/// <summary>The pointer choice <paramref name="key"/> was written this frame (vanilla would have been <paramref name="vanillaKey"/>).</summary>
+	public void Wrote(int player, long key, long vanillaKey)
+	{
+		Entries.TryGetValue(player, out Entry e);
+		e.Pending = true;
+		e.Key = key;
+		e.VanillaKey = vanillaKey;
+		Entries[player] = e;
+	}
+
+	/// <summary>Vanilla was kept this frame: nothing to judge next frame.</summary>
+	public void KeptVanilla(int player)
+	{
+		if (Entries.TryGetValue(player, out Entry e) && e.Pending)
+		{
+			e.Pending = false;
+			Entries[player] = e;
+		}
+	}
+
+	/// <summary>Result of last frame's attempt (any interaction system found it possible or performed it).</summary>
+	public void Observe(int player, bool possible)
+	{
+		if (!Entries.TryGetValue(player, out Entry e) || !e.Pending)
+		{
+			return;
+		}
+		e.Pending = false;
+		if (!possible && e.Key != e.VanillaKey)
+		{
+			e.Rejected = true;
+			e.RejectedKey = e.Key;
+		}
+		Entries[player] = e;
+	}
+
+	/// <summary>Self-test hook: marks a choice as impossible.</summary>
+	public void ForceReject(int player, long key)
+	{
+		Entries.TryGetValue(player, out Entry e);
+		e.Rejected = true;
+		e.RejectedKey = key;
+		e.Pending = false;
+		Entries[player] = e;
+	}
+
+	public void Clear() => Entries.Clear();
 }
 
 /// <summary>What a player's pointer says about where they want to interact. Per player.</summary>

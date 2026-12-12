@@ -32,7 +32,7 @@ public static class PointerFeature
 		Harmony harmony = new Harmony(HarmonyId);
 		Patch(harmony, "PlayerView.Update", () => AccessTools.Method(typeof(PlayerView), "Update"), postfix: Method(typeof(LocalPlayers), nameof(LocalPlayers.Postfix)));
 		Patch(harmony, "PlayerWalkingComponent.UpdateMovement", () => AccessTools.Method(typeof(PlayerWalkingComponent), nameof(PlayerWalkingComponent.UpdateMovement)), prefix: Method(typeof(FacingPatch), nameof(FacingPatch.Prefix)));
-		Patch(harmony, "AttemptInteraction.OnUpdate", () => AccessTools.Method(typeof(AttemptInteraction), "OnUpdate"), postfix: Method(typeof(PointerFeature), nameof(AttemptInteractionPostfix)));
+		Patch(harmony, "AttemptInteraction.OnUpdate", () => AccessTools.Method(typeof(AttemptInteraction), "OnUpdate"), prefix: Method(typeof(PointerFeature), nameof(AttemptInteractionPrefix)), postfix: Method(typeof(PointerFeature), nameof(AttemptInteractionPostfix)));
 		Patch(harmony, "TileManager.CanReach", () => AccessTools.DeclaredMethod(typeof(TileManager), nameof(TileManager.CanReach), new Type[3] { typeof(IntVector3), typeof(IntVector3), typeof(bool) }), prefix: Method(typeof(PointerReach), nameof(PointerReach.CanReachPrefix)));
 		foreach ((string type, string method) in new (string, string)[4]
 		{
@@ -52,6 +52,11 @@ public static class PointerFeature
 		LocalPointer.Create();
 		UiBlockers.Extra.Add(() => EditMode.CapturesMouse);
 		Debug.Log("[FreeBuild] Pointer facing, reach, walk-through and camera features loaded.");
+	}
+
+	public static void AttemptInteractionPrefix(AttemptInteraction __instance)
+	{
+		PointerInteractionSystem.BeforeAttemptInteraction(__instance);
 	}
 
 	public static void AttemptInteractionPostfix(AttemptInteraction __instance)

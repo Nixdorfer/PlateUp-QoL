@@ -55,7 +55,7 @@ public static class EditMode
 	public static bool IsActive { get; private set; }
 
 	/// <summary>True when the editor (or its HUD) owns the mouse, including the scroll wheel.</summary>
-	public static bool CapturesMouse => IsActive || EditHud.PointerOverUi(Input.mousePosition);
+	public static bool CapturesMouse => IsActive || EditHud.PointerOverUi(EditInput.MousePosition);
 
 	public static EditSession Session { get; private set; }
 
@@ -156,7 +156,7 @@ public static class EditMode
 			BuildingInfo.Poll();
 			EditHud.Ensure();
 			InputBlocker.Ensure();
-			if (Input.GetKeyDown(KeyCode.F8))
+			if (EditInput.KeyDown(KeyCode.F8))
 			{
 				if (IsActive)
 				{
@@ -291,6 +291,7 @@ public static class EditMode
 		}
 		IsActive = false;
 		Stroking = false;
+		Gesture = null;
 		PinnedHover = null;
 		Session?.EndStroke();
 		EditContext.Occupied = null;
@@ -336,11 +337,11 @@ public static class EditMode
 		Debug.Log("[FreeBuild] Applied layout changed; draft rebased, edits kept=" + kept);
 	}
 
-	private static bool Ctrl => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+	private static bool Ctrl => EditInput.Ctrl;
 
 	private static void HandleKeys()
 	{
-		if (Input.GetKeyDown(KeyCode.Escape))
+		if (EditInput.KeyDown(KeyCode.Escape))
 		{
 			if (Stroking)
 			{
@@ -352,17 +353,17 @@ public static class EditMode
 			}
 			return;
 		}
-		if (Ctrl && Input.GetKeyDown(KeyCode.Z))
+		if (Ctrl && EditInput.KeyDown(KeyCode.Z))
 		{
 			Undo();
 		}
-		if (Ctrl && Input.GetKeyDown(KeyCode.Y))
+		if (Ctrl && EditInput.KeyDown(KeyCode.Y))
 		{
 			Redo();
 		}
 		for (int i = 0; i < EditTools.All.Count && i < 9; i++)
 		{
-			if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
+			if (EditInput.KeyDown(KeyCode.Alpha1 + i) || EditInput.KeyDown(KeyCode.Keypad1 + i))
 			{
 				SelectTool(EditTools.All[i]);
 			}
@@ -376,6 +377,7 @@ public static class EditMode
 	public static bool CancelStroke()
 	{
 		Stroking = false;
+		Gesture = null;
 		if (Session == null)
 		{
 			return false;
@@ -400,23 +402,74 @@ public static class EditMode
 		return ApplyAt(target);
 	}
 
+	/// <summary>An open press-drag-release gesture (line / box / click), in layout space.</summary>
+	private sealed class DragGesture
+	{
+		public DragKind Kind;
+
+		public EditTarget Start;
+
+		public Vector2 Press;
+
+		public Vector2 Current;
+
+		public List<EditTarget> Last;
+	}
+
+	private static DragGesture Gesture;
+
+	/// <summary>Targets the open drag would change (self-test / HUD), empty when none.</summary>
+	public static IReadOnlyList<EditTarget> GestureTargets => (Gesture != null && Session?.StrokeTargets != null) ? Session.StrokeTargets : (IReadOnlyList<EditTarget>)Array.Empty<EditTarget>();
+
+	public static bool Dragging => Stroking;
+
+	private static bool GroundPoint(Vector2 screen, out Vector2 point)
+	{
+		point = default;
+		Camera cam = Camera.main;
+		if (cam == null || View == null || !EditPicker.Ground(cam, screen, View, out Vector3 local))
+		{
+			return false;
+		}
+		point = new Vector2(local.x, local.z);
+		return true;
+	}
+
 	private static void HandleMouse()
 	{
-		Vector2 mouse = Input.mousePosition;
+		Vector2 mouse = EditInput.MousePosition;
 		bool overUi = EditHud.PointerOverUi(mouse);
 		EditTarget target = overUi ? EditTarget.None : EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
-		SetHover(PinnedHover ?? target);
-		if (Input.GetMouseButtonDown(0) && !overUi && !AwaitingReply)
+		if (Gesture != null)
 		{
-			Stroking = true;
-			Session.BeginStroke();
-			ApplyAt(Hover);
+			// Holding the button: the preview follows the mouse (also over the HUD: last ground point).
+			if (GroundPoint(mouse, out Vector2 now))
+			{
+				Gesture.Current = now;
+			}
+			UpdateGesture();
+			if (!EditInput.MouseHeld(0))
+			{
+				FinishGesture();
+			}
 		}
-		else if (Stroking && Input.GetMouseButton(0) && Tool.Drag)
+		else
 		{
-			ApplyAt(Hover);
+			SetHover(PinnedHover ?? target);
+			if (EditInput.MouseDown(0) && !overUi && !AwaitingReply)
+			{
+				StartGesture(Hover, GroundPoint(mouse, out Vector2 press) ? press : Hover.Centre);
+				if (!EditInput.MouseHeld(0))
+				{
+					FinishGesture();
+				}
+			}
+			else if (EditInput.MouseDown(1) && !overUi && !AwaitingReply && !Stroking)
+			{
+				RevertUnder(mouse);
+			}
 		}
-		if (Stroking && !Input.GetMouseButton(0))
+		if (Stroking && Gesture == null && !EditInput.MouseHeld(0))
 		{
 			Stroking = false;
 			Session.EndStroke();
@@ -428,7 +481,109 @@ public static class EditMode
 			Vector2 c = Hover.Centre;
 			tip = Camera.main.WorldToScreenPoint(View.transform.TransformPoint(new Vector3(c.x, 0f, c.y)));
 		}
-		EditHud.SetTooltip(Hover.IsNone ? null : TooltipText, tip);
+		EditHud.SetTooltip((Hover.IsNone || Gesture != null) ? null : TooltipText, tip);
+	}
+
+	/// <summary>Mouse down: opens the stroke and shows the first preview (the pressed edge / tile).</summary>
+	public static void StartGesture(EditTarget pressed, Vector2 pressPoint)
+	{
+		if (!IsActive || Session == null)
+		{
+			return;
+		}
+		Stroking = true;
+		Session.BeginStroke();
+		Gesture = new DragGesture
+		{
+			Kind = Tool.Gesture,
+			Start = pressed,
+			Press = pressPoint,
+			Current = pressPoint
+		};
+		UpdateGesture();
+	}
+
+	/// <summary>Moves the open gesture to a layout point (self-test path; the mouse path sets it from the ground point).</summary>
+	public static void MoveGesture(Vector2 point)
+	{
+		if (Gesture == null)
+		{
+			return;
+		}
+		Gesture.Current = point;
+		UpdateGesture();
+	}
+
+	private static void UpdateGesture()
+	{
+		if (Gesture == null || Session == null)
+		{
+			return;
+		}
+		List<EditTarget> targets = EditGestures.Targets(Gesture.Kind, Gesture.Start, Gesture.Press, Gesture.Current);
+		if (Gesture.Last != null && Gesture.Last.SequenceEqual(targets))
+		{
+			return;
+		}
+		Gesture.Last = targets;
+		if (Session.PreviewStroke(Tool, targets) && DraftView == DraftMode.Original)
+		{
+			SetDraftView(DraftMode.Compare);
+		}
+		// Hover shows the whole gesture: the line's last edge / the rectangle's tiles.
+		EditTarget last = (targets.Count > 0) ? targets[targets.Count - 1] : EditTarget.None;
+		if (Gesture.Kind == DragKind.Box)
+		{
+			GestureArea = targets.Select(t => t.A).ToList();
+		}
+		else
+		{
+			GestureArea = null;
+		}
+		Hover = last;
+		HoverDirty = true;
+		RefreshHover();
+	}
+
+	/// <summary>Mouse up: the previewed change becomes one undo step.</summary>
+	public static void FinishGesture()
+	{
+		Gesture = null;
+		GestureArea = null;
+		Stroking = false;
+		Session?.EndStroke();
+		HoverDirty = true;
+		RefreshHover();
+	}
+
+	private static List<LayoutPosition> GestureArea;
+
+	/// <summary>Right click: reverts the draft change under the mouse (current tool's kind first, then the other kind).</summary>
+	private static bool RevertUnder(Vector2 mouse)
+	{
+		Camera cam = Camera.main;
+		bool colliders = DraftView != DraftMode.Draft;
+		foreach (TargetKind kind in (Tool.Target == TargetKind.Tile) ? new[] { TargetKind.Tile, TargetKind.Edge } : new[] { TargetKind.Edge, TargetKind.Tile })
+		{
+			if (RevertAt(EditPicker.Pick(cam, mouse, View, kind, colliders)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>Reverts the draft change at a target to the applied layout (one undo step).</summary>
+	public static bool RevertAt(EditTarget target)
+	{
+		if (!IsActive || Session == null || Stroking || !Session.RevertAt(target))
+		{
+			return false;
+		}
+		EditHud.Toast(UiText.Get("msg.reverted"));
+		HoverDirty = true;
+		RefreshHover();
+		return true;
 	}
 
 	private static void SetHover(EditTarget target)
@@ -556,7 +711,7 @@ public static class EditMode
 			TooltipText = "";
 			return;
 		}
-		HoverArea = Tool.Affected(Session.Draft, Hover).ToList();
+		HoverArea = GestureArea ?? Tool.Affected(Session.Draft, Hover).ToList();
 		HoverResult = Tool.Check(Session.Draft, Hover, out string reason);
 		HoverReason = reason;
 		string text = Tool.Describe(Session.Draft, Hover);
@@ -644,6 +799,10 @@ public static class EditMode
 		if (tool == null)
 		{
 			return;
+		}
+		if (Stroking)
+		{
+			FinishGesture();
 		}
 		Tool = tool;
 		HoverDirty = true;

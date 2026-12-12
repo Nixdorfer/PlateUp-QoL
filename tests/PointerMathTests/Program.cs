@@ -14,7 +14,8 @@ internal static class Program
 	{
 		(int w, int h)[] screens = { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (2560, 1080), (1024, 768), (1280, 1024) };
 		(int x, int y)[] lots = { (3, 3), (12, 9), (16, 12), (30, 30), (30, 8) };
-		foreach (double pitch in new[] { 40.0, 55.0, 70.0 })
+		// 90 = the editor's straight top-down view.
+		foreach (double pitch in new[] { 40.0, 55.0, 70.0, 90.0 })
 		{
 			foreach (float fov in new[] { 15f, 30f, 45f })
 			{
@@ -33,6 +34,46 @@ internal static class Program
 		Check("hud scale", HudLayout.Scale(1280, 720) == 1f && HudLayout.Scale(1920, 1080) == 1.5f && HudLayout.Scale(3440, 1440) == 2f && Math.Abs(HudLayout.Scale(1280, 1024) - 1f) < 1e-5f && Math.Abs(HudLayout.Scale(1024, 768) - 0.8f) < 1e-5f);
 		Box tools = HudLayout.Place(1920, 1080, 1.5f, 0f, 0.5f, 0f, 0.5f, HudLayout.EdgeGap, 0f, HudLayout.ToolsWidth, 546f);
 		Check("hud place", Math.Abs(tools.X0 - 15f) < 1e-3f && Math.Abs(tools.X1 - (15f + HudLayout.ToolsWidth * 1.5f)) < 1e-3f && Math.Abs((tools.Y0 + tools.Y1) * 0.5f - 540f) < 1e-3f);
+	}
+
+	// Far clip (no black cut-off) and pointer-first / vanilla-fallback interaction choice.
+	private static void FarAndFallbackTests()
+	{
+		// Straight down from 20 m, 30 deg FOV, 16:9: farthest floor point in view is 20 m deep.
+		Check("frustum floor depth top-down", Math.Abs(PointerMath.FrustumFloorDepth(20f, -1f, 0f, 0f, 30f, 16f / 9f, 0f, 300f) - 20f) < 1e-3f);
+		// Pitched 55 deg: the upper frustum edge reaches deeper than the centre ray.
+		double p = 55.0 * Math.PI / 180.0;
+		float fy = (float)-Math.Sin(p);
+		float uy = (float)Math.Cos(p);
+		float centre = 30f / (float)Math.Sin(p);
+		float deep = PointerMath.FrustumFloorDepth(30f, fy, 0f, uy, 30f, 16f / 9f, 0f, 300f);
+		Check("frustum floor depth pitched > centre", deep > centre && deep < 300f);
+		Check("frustum above horizon = cap", PointerMath.FrustumFloorDepth(10f, -0.1f, 0f, 0.99f, 60f, 1.5f, 0f, 300f) == 300f);
+		Check("far clip never below vanilla", PointerMath.FarClipFor(0, 10, 0, -1, 0, -1, 1, 1, 1, 5, 1000f) == 1000f && PointerMath.FarClipFor(0, 100, 0, -50, 0, -50, 50, 1, 50, 5, 10f) > 100f);
+		Check("choice: pointer target first", PointerMath.ChooseInteraction(true, false, false, false) == InteractionChoice.PointerTarget);
+		Check("choice: nothing under pointer = vanilla", PointerMath.ChooseInteraction(false, false, false, false) == InteractionChoice.Vanilla);
+		Check("choice: held appliance to pointed tile", PointerMath.ChooseInteraction(false, true, true, false) == InteractionChoice.PointerLocation);
+		Check("choice: held item (not appliance) on empty floor = vanilla", PointerMath.ChooseInteraction(false, false, true, false) == InteractionChoice.Vanilla);
+		Check("choice: rejected = vanilla", PointerMath.ChooseInteraction(true, true, true, true) == InteractionChoice.Vanilla);
+		PointerFallback fb = new PointerFallback();
+		fb.Wrote(1, 11L, 22L);
+		fb.Observe(1, false);
+		Check("fallback: impossible pointer choice is rejected", fb.IsRejected(1, 11L) && !fb.IsRejected(2, 11L));
+		fb.Forget(1, 11L);
+		Check("fallback: kept while pointing at it", fb.IsRejected(1, 11L));
+		fb.Forget(1, 0L);
+		Check("fallback: forgotten when the pointer moves", !fb.IsRejected(1, 11L));
+		fb.Wrote(1, 11L, 11L);
+		fb.Observe(1, false);
+		Check("fallback: same as vanilla is never rejected", !fb.IsRejected(1, 11L));
+		fb.Wrote(1, 44L, 22L);
+		fb.Observe(1, true);
+		Check("fallback: possible choice kept", !fb.IsRejected(1, 44L));
+		fb.Wrote(1, 55L, 22L);
+		fb.KeptVanilla(1);
+		fb.Observe(1, false);
+		Check("fallback: vanilla frame not judged", !fb.IsRejected(1, 55L));
+		Check("choice key differs by held item", PointerMath.ChoiceKey(1, 5, 1, 7) != PointerMath.ChoiceKey(1, 5, 1, 8));
 	}
 
 	private static void FramingCase(string name, double pitchDeg, float fov, int lotW, int lotH, int sw, int sh, bool verbose)
@@ -194,6 +235,7 @@ internal static class Program
 		Check("registry stale", !PointerRegistry.TryGetFresh(12, 13f, out _));
 		Check("registry unknown", !PointerRegistry.TryGetFresh(99, 10f, out _));
 		FramingTests();
+		FarAndFallbackTests();
 		Console.WriteLine($"passed={Passed} failed={Failed}");
 		return Failed == 0 ? 0 : 1;
 	}

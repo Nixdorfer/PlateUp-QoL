@@ -7,8 +7,8 @@ using UnityEngine;
 namespace RestaurantFreeBuild.CameraControl;
 
 /// <summary>
-/// Editor camera framing: while the in-map editor is open the camera keeps the game's orientation and
-/// lens but moves so the whole lot (draft and applied lot, floor and wall tops) lies inside the free
+/// Editor camera framing: while the in-map editor is open the camera looks straight down (game lens)
+/// from the height at which the whole lot (draft and applied lot, floor and wall tops) lies inside the free
 /// area between the tool column, the action column, the status bar and the layer bar
 /// (<see cref="EditHud.FreeArea"/>). <see cref="PointerCamera"/> eases towards the result.
 /// </summary>
@@ -54,10 +54,11 @@ public static class EditFraming
 	}
 
 	/// <summary>Points that must be visible: lot corners on the floor and at wall-top height.</summary>
-	public static List<Vector3> FramePoints()
+	public static List<Vector3> FramePoints() => FramePoints(FramedLot());
+
+	public static List<Vector3> FramePoints(Lot lot)
 	{
 		List<Vector3> pts = new List<Vector3>(8);
-		Lot lot = FramedLot();
 		if (Corners(lot, 0f, pts))
 		{
 			Corners(lot, WallTop, pts);
@@ -113,7 +114,9 @@ public static class EditFraming
 	/// for a camera with the given orientation and vertical FOV. False when the editor HUD or the lot
 	/// is not available (the camera then keeps the vanilla framing).
 	/// </summary>
-	public static bool TryFrame(Quaternion rotation, float fov, out Vector3 focus, out float distance)
+	public static bool TryFrame(Quaternion rotation, float fov, out Vector3 focus, out float distance) => TryFrame(rotation, fov, FramedLot(), out focus, out distance);
+
+	public static bool TryFrame(Quaternion rotation, float fov, Lot lot, out Vector3 focus, out float distance)
 	{
 		focus = Vector3.zero;
 		distance = 0f;
@@ -123,7 +126,7 @@ public static class EditFraming
 		{
 			return false;
 		}
-		List<Vector3> pts = FramePoints();
+		List<Vector3> pts = FramePoints(lot);
 		if (!Fit(pts, rotation, fov, w, h, free, out Vector3 camera, out _, out _, out _, out _))
 		{
 			return false;

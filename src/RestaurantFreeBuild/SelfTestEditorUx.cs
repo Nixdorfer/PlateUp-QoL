@@ -1,0 +1,511 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kitchen;
+using Kitchen.Layouts;
+using Kitchen.Layouts.Features;
+using RestaurantFreeBuild.CameraControl;
+using RestaurantFreeBuild.Pointer;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace RestaurantFreeBuild;
+
+/// <summary>
+/// Self-test of the editor's input and camera behaviour, driven through the real input path
+/// (Input System device events: mouse position / buttons / wheel, keyboard): straight wall line
+/// drag with live preview and commit on release, right-click revert of one piece, box selection for
+/// the indoor / outdoor tools, wheel height + WASD pan in the top-down view (never undo steps; undo
+/// never moves the camera), far clip / no black cut-off at the largest lot, and after leaving the
+/// editor: nothing of the editor left in the scene, gameplay camera back, far clip at max zoom.
+/// </summary>
+internal static class EditorUxSelfTest
+{
+	private static Mouse MouseDevice => Mouse.current;
+
+	private static Keyboard KeyboardDevice => Keyboard.current;
+
+	private static IEnumerator MouseAt(Vector2 position, bool left = false, bool right = false, float scroll = 0f)
+	{
+		MouseState state = new MouseState
+		{
+			position = position,
+			scroll = new Vector2(0f, scroll)
+		}.WithButton(MouseButton.Left, left).WithButton(MouseButton.Right, right);
+		InputSystem.QueueStateEvent(MouseDevice, state);
+		yield return null;
+		yield return null;
+	}
+
+	private static IEnumerator Keys(float hold, params Key[] keys)
+	{
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState(keys));
+		yield return null;
+		yield return null;
+		if (hold > 0f)
+		{
+			float end = Time.realtimeSinceStartup + hold;
+			while (Time.realtimeSinceStartup < end)
+			{
+				yield return null;
+			}
+		}
+		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
+		yield return null;
+		yield return null;
+	}
+
+	private static IEnumerator CtrlZ() => Keys(0f, Key.LeftCtrl, Key.Z);
+
+	private static IEnumerator Wait(float seconds)
+	{
+		float end = Time.realtimeSinceStartup + seconds;
+		while (Time.realtimeSinceStartup < end)
+		{
+			yield return null;
+		}
+	}
+
+	private static Vector2 ScreenOf(LayoutView view, float lx, float lz)
+	{
+		Vector3 sp = Camera.main.WorldToScreenPoint(view.transform.TransformPoint(new Vector3(lx, 0f, lz)));
+		return new Vector2(sp.x, sp.y);
+	}
+
+	private static bool Usable(Vector2 sp)
+	{
+		return sp.x > 4f && sp.y > 4f && sp.x < Screen.width - 4 && sp.y < Screen.height - 4 && !EditHud.PointerOverUi(sp);
+	}
+
+	private static IEnumerator WaitTopDown(PointerCamera cam)
+	{
+		float end = Time.realtimeSinceStartup + 6f;
+		while (Time.realtimeSinceStartup < end && !(cam.EditFramed && cam.EditBlend >= 1f))
+		{
+			yield return null;
+		}
+		yield return Wait(0.6f);
+	}
+
+	/// <summary>Editor part (edit mode open, host / single player, restaurant at night).</summary>
+	public static IEnumerator Run()
+	{
+		SelfTest.Line("PHASE editor input + camera (real input events)");
+		PointerCamera cam = PointerCamera.Instance;
+		LayoutView view = EditMode.View;
+		EditSession s = EditMode.Session;
+		if (MouseDevice == null || KeyboardDevice == null || cam == null || view == null || s == null || !EditMode.IsActive)
+		{
+			SelfTest.Check("ux.ready", ok: false, "mouse=" + (MouseDevice != null) + " keyboard=" + (KeyboardDevice != null) + " camera=" + (cam != null) + " edit=" + EditMode.IsActive);
+			yield break;
+		}
+		EditMode.SetDraftView(DraftMode.Compare);
+		Options.PointerOptions.TestZoom = true;
+		cam.EditHeight = 1f;
+		cam.EditPan = Vector3.zero;
+		yield return WaitTopDown(cam);
+		// 9: top-down view from directly above the lot.
+		float down = Vector3.Angle(Camera.main.transform.forward, Vector3.down);
+		SelfTest.Check("ux.top-down-view", down < 1f && cam.EditFramed, "angle to straight down=" + down.ToString("0.00") + " framed=" + cam.EditFramed);
+		SelfTest.Check("ux.top-down-lot-clear-of-panels", FramingSelfTest.CheckLive(out string frame), frame);
+		yield return SelfTest.Shot("20-top-down");
+		// Tool hotkeys through the keyboard device.
+		yield return Keys(0f, Key.Digit2);
+		bool door = EditMode.Tool.Id == "door";
+		yield return Keys(0f, Key.Digit1);
+		SelfTest.Check("ux.real-digit-keys-select-tools", door && EditMode.Tool.Id == "wall", "after 2: door=" + door + ", after 1: " + EditMode.Tool.Id);
+		yield return WallLine(view, s);
+		yield return BoxSelect(view, s);
+		yield return CameraInput(view, s, cam);
+		yield return MaxLot(view, s, cam);
+		cam.EditHeight = 1f;
+		cam.EditPan = Vector3.zero;
+		Options.PointerOptions.TestZoom = null;
+		EditMode.SelectTool(EditTools.Find("wall"));
+	}
+
+	/// <summary>A row of 4 editable non-wall edges (x0..x0+3, y)-(…, y+1) near the lot centre, on screen.</summary>
+	private static bool FindRow(LayoutView view, LayoutBlueprint bp, out int x0, out int y)
+	{
+		x0 = y = 0;
+		List<LayoutPosition> tiles = EditOps.InteriorTiles(bp).ToList();
+		if (tiles.Count == 0)
+		{
+			return false;
+		}
+		float cx = (float)tiles.Average(t => t.x);
+		float cy = (float)tiles.Average(t => t.y);
+		float best = float.MaxValue;
+		bool found = false;
+		foreach (LayoutPosition t in tiles)
+		{
+			bool ok = true;
+			for (int k = 0; k < 4 && ok; k++)
+			{
+				LayoutPosition a = new LayoutPosition(t.x + k, t.y);
+				LayoutPosition b = new LayoutPosition(t.x + k, t.y + 1);
+				ok = Editing.EditableEdge(bp, a, b) && Editing.EdgeType(bp, a, b) != Editing.Solid && Usable(ScreenOf(view, a.x, a.y)) && Usable(ScreenOf(view, a.x, a.y + 0.4f));
+			}
+			if (!ok)
+			{
+				continue;
+			}
+			float d = Mathf.Abs(t.x + 1.5f - cx) + Mathf.Abs(t.y - cy);
+			if (d < best)
+			{
+				best = d;
+				x0 = t.x;
+				y = t.y;
+				found = true;
+			}
+		}
+		return found;
+	}
+
+	/// <summary>5 + 2: one straight wall from a drag through tile centres, preview until release; right click reverts one piece.</summary>
+	private static IEnumerator WallLine(LayoutView view, EditSession s)
+	{
+		EditMode.SelectTool(EditTools.Find("wall"));
+		if (!FindRow(view, s.Draft, out int x0, out int y))
+		{
+			SelfTest.Check("ux.wall-row-found", ok: false, "no row of 4 editable open edges on screen");
+			yield break;
+		}
+		LayoutBlueprint before = new LayoutBlueprint(s.Draft);
+		int depth = s.UndoDepth;
+		SelfTest.Line("INFO wall drag row: x " + x0 + ".." + (x0 + 3) + " between y " + y + " and " + (y + 1));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
+		bool started = EditMode.Dragging;
+		// The path through tile centres used to add a perpendicular wall at every tile.
+		for (int k = 1; k <= 3; k++)
+		{
+			yield return MouseAt(ScreenOf(view, x0 + k, y), left: true);
+		}
+		IReadOnlyList<EditTarget> held = EditMode.GestureTargets.ToList();
+		bool straight = held.Count == 4 && held.All(e => e.A.x == e.B.x && e.A.y == y && e.B.y == y + 1);
+		List<EditOp> preview = EditOps.Diff(before, s.Draft);
+		SelfTest.Check("ux.wall-drag-one-straight-line", started && straight && preview.Count == 4 && preview.All(o => o.Kind == 'E' && o.A.x == o.B.x && o.A.y == y), "started=" + started + " targets=" + string.Join(" ", held) + " preview ops=" + preview.Count);
+		SelfTest.Check("ux.wall-drag-not-committed-while-held", s.UndoDepth == depth && s.InStroke, "depth " + depth + " -> " + s.UndoDepth);
+		yield return SelfTest.Shot("21-wall-drag-held");
+		yield return MouseAt(ScreenOf(view, x0 + 1, y), left: true);
+		int shrunk = EditOps.Diff(before, s.Draft).Count;
+		SelfTest.Check("ux.wall-drag-shrinks-back", EditMode.GestureTargets.Count == 2 && shrunk == 2, "targets=" + EditMode.GestureTargets.Count + " preview ops=" + shrunk);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y));
+		List<EditOp> done = EditOps.Diff(before, s.Draft);
+		SelfTest.Check("ux.wall-drag-commit-on-release-one-step", !EditMode.Dragging && s.UndoDepth == depth + 1 && done.Count == 2 && done.All(o => o.Kind == 'E' && o.A.x == o.B.x && (FeatureType)o.Value == Editing.Solid), "depth=" + s.UndoDepth + " ops=" + string.Join(";", done));
+		yield return CtrlZ();
+		SelfTest.Check("ux.real-ctrl-z-undoes-line", EditOps.Diff(before, s.Draft).Count == 0 && s.UndoDepth == depth, "left ops=" + EditOps.Diff(before, s.Draft).Count);
+		// Right click on one wall of a 3-wall line reverts just that wall.
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 2, y), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 2, y));
+		int lineDepth = s.UndoDepth;
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
+		Func<int, FeatureType> type = k => Editing.EdgeType(s.Draft, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
+		Func<int, FeatureType> orig = k => Editing.EdgeType(before, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
+		SelfTest.Check("ux.right-click-reverts-one-piece", type(1) == orig(1) && type(0) == Editing.Solid && type(2) == Editing.Solid && s.UndoDepth == lineDepth + 1, "types " + type(0) + "/" + type(1) + "/" + type(2) + " depth " + lineDepth + " -> " + s.UndoDepth);
+		yield return CtrlZ();
+		SelfTest.Check("ux.revert-is-undoable", type(1) == Editing.Solid, type(1).ToString());
+		yield return CtrlZ();
+		SelfTest.Check("ux.wall-tests-cleaned-up", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
+	}
+
+	/// <summary>6: the outdoor tool fills the dragged rectangle on release (one step).</summary>
+	private static IEnumerator BoxSelect(LayoutView view, EditSession s)
+	{
+		EditTool outdoor = EditTools.Find("shape.outdoor");
+		int index = EditTools.All.IndexOf(outdoor);
+		if (index >= 0 && index < 9)
+		{
+			yield return Keys(0f, (Key)((int)Key.Digit1 + index));
+		}
+		SelfTest.Check("ux.real-key-selects-outdoor", EditMode.Tool == outdoor, EditMode.Tool.Id);
+		EditMode.SelectTool(outdoor);
+		LayoutBlueprint bp = s.Draft;
+		LayoutPosition corner = default;
+		bool found = false;
+		foreach (LayoutPosition t in EditOps.InteriorTiles(bp).OrderBy(t => t.x).ThenBy(t => t.y))
+		{
+			LayoutPosition[] block = { t, new LayoutPosition(t.x + 1, t.y), new LayoutPosition(t.x, t.y + 1), new LayoutPosition(t.x + 1, t.y + 1) };
+			if (block.All(p => outdoor.Check(bp, EditTarget.Tile(p), out _) == CheckResult.Valid && Usable(ScreenOf(view, p.x, p.y))))
+			{
+				corner = t;
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+		{
+			SelfTest.Check("ux.box-block-found", ok: false, "no 2x2 block of free indoor tiles on screen");
+			yield break;
+		}
+		LayoutBlueprint before = new LayoutBlueprint(s.Draft);
+		int depth = s.UndoDepth;
+		yield return MouseAt(ScreenOf(view, corner.x - 0.2f, corner.y - 0.2f));
+		yield return MouseAt(ScreenOf(view, corner.x - 0.2f, corner.y - 0.2f), left: true);
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f), left: true);
+		bool held = EditMode.GestureTargets.Count == 4 && EditMode.HoverTiles.Count == 4 && s.UndoDepth == depth;
+		SelfTest.Check("ux.box-preview-while-held", held, "targets=" + EditMode.GestureTargets.Count + " hover tiles=" + EditMode.HoverTiles.Count + " depth=" + s.UndoDepth);
+		yield return SelfTest.Shot("22-box-outdoor-held");
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f));
+		bool all = new[] { corner, new LayoutPosition(corner.x + 1, corner.y), new LayoutPosition(corner.x, corner.y + 1), new LayoutPosition(corner.x + 1, corner.y + 1) }.All(p => !Shape.Indoor(s.Draft, p));
+		SelfTest.Check("ux.box-applies-rectangle-one-step", all && s.UndoDepth == depth + 1, "all outdoor=" + all + " depth=" + s.UndoDepth);
+		yield return CtrlZ();
+		SelfTest.Check("ux.box-undo", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
+		EditMode.SelectTool(EditTools.Find("wall"));
+	}
+
+	/// <summary>4 + 3: wheel = height, WASD = pan, player does not move, neither is an undo step; undo never moves the camera.</summary>
+	private static IEnumerator CameraInput(LayoutView view, EditSession s, PointerCamera cam)
+	{
+		Vector2 centre = ScreenOf(view, (float)EditOps.InteriorTiles(s.Draft).Average(t => t.x), (float)EditOps.InteriorTiles(s.Draft).Average(t => t.y));
+		if (!Usable(centre))
+		{
+			centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+		}
+		int depth = s.UndoDepth;
+		int version = s.Version;
+		bool redo = s.CanRedo;
+		float h0 = cam.EditHeight;
+		yield return MouseAt(centre);
+		yield return MouseAt(centre, scroll: 120f);
+		yield return MouseAt(centre);
+		float h1 = cam.EditHeight;
+		SelfTest.Check("ux.wheel-changes-height", h1 < h0 - 0.01f, "height " + h0.ToString("0.00") + " -> " + h1.ToString("0.00") + " zoom option=" + Options.PointerOptions.CameraZoom);
+		yield return Wait(0.6f);
+		float before = cam.LastDistance;
+		yield return MouseAt(centre, scroll: -120f);
+		yield return MouseAt(centre);
+		yield return MouseAt(centre, scroll: -120f);
+		yield return MouseAt(centre);
+		yield return Wait(0.6f);
+		SelfTest.Check("ux.wheel-back-raises-camera", cam.EditHeight > h1 + 0.05f && cam.LastDistance > before, "height=" + cam.EditHeight.ToString("0.00") + " distance " + before.ToString("0.0") + " -> " + cam.LastDistance.ToString("0.0"));
+		Vector3 player = LocalPlayers.TryAverageLocalPosition(out Vector3 p) ? p : Vector3.zero;
+		Vector3 pan = cam.EditPan;
+		yield return Keys(0.4f, Key.D);
+		Vector3 right = Camera.main.transform.right;
+		right.y = 0f;
+		float moved = Vector3.Dot(cam.EditPan - pan, right.normalized);
+		Vector3 playerAfter = LocalPlayers.TryAverageLocalPosition(out Vector3 q) ? q : Vector3.zero;
+		SelfTest.Check("ux.wasd-pans-camera", moved > 0.3f, "pan along screen-right=" + moved.ToString("0.00"));
+		SelfTest.Check("ux.wasd-does-not-move-player", (playerAfter - player).magnitude < 0.05f, "player moved " + (playerAfter - player).magnitude.ToString("0.000"));
+		yield return Keys(0.4f, Key.W);
+		Vector3 up = Camera.main.transform.up;
+		up.y = 0f;
+		SelfTest.Check("ux.wasd-w-pans-screen-up", Vector3.Dot(cam.EditPan - pan, up.normalized) > 0.3f, "pan=" + cam.EditPan);
+		SelfTest.Check("ux.camera-is-not-an-undo-step", s.UndoDepth == depth && s.Version == version && s.CanRedo == redo, "depth " + depth + " -> " + s.UndoDepth + " version " + version + " -> " + s.Version);
+		// An edit, then camera moves, then Ctrl+Z: the edit goes, the camera stays.
+		EditTarget edge = EditOps.InteriorEdges(s.Draft).FirstOrDefault(e => Editing.EdgeType(s.Draft, e.A, e.B) == Editing.Passage);
+		if (!edge.IsNone && EditMode.ApplyAt(edge))
+		{
+			yield return MouseAt(centre, scroll: 120f);
+			yield return MouseAt(centre);
+			yield return Wait(0.8f);
+			Vector3 pose = cam.LastPosition;
+			float height = cam.EditHeight;
+			yield return CtrlZ();
+			yield return Wait(0.8f);
+			SelfTest.Check("ux.undo-reverts-edit-not-camera", Editing.EdgeType(s.Draft, edge.A, edge.B) == Editing.Passage && (cam.LastPosition - pose).magnitude < 0.02f && cam.EditHeight == height, "camera moved " + (cam.LastPosition - pose).magnitude.ToString("0.000") + " height " + height.ToString("0.00") + " -> " + cam.EditHeight.ToString("0.00"));
+		}
+		else
+		{
+			SelfTest.Check("ux.undo-reverts-edit-not-camera", ok: false, "no open interior edge to edit");
+		}
+		cam.EditHeight = 1f;
+		cam.EditPan = Vector3.zero;
+		yield return Wait(0.8f);
+	}
+
+	/// <summary>1 + 9: the largest lot fits the top-down view without the black cut-off; undoing the resize keeps the camera.</summary>
+	private static IEnumerator MaxLot(LayoutView view, EditSession s, PointerCamera cam)
+	{
+		Lot lot = EditMode.DraftLot;
+		string why = EditMode.Resize(Shape.MaxSize, Shape.MaxSize);
+		if (why != null)
+		{
+			SelfTest.Line("INFO max size refused (" + why + "), trying +8");
+			why = EditMode.Resize(Math.Min(Shape.MaxSize, lot.Width + 8), Math.Min(Shape.MaxSize, lot.Height + 8));
+		}
+		SelfTest.Check("ux.max-lot-resized", why == null, "lot " + lot + " -> " + EditMode.DraftLot + " " + why);
+		if (why != null)
+		{
+			yield break;
+		}
+		yield return Wait(2.5f);
+		SelfTest.Check("fog.editor-max-lot-clear-of-panels", FramingSelfTest.CheckLive(out string frame), "lot=" + EditFraming.FramedLot() + " " + frame);
+		SelfTest.Check("fog.editor-far-plane-covers-lot", FarCovers(Camera.main, EditFraming.FramePoints(), out string far), far);
+		List<Vector3> back = BackPoints(view, EditFraming.FramedLot());
+		SelfTest.Check("fog.editor-max-lot-back-rendered", SampleVisible(back, out string pixels), pixels);
+		yield return SelfTest.Shot("23-max-lot-top-down");
+		Vector3 pose = cam.LastPosition;
+		yield return CtrlZ();
+		yield return Wait(1.2f);
+		SelfTest.Check("ux.undo-resize-keeps-camera", EditMode.DraftLot == lot && (cam.LastPosition - pose).magnitude < 0.02f, "lot=" + EditMode.DraftLot + " camera moved " + (cam.LastPosition - pose).magnitude.ToString("0.000"));
+	}
+
+	/// <summary>7 + 1: after leaving the editor nothing of it is left and the gameplay camera never cuts the lot off.</summary>
+	public static IEnumerator NormalMode()
+	{
+		SelfTest.Line("PHASE normal play after the editor");
+		PointerCamera cam = PointerCamera.Instance;
+		yield return Wait(2.5f);
+		List<string> leftovers = new List<string>();
+		foreach (Renderer r in UnityEngine.Object.FindObjectsOfType<Renderer>())
+		{
+			if (r == null || !r.enabled || !r.gameObject.activeInHierarchy)
+			{
+				continue;
+			}
+			Transform t = r.transform;
+			while (t.parent != null)
+			{
+				t = t.parent;
+			}
+			bool overlayMaterial = r.sharedMaterials.Any(m => m != null && m.name.StartsWith("FreeBuild overlay", StringComparison.Ordinal));
+			if (t.name.StartsWith("FreeBuild", StringComparison.Ordinal) || overlayMaterial)
+			{
+				leftovers.Add(t.name + "/" + r.name);
+			}
+		}
+		SelfTest.Check("normal.no-editor-objects-left", leftovers.Count == 0 && RendererHider.HiddenCount == 0, "renderers=" + string.Join(", ", leftovers.Take(6)) + " hidden=" + RendererHider.HiddenCount);
+		if (cam != null)
+		{
+			float angle = Quaternion.Angle(Camera.main.transform.rotation, cam.GameRotation);
+			SelfTest.Check("normal.gameplay-camera-orientation", cam.EditBlend == 0f && angle < 0.5f, "blend=" + cam.EditBlend.ToString("0.000") + " angle=" + angle.ToString("0.00"));
+			bool centred = cam.PlayerCentred;
+			float zoom = cam.ZoomTarget;
+			Options.PointerOptions.TestZoom = true;
+			cam.PlayerCentred = false;
+			cam.SetZoomTarget(PointerMath.MaxZoom);
+			yield return Wait(2.5f);
+			LayoutView view = LayoutViews.FindRestaurant();
+			Lot lot = BuildingInfo.Lot;
+			List<Vector3> corners = new List<Vector3>();
+			if (view != null && !lot.IsEmpty)
+			{
+				Transform tr = view.transform;
+				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, 0f, lot.MaxY + 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, 0f, lot.MaxY + 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MinX - 0.5f, 0f, lot.MinY - 0.5f)));
+				corners.Add(tr.TransformPoint(new Vector3(lot.MaxX + 0.5f, 0f, lot.MinY - 0.5f)));
+			}
+			SelfTest.Check("fog.normal-max-zoom-far-plane", FarCovers(Camera.main, corners, out string far), far + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+			string pixels = "no view";
+			bool rendered = view != null && SampleVisible(BackPoints(view, lot), out pixels);
+			SelfTest.Check("fog.normal-max-zoom-back-rendered", rendered, pixels);
+			yield return SelfTest.Shot("24-normal-max-zoom");
+			cam.SetZoomTarget(zoom);
+			cam.PlayerCentred = centred;
+			Options.PointerOptions.TestZoom = null;
+			yield return Wait(2f);
+		}
+	}
+
+	/// <summary>Floor points one tile inside the two back corners of a lot (farthest from the street).</summary>
+	private static List<Vector3> BackPoints(LayoutView view, Lot lot)
+	{
+		List<Vector3> pts = new List<Vector3>();
+		if (view == null || lot.IsEmpty)
+		{
+			return pts;
+		}
+		Transform t = view.transform;
+		pts.Add(t.TransformPoint(new Vector3(lot.MinX + 1f, 0f, lot.MaxY - 1f)));
+		pts.Add(t.TransformPoint(new Vector3(lot.MaxX - 1f, 0f, lot.MaxY - 1f)));
+		pts.Add(t.TransformPoint(new Vector3((lot.MinX + lot.MaxX) * 0.5f, 0f, lot.MaxY - 0.5f)));
+		return pts;
+	}
+
+	/// <summary>Every point (and every floor point in view) lies in front of the camera's far plane.</summary>
+	private static bool FarCovers(Camera c, List<Vector3> pts, out string detail)
+	{
+		if (c == null || pts.Count == 0)
+		{
+			detail = "no camera / points";
+			return false;
+		}
+		Vector3 f = c.transform.forward;
+		float depth = pts.Max(p => Vector3.Dot(p - c.transform.position, f));
+		float floor = PointerMath.FrustumFloorDepth(c.transform.position.y, f.y, c.transform.right.y, c.transform.up.y, c.fieldOfView, c.aspect, 0f, 300f);
+		detail = "far=" + c.farClipPlane.ToString("0.0") + " farthest lot point=" + depth.ToString("0.0") + " farthest floor in view=" + floor.ToString("0.0");
+		return depth < c.farClipPlane && floor < c.farClipPlane;
+	}
+
+	/// <summary>Renders the main camera offscreen and checks the pixels at the points are scene, not the clear colour.</summary>
+	private static bool SampleVisible(List<Vector3> pts, out string detail)
+	{
+		Camera cam = Camera.main;
+		detail = "";
+		if (cam == null || pts.Count == 0)
+		{
+			detail = "no camera / points";
+			return false;
+		}
+		int w = Mathf.Max(640, Screen.width);
+		int h = Mathf.Max(360, Screen.height);
+		RenderTexture rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+		RenderTexture previous = cam.targetTexture;
+		Texture2D tex = null;
+		try
+		{
+			cam.targetTexture = rt;
+			cam.Render();
+			cam.targetTexture = previous;
+			RenderTexture.active = rt;
+			tex = new Texture2D(w, h, TextureFormat.RGB24, mipChain: false);
+			tex.ReadPixels(new Rect(0f, 0f, w, h), 0, 0);
+			tex.Apply();
+			Color bg = cam.backgroundColor;
+			bool ok = true;
+			List<string> parts = new List<string>();
+			foreach (Vector3 p in pts)
+			{
+				Vector3 sp = cam.WorldToScreenPoint(p);
+				int x = Mathf.RoundToInt(sp.x * w / Mathf.Max(1, cam.pixelWidth));
+				int y = Mathf.RoundToInt(sp.y * h / Mathf.Max(1, cam.pixelHeight));
+				if (sp.z <= 0f || x < 2 || y < 2 || x >= w - 2 || y >= h - 2)
+				{
+					parts.Add("off-screen");
+					ok = false;
+					continue;
+				}
+				Color sum = Color.clear;
+				for (int dx = -2; dx <= 2; dx++)
+				{
+					for (int dy = -2; dy <= 2; dy++)
+					{
+						sum += tex.GetPixel(x + dx, y + dy);
+					}
+				}
+				Color c = sum / 25f;
+				float diff = Mathf.Max(Mathf.Abs(c.r - bg.r), Mathf.Max(Mathf.Abs(c.g - bg.g), Mathf.Abs(c.b - bg.b)));
+				bool visible = diff > 0.1f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 0.15f;
+				ok &= visible;
+				parts.Add("(" + x + "," + y + ") rgb=" + c.r.ToString("0.00") + "/" + c.g.ToString("0.00") + "/" + c.b.ToString("0.00"));
+			}
+			detail = "clear=" + bg.r.ToString("0.00") + "/" + bg.g.ToString("0.00") + "/" + bg.b.ToString("0.00") + " " + string.Join(" ", parts);
+			return ok;
+		}
+		catch (Exception ex)
+		{
+			detail = "render failed: " + ex.Message;
+			return false;
+		}
+		finally
+		{
+			cam.targetTexture = previous;
+			RenderTexture.active = null;
+			RenderTexture.ReleaseTemporary(rt);
+			if (tex != null)
+			{
+				UnityEngine.Object.Destroy(tex);
+			}
+		}
+	}
+}

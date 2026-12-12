@@ -70,6 +70,173 @@ public readonly struct EditTarget : IEquatable<EditTarget>
 	public override string ToString() => Kind == TargetKind.Tile ? $"Tile {A.x},{A.y}" : Kind == TargetKind.Edge ? $"Edge {A.x},{A.y} {B.x},{B.y}" : "None";
 }
 
+/// <summary>Press-drag-release behaviour of a tool (<see cref="EditTool.Gesture"/>).</summary>
+public enum DragKind
+{
+	Click,
+	Line,
+	Box
+}
+
+/// <summary>
+/// Pure gesture maths of the editor: the straight edge line and the tile rectangle a drag covers,
+/// and applying a tool to many targets at once. Layout space: tile (x, y) covers x ± 0.5, y ± 0.5.
+/// </summary>
+public static class EditGestures
+{
+	/// <summary>Drag distance (tiles) below which a press is a click on <c>start</c>.</summary>
+	public const float ClickRadius = 0.45f;
+
+	/// <summary>
+	/// One straight wall line from the press point towards the current point along the dominant
+	/// axis. Along x the line is made of edges between rows (y0, y0 + 1); along y of edges between
+	/// columns (x0, x0 + 1). The boundary is the pressed edge's own boundary when it runs that way,
+	/// otherwise the boundary nearest to the press point. A short drag is just the pressed edge.
+	/// </summary>
+	public static List<EditTarget> Line(EditTarget start, Vector2 press, Vector2 current)
+	{
+		List<EditTarget> list = new List<EditTarget>();
+		if (start.Kind != TargetKind.Edge)
+		{
+			start = EditPickerMath.Classify(press.x, press.y, TargetKind.Edge);
+		}
+		Vector2 d = current - press;
+		if (Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)) < ClickRadius)
+		{
+			if (!start.IsNone)
+			{
+				list.Add(start);
+			}
+			return list;
+		}
+		if (Mathf.Abs(d.x) >= Mathf.Abs(d.y))
+		{
+			// Wall running along x: horizontal edges (x, y0)-(x, y0 + 1).
+			bool own = start.Kind == TargetKind.Edge && start.A.x == start.B.x;
+			int y0 = own ? start.A.y : Mathf.FloorToInt(press.y);
+			int x0 = own ? start.A.x : Mathf.RoundToInt(press.x);
+			int x1 = Mathf.RoundToInt(current.x);
+			int step = (x1 >= x0) ? 1 : -1;
+			for (int x = x0; ; x += step)
+			{
+				list.Add(EditTarget.Edge(new LayoutPosition(x, y0), new LayoutPosition(x, y0 + 1)));
+				if (x == x1)
+				{
+					break;
+				}
+			}
+		}
+		else
+		{
+			// Wall running along y: vertical edges (x0, y)-(x0 + 1, y).
+			bool own = start.Kind == TargetKind.Edge && start.A.y == start.B.y;
+			int x0 = own ? start.A.x : Mathf.FloorToInt(press.x);
+			int y0 = own ? start.A.y : Mathf.RoundToInt(press.y);
+			int y1 = Mathf.RoundToInt(current.y);
+			int step = (y1 >= y0) ? 1 : -1;
+			for (int y = y0; ; y += step)
+			{
+				list.Add(EditTarget.Edge(new LayoutPosition(x0, y), new LayoutPosition(x0 + 1, y)));
+				if (y == y1)
+				{
+					break;
+				}
+			}
+		}
+		return list;
+	}
+
+	/// <summary>All tiles of the rectangle between the pressed tile and the current tile.</summary>
+	public static List<EditTarget> Box(Vector2 press, Vector2 current)
+	{
+		int x0 = Mathf.RoundToInt(press.x);
+		int y0 = Mathf.RoundToInt(press.y);
+		int x1 = Mathf.RoundToInt(current.x);
+		int y1 = Mathf.RoundToInt(current.y);
+		List<EditTarget> list = new List<EditTarget>();
+		for (int x = Math.Min(x0, x1); x <= Math.Max(x0, x1); x++)
+		{
+			for (int y = Math.Min(y0, y1); y <= Math.Max(y0, y1); y++)
+			{
+				list.Add(EditTarget.Tile(new LayoutPosition(x, y)));
+			}
+		}
+		return list;
+	}
+
+	/// <summary>Targets of a gesture (line, box or the single pressed target).</summary>
+	public static List<EditTarget> Targets(DragKind kind, EditTarget start, Vector2 press, Vector2 current)
+	{
+		switch (kind)
+		{
+		case DragKind.Line:
+			return Line(start, press, current);
+		case DragKind.Box:
+			return Box(press, current);
+		default:
+			return start.IsNone ? new List<EditTarget>() : new List<EditTarget> { start };
+		}
+	}
+
+	/// <summary>
+	/// Applies a tool to every valid target. Repeats passes while something changes, so a box of
+	/// new indoor tiles grows inward from the building (each tile needs an indoor neighbour).
+	/// Returns the number of targets changed.
+	/// </summary>
+	public static int ApplyAll(EditTool tool, LayoutBlueprint bp, IEnumerable<EditTarget> targets)
+	{
+		List<EditTarget> pending = targets.Where(t => !t.IsNone).Distinct().ToList();
+		int changed = 0;
+		for (int pass = 0; pass <= pending.Count && pending.Count > 0; pass++)
+		{
+			bool any = false;
+			for (int i = 0; i < pending.Count; i++)
+			{
+				EditTarget t = pending[i];
+				if (tool.Check(bp, t, out _) != CheckResult.Valid)
+				{
+					continue;
+				}
+				tool.Apply(bp, t);
+				pending.RemoveAt(i);
+				i--;
+				changed++;
+				any = true;
+			}
+			if (!any)
+			{
+				break;
+			}
+		}
+		return changed;
+	}
+}
+
+/// <summary>Pure classification of a layout point (shared by the picker and the gestures).</summary>
+public static class EditPickerMath
+{
+	/// <summary>Tile under a layout point; edge tools take the nearest edge of that tile.</summary>
+	public static EditTarget Classify(float lx, float lz, TargetKind kind)
+	{
+		LayoutPosition tile = new LayoutPosition(Mathf.RoundToInt(lx), Mathf.RoundToInt(lz));
+		if (kind == TargetKind.Tile)
+		{
+			return EditTarget.Tile(tile);
+		}
+		if (kind != TargetKind.Edge)
+		{
+			return EditTarget.None;
+		}
+		float dx = lx - tile.x;
+		float dz = lz - tile.y;
+		if (Mathf.Abs(dx) >= Mathf.Abs(dz))
+		{
+			return EditTarget.Edge(tile, tile + new LayoutPosition((dx < 0f) ? (-1) : 1, 0));
+		}
+		return EditTarget.Edge(tile, tile + new LayoutPosition(0, (dz < 0f) ? (-1) : 1));
+	}
+}
+
 /// <summary>Result of checking a tool against a target (drives hover colour and tooltip).</summary>
 public enum CheckResult
 {
@@ -111,6 +278,13 @@ public abstract class EditTool
 
 	/// <summary>False for click-only tools (paint bucket, entrance): dragging does not repeat them.</summary>
 	public virtual bool Drag => true;
+
+	/// <summary>
+	/// What a press-drag-release does: edge tools draw one straight line along the dominant axis,
+	/// tile tools fill the dragged rectangle, click-only tools act once. The gesture is only a
+	/// preview until the button is released (then one undo step).
+	/// </summary>
+	public virtual DragKind Gesture => !Drag ? DragKind.Click : ((Target == TargetKind.Edge) ? DragKind.Line : DragKind.Box);
 
 	/// <summary>Tiles the tool would change (hover preview). Empty = just the target itself.</summary>
 	public virtual IEnumerable<LayoutPosition> Affected(LayoutBlueprint draft, EditTarget target) => Enumerable.Empty<LayoutPosition>();

@@ -37,6 +37,10 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 
 		public Vector3 Location;
 
+		public InteractionChoice Choice;
+
+		public long Key;
+
 		public int Frame;
 	}
 
@@ -60,6 +64,30 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 	{
 	}
 
+	/// <summary>Pointer first, vanilla fallback: remembers pointer choices the game found impossible.</summary>
+	public static readonly PointerFallback Fallback = new PointerFallback();
+
+	/// <summary>
+	/// Prefix of the vanilla AttemptInteraction: the players still carry last frame's attempt, whose
+	/// Result says whether any interaction system accepted it (Possible on look frames, Performed on
+	/// presses). A pointer choice that nothing accepted falls back to vanilla.
+	/// </summary>
+	public static void BeforeAttemptInteraction(ComponentSystemBase vanilla)
+	{
+		try
+		{
+			vanilla.World.GetExistingSystem<PointerInteractionSystem>()?.ObserveResults();
+		}
+		catch (Exception ex)
+		{
+			if (!LoggedError)
+			{
+				LoggedError = true;
+				Debug.LogError("[FreeBuild] Pointer interaction feedback failed: " + ex);
+			}
+		}
+	}
+
 	public static void AfterAttemptInteraction(ComponentSystemBase vanilla)
 	{
 		try
@@ -74,6 +102,45 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				Debug.LogError("[FreeBuild] Pointer interaction override failed: " + ex);
 			}
 		}
+	}
+
+	/// <summary>Self-test: ignore the game's results (reach checks look at the pointer choice alone).</summary>
+	public static bool TestNoFeedback;
+
+	public void ObserveResults()
+	{
+		if (TestNoFeedback || !PointerNet.Simulates(base.World) || base.Time.IsPaused)
+		{
+			return;
+		}
+		EntityManager em = base.EntityManager;
+		NativeArray<Entity> players = Players.ToEntityArray(Allocator.Temp);
+		try
+		{
+			foreach (Entity player in players)
+			{
+				if (!em.HasComponent<CAttemptingInteraction>(player))
+				{
+					continue;
+				}
+				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
+				Fallback.Observe(em.GetComponentData<CPlayer>(player).ID, attempt.Result != InteractionResult.None);
+			}
+		}
+		finally
+		{
+			players.Dispose();
+		}
+	}
+
+	private static Entity HeldItem(EntityManager em, Entity player)
+	{
+		if (!em.HasComponent<CItemHolder>(player))
+		{
+			return Entity.Null;
+		}
+		Entity held = em.GetComponentData<CItemHolder>(player).HeldItem;
+		return (held != Entity.Null && em.Exists(held)) ? held : Entity.Null;
 	}
 
 	public void ApplyOverrides()
@@ -99,46 +166,78 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				CPlayer cPlayer = em.GetComponentData<CPlayer>(player);
 				if (!PointerRegistry.TryGetFresh(cPlayer.ID, now, out var state) || !state.Active)
 				{
+					Fallback.KeptVanilla(cPlayer.ID);
 					continue;
 				}
 				if (em.GetComponentData<CInputData>(player).IsCaptured || !em.HasComponent<CAttemptingInteraction>(player))
 				{
+					Fallback.KeptVanilla(cPlayer.ID);
 					continue;
 				}
 				Vector3 position = em.GetComponentData<CPosition>(player).Position;
 				int px = PointerMath.RoundTile(position.x);
 				int pz = PointerMath.RoundTile(position.z);
-				PointerReach.Register(px, pz, state);
 				if (!interactives.IsCreated)
 				{
 					interactives = Interactives.ToEntityArray(Allocator.Temp);
 				}
 				Entity picked = Pick(em, interactives, state);
-				Entity target = Entity.Null;
 				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
-				Vector3 location = attempt.Location;
 				Func<int, int, int, int, bool> step = (int ax, int ay, int bx, int by) => PointerReach.VanillaCanReach(tiles, ax, ay, bx, by);
+				Entity held = HeldItem(em, player);
+				bool holdingAppliance = held != Entity.Null && em.HasComponent<CHeldAppliance>(held);
+				Entity pointerTarget = Entity.Null;
+				Vector3 pointerLocation = attempt.Location;
+				bool reachable = false;
 				if (picked != Entity.Null)
 				{
 					Vector3 tp = em.GetComponentData<CPosition>(picked).Position;
 					if (PointerMath.CanReachTile(px, pz, PointerMath.RoundTile(tp.x), PointerMath.RoundTile(tp.z), state.Arm, state.Obstacles, step))
 					{
-						target = Redirect(em, picked);
-						location = tp;
+						reachable = true;
+						pointerTarget = Redirect(em, picked);
+						pointerLocation = tp;
 					}
 				}
-				if (target == Entity.Null)
+				bool tileUsable = false;
+				if (!reachable && holdingAppliance)
 				{
-					location = EmptyLocation(px, pz, state, step, attempt.Location);
+					tileUsable = EmptyLocation(px, pz, state, step, out pointerLocation);
 				}
-				Replace(em, player, attempt, target, location);
+				int heldIndex = held.Index;
+				long key = reachable ? PointerMath.ChoiceKey(1, pointerTarget.Index, pointerTarget.Version, heldIndex) : (tileUsable ? PointerMath.ChoiceKey(2, PointerMath.RoundTile(pointerLocation.x), PointerMath.RoundTile(pointerLocation.z), heldIndex) : 0L);
+				Fallback.Forget(cPlayer.ID, key);
+				InteractionChoice choice = PointerMath.ChooseInteraction(reachable, holdingAppliance, tileUsable, key != 0L && Fallback.IsRejected(cPlayer.ID, key));
+				if (choice == InteractionChoice.Vanilla)
+				{
+					Fallback.KeptVanilla(cPlayer.ID);
+					LastDecisions[cPlayer.ID] = new Decision
+					{
+						PlayerId = cPlayer.ID,
+						Overridden = false,
+						Picked = picked,
+						Target = attempt.Target,
+						Location = attempt.Location,
+						Choice = choice,
+						Frame = UnityEngine.Time.frameCount
+					};
+					continue;
+				}
+				// Only pointer choices widen the reach inside the appliance pick-up / drop systems.
+				PointerReach.Register(px, pz, state);
+				Entity target = (choice == InteractionChoice.PointerTarget) ? pointerTarget : Entity.Null;
+				long vanillaKey = PointerMath.ChoiceKey(1, attempt.Target.Index, attempt.Target.Version, heldIndex);
+				Replace(em, player, attempt, target, pointerLocation);
+				Fallback.Wrote(cPlayer.ID, key, vanillaKey);
 				LastDecisions[cPlayer.ID] = new Decision
 				{
 					PlayerId = cPlayer.ID,
 					Overridden = true,
 					Picked = picked,
 					Target = target,
-					Location = location,
+					Location = pointerLocation,
+					Choice = choice,
+					Key = key,
 					Frame = UnityEngine.Time.frameCount
 				};
 			}
@@ -169,8 +268,9 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 			Vector3 p = em.GetComponentData<CPosition>(e).Position;
 			int ex = PointerMath.RoundTile(p.x);
 			int ez = PointerMath.RoundTile(p.z);
-			bool onTop = ex == tx && ez == tz;
-			bool onGround = ex == gx && ez == gz;
+			// Objects off the tile grid (HQ location choices sit on half tiles) also count when the pointer is close.
+			bool onTop = (ex == tx && ez == tz) || Flat(p, state.TopX, state.TopZ) < 0.45f;
+			bool onGround = (ex == gx && ez == gz) || Flat(p, state.GroundX, state.GroundZ) < 0.45f;
 			if (!onTop && !onGround)
 			{
 				continue;
@@ -232,23 +332,27 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 		return e;
 	}
 
-	private static Vector3 EmptyLocation(int px, int pz, PointerState state, Func<int, int, int, int, bool> step, Vector3 vanilla)
+	/// <summary>The pointed empty tile (or the farthest reachable tile towards it) for putting a held appliance down.</summary>
+	private static bool EmptyLocation(int px, int pz, PointerState state, Func<int, int, int, int, bool> step, out Vector3 location)
 	{
+		location = default(Vector3);
 		int gx = PointerMath.RoundTile(state.GroundX);
 		int gz = PointerMath.RoundTile(state.GroundZ);
 		if (gx == px && gz == pz)
 		{
-			return vanilla;
+			return false;
 		}
 		if (PointerMath.CanReachTile(px, pz, gx, gz, state.Arm, state.Obstacles, step))
 		{
-			return new Vector3(gx, 0f, gz);
+			location = new Vector3(gx, 0f, gz);
+			return true;
 		}
-		if (PointerMath.FarthestReachable(px, pz, gx, gz, state.Arm, state.Obstacles, step, out var rx, out var rz))
+		if (PointerMath.FarthestReachable(px, pz, gx, gz, state.Arm, state.Obstacles, step, out var rx, out var rz) && (rx != px || rz != pz))
 		{
-			return new Vector3(rx, 0f, rz);
+			location = new Vector3(rx, 0f, rz);
+			return true;
 		}
-		return vanilla;
+		return false;
 	}
 
 	private static void Replace(EntityManager em, Entity player, CAttemptingInteraction attempt, Entity target, Vector3 location)
