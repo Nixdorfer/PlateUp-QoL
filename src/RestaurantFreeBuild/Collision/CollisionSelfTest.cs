@@ -33,7 +33,7 @@ public sealed class CollisionSelfTest
 
 	public IEnumerator Run()
 	{
-		SelfTest.Line("PHASE collision (players, customers, doors, appliances)");
+		SelfTest.Line("PHASE collision (players, customers, doors, building)");
 		float deadline = Time.realtimeSinceStartup + 600f;
 		while ((!PointerSelfTest.Ready() || CollisionRules.Instance == null) && Time.realtimeSinceStartup < deadline)
 		{
@@ -52,6 +52,11 @@ public sealed class CollisionSelfTest
 			FakeBlockChecks(CollisionKind.Players),
 			FakeBlockChecks(CollisionKind.Customers),
 			ApplianceChecks(),
+			WallChecks(),
+			DoorPartsChecks(),
+			PendingRestoreChecks(),
+			ExteriorBlockerChecks(),
+			WalkThroughHandoverChecks(),
 			DoorChecks()
 		};
 		foreach (IEnumerator step in steps)
@@ -60,7 +65,7 @@ public sealed class CollisionSelfTest
 			Cleanup();
 		}
 		CollisionSync.TestOverride = null;
-		CollisionRules.Instance?.Maintain(CollisionSync.Effective);
+		CollisionRules.Instance?.Maintain(CollisionSync.Effective, force: true);
 		Check("restored_effective", CollisionRules.Instance != null && CollisionRules.Instance.AppliedFlags.Equals(CollisionSync.Effective), CollisionSync.Effective.ToString());
 	}
 
@@ -79,7 +84,7 @@ public sealed class CollisionSelfTest
 		Check("options_default_vanilla", defaults, "registered defaults must be on (= vanilla)");
 		bool localised = true;
 		string missing = "";
-		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collAppliances", "collInfo", "collOriginal" })
+		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collOriginal" })
 		{
 			foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 			{
@@ -96,14 +101,30 @@ public sealed class CollisionSelfTest
 		bool owned = true;
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
-			if (CollisionRules.OriginalLoaded[i])
+			if (CollisionRules.OriginalActive((CollisionKind)i))
 			{
 				originals += CollisionRules.OriginalNames[i] + "=" + (CollisionKind)i + " ";
-				owned &= !CollisionMath.WantIgnored(CollisionFlags.Vanilla.With((CollisionKind)i, false), (CollisionKind)i, originalLoaded: true);
+				owned &= !CollisionMath.WantIgnored(CollisionFlags.Vanilla.With((CollisionKind)i, false), (CollisionKind)i, originalActive: true);
 			}
 		}
 		SelfTest.Line("INFO original collision mods loaded: " + (originals.Length == 0 ? "none" : originals));
 		Check("originals_left_alone", owned, originals);
+		PointerL10n.Lang current = PointerL10n.Current;
+		PointerOptions.TestRelabel(PointerL10n.Lang.Chinese);
+		bool infoZh = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.Chinese);
+		string originalsZh = CollisionRules.OriginalsInfo(PointerL10n.Lang.Chinese);
+		bool lineZh = originalsZh == null || PointerOptions.MenuText("collOriginal") == originalsZh;
+		PointerOptions.TestRelabel(PointerL10n.Lang.English);
+		bool infoEn = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.English);
+		string originalsEn = CollisionRules.OriginalsInfo(PointerL10n.Lang.English);
+		bool lineEn = originalsEn == null || PointerOptions.MenuText("collOriginal") == originalsEn;
+		PointerOptions.TestRelabel(current);
+		Check("menu_follows_game_language", infoZh && infoEn, "current=" + current);
+		if (originalsEn == null)
+		{
+			SelfTest.Line("INFO no original mod loaded: original-mod line not in the menu");
+		}
+		Check("original_line_follows_game_language", lineZh && lineEn, PointerOptions.MenuText("collOriginal") ?? "none");
 		yield break;
 	}
 
@@ -125,39 +146,45 @@ public sealed class CollisionSelfTest
 		});
 		int pushesBefore = CollisionSync.PushCount;
 		NetMessage reply = null;
-		bool target = !own.Appliances;
-		CollisionSync.Request(CollisionKind.Appliances, target, delegate(NetMessage m)
+		bool target = !own.Building;
+		CollisionSync.Request(CollisionKind.Building, target, delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
-		CollisionFlags expected = own.With(CollisionKind.Appliances, target);
+		CollisionFlags expected = CollisionSync.Session.Shared(own.With(CollisionKind.Building, target));
 		Check("request_set_replied", reply != null && reply.Ok && reply.Payload == expected.Encode(), reply == null ? "no reply" : (reply.Ok + " " + reply.Payload + " " + reply.Error));
-		Check("request_set_applies_on_host", CollisionSync.Effective.Equals(expected) && PointerOptions.GetCollisionPref(CollisionKind.Appliances) != !target, CollisionSync.Effective.ToString());
+		Check("request_set_applies_on_host", CollisionSync.Effective.Equals(expected) && PointerOptions.GetCollisionPref(CollisionKind.Building) == target, CollisionSync.Effective.ToString());
 		Check("request_set_pushed_to_players", CollisionSync.PushCount > pushesBefore && pushed == expected.Encode(), "pushes " + pushesBefore + "->" + CollisionSync.PushCount + " last=" + pushed);
 		yield return new WaitForSecondsRealtime(0.3f);
 		Check("driver_follows_shared_flags", CollisionRules.Instance.AppliedFlags.Equals(expected), CollisionRules.Instance.AppliedFlags.ToString());
 		reply = null;
-		CollisionSync.Request(CollisionKind.Appliances, own.Appliances, delegate(NetMessage m)
+		CollisionSync.Request(CollisionKind.Building, own.Building, delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
-		Check("request_set_restored", reply != null && reply.Ok && CollisionSync.Effective.Equals(own), CollisionSync.Effective.ToString());
+		Check("request_set_restored", reply != null && reply.Ok && CollisionSync.Effective.Equals(CollisionSync.Session.Shared(own)), CollisionSync.Effective.ToString());
 		reply = null;
 		NetChannel.Send(CollisionSync.SetOp, "7=x", delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
-		Check("request_bad_rejected", reply != null && !reply.Ok && CollisionSync.Effective.Equals(own), reply?.Error ?? "no reply");
+		Check("request_bad_rejected", reply != null && !reply.Ok && CollisionSync.Effective.Equals(CollisionSync.Session.Shared(own)), reply?.Error ?? "no reply");
 		reply = null;
 		NetChannel.Send(CollisionSync.GetOp, "", delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
-		Check("request_get_state", reply != null && reply.Ok && reply.Payload == own.Encode(), reply?.Payload ?? "no reply");
+		Check("request_get_state", reply != null && reply.Ok && reply.Payload == CollisionSync.SharedFlags().Encode(), reply?.Payload ?? "no reply");
+		bool originalShared = true;
+		for (int i = 0; i < CollisionFlags.Count; i++)
+		{
+			originalShared &= !CollisionRules.OriginalActive((CollisionKind)i) || !CollisionSync.SharedFlags().Get((CollisionKind)i);
+		}
+		Check("original_groups_shared_as_off", originalShared, CollisionSync.SharedFlags().ToString());
 	}
 
 	// ---------------- pair bookkeeping ----------------
@@ -167,17 +194,17 @@ public sealed class CollisionSelfTest
 		CollisionRules rules = CollisionRules.Instance;
 		CollisionFlags off = new CollisionFlags();
 		CollisionSync.TestOverride = off;
-		rules.Maintain(off);
+		rules.Maintain(off, force: true);
 		yield return new WaitForSecondsRealtime(1.2f);
-		rules.Maintain(off);
+		rules.Maintain(off, force: true);
 		int chefs = CollisionRules.PlayerColliders().Count;
 		int customers = UnityEngine.Object.FindObjectsOfType<CustomerView>().Length;
 		int appliances = UnityEngine.Object.FindObjectsOfType<ApplianceView>().Count((ApplianceView v) => v.GetComponentsInChildren<Collider>().Any((Collider c) => !c.isTrigger));
-		SelfTest.Line("INFO chefs=" + chefs + " customers=" + customers + " solid appliances=" + appliances + " doors=" + rules.Doors.Entries.Count + " pairs players/customers/doors/appliances=" + rules.PairCount(CollisionKind.Players) + "/" + rules.PairCount(CollisionKind.Customers) + "/" + rules.PairCount(CollisionKind.Doors) + "/" + rules.PairCount(CollisionKind.Appliances));
+		SelfTest.Line("INFO chefs=" + chefs + " customers=" + customers + " solid appliances=" + appliances + " doors=" + rules.Doors.Entries.Count + " pairs players/customers/doors/appliances=" + rules.PairCount(CollisionKind.Players) + "/" + rules.PairCount(CollisionKind.Customers) + "/" + rules.PairCount(CollisionKind.Doors) + "/" + rules.PairCount(CollisionKind.Building));
 		ExpectPairs(CollisionKind.Players, chefs >= 2);
 		ExpectPairs(CollisionKind.Customers, customers > 0);
 		ExpectPairs(CollisionKind.Doors, rules.Doors.Entries.Any((DoorSwing.Entry e) => e.Colliders.Count > 0));
-		ExpectPairs(CollisionKind.Appliances, appliances > 0);
+		ExpectPairs(CollisionKind.Building, appliances > 0);
 		int bad = 0;
 		int total = 0;
 		for (int i = 0; i < CollisionFlags.Count; i++)
@@ -192,13 +219,13 @@ public sealed class CollisionSelfTest
 			}
 		}
 		Check("pairs_ignored_by_physics", total == 0 || bad == 0, bad + " of " + total + " not ignored");
-		(Collider, Collider) sample = rules.Pairs(CollisionKind.Appliances).Concat(rules.Pairs(CollisionKind.Doors)).FirstOrDefault(((Collider, Collider) p) => CollisionRules.Usable(p.Item1) && CollisionRules.Usable(p.Item2));
+		(Collider, Collider) sample = rules.Pairs(CollisionKind.Building).Concat(rules.Pairs(CollisionKind.Doors)).FirstOrDefault(((Collider, Collider) p) => CollisionRules.Usable(p.Item1) && CollisionRules.Usable(p.Item2));
 		if (sample.Item1 != null)
 		{
 			sample.Item2.enabled = false;
 			sample.Item2.enabled = true;
 			bool kept = Physics.GetIgnoreCollision(sample.Item1, sample.Item2);
-			rules.Maintain(off);
+			rules.Maintain(off, force: true);
 			Check("pairs_reapplied_after_collider_toggle", Physics.GetIgnoreCollision(sample.Item1, sample.Item2), "unity kept it by itself=" + kept);
 		}
 		CollisionSync.TestOverride = CollisionFlags.Vanilla;
@@ -207,7 +234,7 @@ public sealed class CollisionSelfTest
 		{
 			all.AddRange(rules.Pairs((CollisionKind)i));
 		}
-		rules.Maintain(CollisionFlags.Vanilla);
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
 		bool cleared = true;
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
@@ -228,7 +255,7 @@ public sealed class CollisionSelfTest
 	private static void ExpectPairs(CollisionKind kind, bool present)
 	{
 		int n = CollisionRules.Instance.PairCount(kind);
-		if (CollisionRules.OriginalLoaded[(int)kind])
+		if (CollisionRules.OriginalActive(kind))
 		{
 			Check("pairs_" + kind + "_left_to_original_mod", n == 0, n + " pairs");
 		}
@@ -247,7 +274,7 @@ public sealed class CollisionSelfTest
 	private IEnumerator FakeBlockChecks(CollisionKind kind)
 	{
 		string name = kind.ToString().ToLowerInvariant();
-		if (CollisionRules.OriginalLoaded[(int)kind])
+		if (CollisionRules.OriginalActive(kind))
 		{
 			SelfTest.Line("INFO " + kind + " owned by the original mod; physical test skipped");
 			yield break;
@@ -280,14 +307,14 @@ public sealed class CollisionSelfTest
 		CollisionRules rules = CollisionRules.Instance;
 		Vector3 dir = new Vector3(b.x - a.x, 0f, b.y - a.y).normalized;
 		CollisionSync.TestOverride = CollisionFlags.Vanilla;
-		rules.Maintain(CollisionFlags.Vanilla);
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
 		yield return PointerSelfTest.Teleport(chef, a);
 		yield return PointerSelfTest.Push(body, dir, PushSeconds);
 		Vector2Int blocked = PointerSelfTest.Tile(LocalPlayers.Position(chef));
 		Check(name + ".on_blocks", blocked == a, "from " + a + " towards " + b + " ended on " + blocked);
 		CollisionFlags off = CollisionFlags.Vanilla.With(kind, false);
 		CollisionSync.TestOverride = off;
-		rules.Maintain(off);
+		rules.Maintain(off, force: true);
 		List<Collider> mine = new List<Collider>();
 		CollisionRules.AddSolid(mine, chef);
 		Check(name + ".off_pairs_ignored", mine.Count > 0 && mine.All((Collider c) => !CollisionRules.Usable(c) || Physics.GetIgnoreCollision(c, obstacle)), mine.Count + " chef collider(s)");
@@ -304,7 +331,7 @@ public sealed class CollisionSelfTest
 		yield return SelfTest.Shot("coll-" + name + "-off");
 		yield return PointerSelfTest.Teleport(chef, a);
 		CollisionSync.TestOverride = CollisionFlags.Vanilla;
-		rules.Maintain(CollisionFlags.Vanilla);
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
 		Check(name + ".on_again_restores", mine.All((Collider c) => !CollisionRules.Usable(c) || !Physics.GetIgnoreCollision(c, obstacle)));
 	}
 
@@ -315,18 +342,261 @@ public sealed class CollisionSelfTest
 		if (!FindLine(requireApplianceOnB: true, out Vector2Int a, out Vector2Int b, out Collider solid))
 		{
 			SelfTest.Line("INFO no appliance with a free tile in front of it in the same room; using a stand-in appliance");
-			yield return FakeBlockChecks(CollisionKind.Appliances);
+			yield return FakeBlockChecks(CollisionKind.Building);
 			yield break;
 		}
 		PlayerView chef = LocalPlayers.Local()[0];
 		Rigidbody body = FacingPatch.Body(LocalPlayers.Movement(chef));
 		if (body == null)
 		{
-			Check("appliances.rigidbody", ok: false, "no rigidbody on the local chef");
+			Check("building.appliance.rigidbody", ok: false, "no rigidbody on the local chef");
 			yield break;
 		}
 		SelfTest.Line("INFO appliance scenario " + a + " -> " + b + " (" + solid.name + ")");
-		yield return BlockAndPass(CollisionKind.Appliances, "appliances", chef, body, a, b, solid);
+		yield return BlockAndPass(CollisionKind.Building, "building.appliance", chef, body, a, b, solid);
+	}
+
+	// ---------------- building: walls ----------------
+
+	/// <summary>"Building" includes the walls: blocked when on, passable when off, chef kept on the map.</summary>
+	private IEnumerator WallChecks()
+	{
+		CollisionRules rules = CollisionRules.Instance;
+		if (!FindWall(out Vector2Int from, out Vector2Int to, out Collider wall))
+		{
+			Check("building.wall_scenario_found", ok: false, "no interior wall with free tiles on both sides");
+			yield break;
+		}
+		PlayerView chef = LocalPlayers.Local()[0];
+		Rigidbody body = FacingPatch.Body(LocalPlayers.Movement(chef));
+		if (body == null)
+		{
+			Check("building.wall_rigidbody", ok: false, "no rigidbody on the local chef");
+			yield break;
+		}
+		SelfTest.Line("INFO wall scenario " + from + " -> " + to + " (" + wall.name + ")");
+		PointerOptions.TestWalkThrough = false;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+		CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Building, false);
+		CollisionSync.TestOverride = off;
+		rules.Maintain(off, force: true);
+		List<Collider> building = new List<Collider>();
+		CollisionRules.BuildingColliders(building);
+		Check("building.walls_in_group", building.Contains(wall) && rules.Pairs(CollisionKind.Building).Any(((Collider, Collider) p) => p.Item2 == wall), building.Count + " building collider(s)");
+		Check("building.off_keeps_chef_on_map_flag", CollisionRules.BuildingOff);
+		yield return BlockAndPass(CollisionKind.Building, "building.wall", chef, body, from, to, wall);
+		CollisionSync.TestOverride = off;
+		rules.Maintain(off, force: true);
+		Bounds bounds = GameInfo.GetCurrentPlayableBounds(expand_slightly: false, contract_slightly: true);
+		body.position = new Vector3(bounds.max.x + 25f, 0f, bounds.max.z + 25f);
+		yield return new WaitForFixedUpdate();
+		yield return new WaitForFixedUpdate();
+		yield return new WaitForFixedUpdate();
+		Vector3 clamped = body.position;
+		Check("building.off_kept_in_playable_bounds", bounds.Contains(new Vector3(clamped.x, bounds.center.y, clamped.z)), "position=" + clamped + " bounds=" + bounds);
+		CollisionSync.TestOverride = CollisionFlags.Vanilla;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		Check("building.on_clears_map_flag", !CollisionRules.BuildingOff);
+		yield return PointerSelfTest.Teleport(chef, from);
+		PointerOptions.TestWalkThrough = null;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+	}
+
+	/// <summary>Door panels belong to the door group only: building off leaves doors solid.</summary>
+	private IEnumerator DoorPartsChecks()
+	{
+		CollisionRules rules = CollisionRules.Instance;
+		HashSet<Collider> doorParts = new HashSet<Collider>();
+		foreach (DoorController door in UnityEngine.Object.FindObjectsOfType<DoorController>())
+		{
+			if (door.Collider != null)
+			{
+				doorParts.Add(door.Collider);
+			}
+			foreach (Collider c in door.GetComponentsInChildren<Collider>(includeInactive: true))
+			{
+				doorParts.Add(c);
+			}
+		}
+		if (doorParts.Count == 0)
+		{
+			SelfTest.Line("INFO no doors in this scene; door/building separation skipped");
+			yield break;
+		}
+		PointerOptions.TestWalkThrough = false;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+		CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Building, false);
+		CollisionSync.TestOverride = off;
+		rules.Maintain(off, force: true);
+		int inBuilding = rules.Pairs(CollisionKind.Building).Count(((Collider, Collider) p) => doorParts.Contains(p.Item1) || doorParts.Contains(p.Item2));
+		List<Collider> mine = new List<Collider>();
+		CollisionRules.AddSolid(mine, LocalPlayers.Local()[0]);
+		int ignored = 0;
+		foreach (Collider d in doorParts)
+		{
+			foreach (Collider c in mine)
+			{
+				if (CollisionRules.Usable(c) && CollisionRules.Usable(d) && Physics.GetIgnoreCollision(c, d))
+				{
+					ignored++;
+				}
+			}
+		}
+		Check("building.door_parts_not_in_group", inBuilding == 0, inBuilding + " door pair(s) in the building group");
+		Check("building.off_doors_still_solid", ignored == 0, ignored + " chef-door pair(s) ignored");
+		CollisionSync.TestOverride = CollisionFlags.Vanilla;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		PointerOptions.TestWalkThrough = null;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+	}
+
+	// ---------------- restore of inactive colliders ----------------
+
+	/// <summary>A pair whose collider is inactive when its group is switched on is restored once the collider is active again.</summary>
+	private IEnumerator PendingRestoreChecks()
+	{
+		CollisionRules rules = CollisionRules.Instance;
+		List<Collider> mine = new List<Collider>();
+		CollisionRules.AddSolid(mine, LocalPlayers.Local()[0]);
+		mine.RemoveAll((Collider c) => !CollisionRules.Usable(c));
+		GameObject go = new GameObject("FreeBuild CollisionTest pending");
+		Fakes.Add(go);
+		go.transform.position = new Vector3(0f, -60f, 0f);
+		BoxCollider box = go.AddComponent<BoxCollider>();
+		CollisionRules.TestFakes[(int)CollisionKind.Building].Add(box);
+		CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Building, false);
+		CollisionSync.TestOverride = off;
+		rules.Maintain(off, force: true);
+		Check("pending.ignored_while_off", mine.Count > 0 && mine.All((Collider c) => Physics.GetIgnoreCollision(c, box)), mine.Count + " chef collider(s)");
+		box.enabled = false;
+		CollisionSync.TestOverride = CollisionFlags.Vanilla;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		Check("pending.inactive_pair_kept", rules.PendingWith(box) == mine.Count && rules.PairCount(CollisionKind.Building) == 0, "pending=" + rules.PendingWith(box));
+		yield return null;
+		box.enabled = true;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		Check("pending.restored_when_active_again", rules.PendingWith(box) == 0 && mine.All((Collider c) => !Physics.GetIgnoreCollision(c, box)), "pending=" + rules.PendingWith(box));
+		// Off again while pending: the group claims the pair back instead of restoring it.
+		rules.Maintain(off, force: true);
+		box.enabled = false;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		rules.Maintain(off, force: true);
+		box.enabled = true;
+		rules.Maintain(off, force: true);
+		Check("pending.claimed_when_off_again", rules.PendingWith(box) == 0 && mine.All((Collider c) => Physics.GetIgnoreCollision(c, box)), "pending=" + rules.PendingWith(box));
+		CollisionSync.TestOverride = CollisionFlags.Vanilla;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		Check("pending.final_restore", rules.PendingWith(box) == 0 && mine.All((Collider c) => !Physics.GetIgnoreCollision(c, box)));
+	}
+
+	/// <summary>
+	/// Review scenario: vanilla disables the front door's closed-blocker by day; door collision is
+	/// switched back on meanwhile; at night the blocker must stop the chef again.
+	/// </summary>
+	private IEnumerator ExteriorBlockerChecks()
+	{
+		CollisionRules rules = CollisionRules.Instance;
+		if (CollisionRules.OriginalActive(CollisionKind.Doors))
+		{
+			SelfTest.Line("INFO doors owned by the original mod; blocker test skipped");
+			yield break;
+		}
+		DoorController door = UnityEngine.Object.FindObjectsOfType<DoorController>().FirstOrDefault((DoorController d) => d != null && d.IsExternal && d.Collider != null && d.Collider.gameObject.activeInHierarchy);
+		if (door == null)
+		{
+			SelfTest.Line("INFO no front door blocker in this scene; blocker test skipped");
+			yield break;
+		}
+		Collider blocker = door.Collider;
+		bool wasEnabled = blocker.enabled;
+		List<Collider> mine = new List<Collider>();
+		CollisionRules.AddSolid(mine, LocalPlayers.Local()[0]);
+		mine.RemoveAll((Collider c) => !CollisionRules.Usable(c));
+		PointerOptions.TestWalkThrough = false;
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+		try
+		{
+			blocker.enabled = true;
+			CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Doors, false);
+			CollisionSync.TestOverride = off;
+			rules.Maintain(off, force: true);
+			bool ignoredOff = mine.Count > 0 && mine.All((Collider c) => Physics.GetIgnoreCollision(c, blocker));
+			blocker.enabled = false; // day: vanilla opens the front door
+			CollisionSync.TestOverride = CollisionFlags.Vanilla;
+			rules.Maintain(CollisionFlags.Vanilla, force: true);
+			blocker.enabled = true; // night: closed again
+			rules.Maintain(CollisionFlags.Vanilla, force: true);
+			bool solidAgain = mine.All((Collider c) => !Physics.GetIgnoreCollision(c, blocker));
+			Check("doors.blocker_ignored_when_off", ignoredOff, mine.Count + " chef collider(s)");
+			Check("doors.blocker_solid_after_on_while_disabled", solidAgain && rules.PendingWith(blocker) == 0, "pending=" + rules.PendingWith(blocker));
+		}
+		finally
+		{
+			blocker.enabled = wasEnabled;
+			PointerOptions.TestWalkThrough = null;
+		}
+		LocalPointer.Instance?.MaintainWalkThrough(force: true);
+		yield break;
+	}
+
+	/// <summary>Switching walk-through off must not make doors / walls solid while their shared group is off.</summary>
+	private IEnumerator WalkThroughHandoverChecks()
+	{
+		CollisionRules rules = CollisionRules.Instance;
+		LocalPointer lp = LocalPointer.Instance;
+		if (lp == null)
+		{
+			SelfTest.Line("INFO no local pointer; walk-through handover skipped");
+			yield break;
+		}
+		CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Doors, false).With(CollisionKind.Building, false);
+		CollisionSync.TestOverride = off;
+		rules.Maintain(off, force: true);
+		PointerOptions.TestWalkThrough = true;
+		lp.MaintainWalkThrough(force: true);
+		int walkPairs = lp.WallPairsIgnored;
+		PointerOptions.TestWalkThrough = false;
+		lp.MaintainWalkThrough(force: true);
+		List<(Collider, Collider)> held = rules.Pairs(CollisionKind.Doors).Concat(rules.Pairs(CollisionKind.Building)).Where(((Collider, Collider) p) => CollisionRules.Usable(p.Item1) && CollisionRules.Usable(p.Item2)).ToList();
+		int lost = held.Count(((Collider, Collider) p) => !Physics.GetIgnoreCollision(p.Item1, p.Item2));
+		Check("walk_off_keeps_shared_pairs", lost == 0, lost + " of " + held.Count + " shared pair(s) made solid (walk pairs " + walkPairs + ")");
+		CollisionSync.TestOverride = CollisionFlags.Vanilla;
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
+		int still = held.Count(((Collider, Collider) p) => Physics.GetIgnoreCollision(p.Item1, p.Item2));
+		Check("walk_off_then_on_restores", still == 0, still + " pair(s) still ignored");
+		PointerOptions.TestWalkThrough = null;
+		lp.MaintainWalkThrough(force: true);
+	}
+
+	private static bool FindWall(out Vector2Int from, out Vector2Int to, out Collider collider)
+	{
+		from = default(Vector2Int);
+		to = default(Vector2Int);
+		collider = null;
+		TileManager tiles = PointerNet.GameWorld?.GetExistingSystem<TileManager>();
+		LayoutView layout = UnityEngine.Object.FindObjectsOfType<LayoutView>().FirstOrDefault((LayoutView v) => v != null && v.IsInitialised && v.Builder?.Walls != null);
+		if (tiles == null || layout == null)
+		{
+			return false;
+		}
+		HashSet<Vector2Int> interior = PointerSelfTest.InteriorTiles();
+		foreach (Wall wall in layout.Builder.Walls)
+		{
+			if (wall.IsExternal || wall.Collider == null || !CollisionRules.Usable(wall.Collider))
+			{
+				continue;
+			}
+			Vector2Int a = new Vector2Int(Mathf.RoundToInt(wall.Tile1.x), Mathf.RoundToInt(wall.Tile1.y));
+			Vector2Int b = new Vector2Int(Mathf.RoundToInt(wall.Tile2.x), Mathf.RoundToInt(wall.Tile2.y));
+			if (interior.Contains(a) && interior.Contains(b) && PointerSelfTest.Free(tiles, a) && PointerSelfTest.Free(tiles, b) && Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1)
+			{
+				from = a;
+				to = b;
+				collider = wall.Collider;
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// ---------------- doors ----------------
@@ -334,13 +604,13 @@ public sealed class CollisionSelfTest
 	private IEnumerator DoorChecks()
 	{
 		CollisionRules rules = CollisionRules.Instance;
-		if (CollisionRules.OriginalLoaded[(int)CollisionKind.Doors])
+		if (CollisionRules.OriginalActive(CollisionKind.Doors))
 		{
 			SelfTest.Line("INFO doors owned by the original mod (" + CollisionRules.OriginalNames[(int)CollisionKind.Doors] + "); swing test skipped");
 			yield break;
 		}
 		CollisionSync.TestOverride = CollisionFlags.Vanilla;
-		rules.Maintain(CollisionFlags.Vanilla);
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
 		yield return new WaitForSecondsRealtime(0.5f);
 		if (!FindDoor(out DoorController door, out Vector2Int t1, out Vector2Int t2, out bool tilesFree))
 		{
@@ -359,7 +629,7 @@ public sealed class CollisionSelfTest
 		CollisionFlags off = CollisionFlags.Vanilla.With(CollisionKind.Doors, false);
 		CollisionSync.TestOverride = off;
 		yield return new WaitForSecondsRealtime(0.5f);
-		rules.Maintain(off);
+		rules.Maintain(off, force: true);
 		DoorSwing.Entry entry = rules.Doors.Entries.FirstOrDefault((DoorSwing.Entry e) => e.Door == door);
 		Check("doors.taken_over", entry != null && entry.CanSwing && entry.HasPose, entry == null ? "no entry" : ("swing=" + entry.CanSwing + " pose=" + entry.HasPose));
 		if (entry == null)
@@ -407,7 +677,7 @@ public sealed class CollisionSelfTest
 		Check("doors.vanilla_spring_back", Mathf.Abs(hinge.spring.targetPosition - rest.targetPosition) < 0.5f && Mathf.Abs(hinge.spring.spring - rest.spring) < 0.01f && hinge.useSpring == restUse, "target=" + hinge.spring.targetPosition + " vs " + rest.targetPosition);
 		Check("doors.material_back", !entry.Ghosted);
 		CollisionSync.TestOverride = CollisionFlags.Vanilla;
-		rules.Maintain(CollisionFlags.Vanilla);
+		rules.Maintain(CollisionFlags.Vanilla, force: true);
 		yield return new WaitForSecondsRealtime(0.5f);
 		Check("doors.on_releases_all", rules.Doors.Entries.Count == 0 && rules.PairCount(CollisionKind.Doors) == 0);
 		Check("doors.on_collides_again", entry.Colliders.All((Collider d) => !CollisionRules.Usable(d) || mine.All((Collider c) => !CollisionRules.Usable(c) || !Physics.GetIgnoreCollision(c, d) || WalkOwns((c, d)))));

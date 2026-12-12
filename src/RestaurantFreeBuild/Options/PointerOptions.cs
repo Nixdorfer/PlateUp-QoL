@@ -85,10 +85,12 @@ public static class PointerOptions
 	/// </summary>
 	public static Action<CollisionKind, bool> CollisionOptionChanged;
 
-	/// <summary>Original collision mods found at registration (shown as an info line).</summary>
-	public static Func<string> CollisionOriginalsInfo;
+	/// <summary>Original collision mods found at registration (info line in the given language, null = none).</summary>
+	public static Func<PointerL10n.Lang, string> CollisionOriginalsInfo;
 
 	private static bool SuppressCollisionCallback;
+
+	private static readonly CallbackDedupe CollisionDedupe = new CallbackDedupe();
 
 	/// <summary>The stored collision option, or null when PreferenceSystem is missing.</summary>
 	public static bool? GetCollisionPref(CollisionKind kind)
@@ -153,7 +155,7 @@ public static class PointerOptions
 			return;
 		}
 		int i = Array.IndexOf(CollisionMath.OptionKeys, key);
-		if (i < 0)
+		if (i < 0 || !CollisionDedupe.Accept(key, collide, Time.frameCount))
 		{
 			return;
 		}
@@ -186,6 +188,34 @@ public static class PointerOptions
 			Available = false;
 			Debug.LogWarning("[FreeBuild] PreferenceSystem not available, pointer options use defaults: " + ex.GetType().Name + ": " + ex.Message);
 		}
+	}
+
+	/// <summary>Self-test: the text of the first label / info line registered under <paramref name="key"/>, or null.</summary>
+	public static string MenuText(string key)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.TextOf(key);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>Self-test: re-labels the menu in <paramref name="lang"/> (the next periodic refresh puts the game language back).</summary>
+	public static void TestRelabel(PointerL10n.Lang lang)
+	{
+		if (!Available)
+		{
+			return;
+		}
+		BuiltFor = lang;
+		Backend.Relabel(lang);
 	}
 
 	/// <summary>Re-labels the option menu when the game language changes (call periodically).</summary>
@@ -255,7 +285,8 @@ public static class PointerOptions
 			Info,
 			Toggle,
 			Arm,
-			Collision
+			Collision,
+			Originals
 		}
 
 		private struct Spec
@@ -296,10 +327,9 @@ public static class PointerOptions
 				Add(Kind.Collision, key, lang);
 			}
 			Add(Kind.Info, "collInfo", lang);
-			string originals = CollisionOriginalsInfo?.Invoke();
-			if (!string.IsNullOrEmpty(originals))
+			if (!string.IsNullOrEmpty(CollisionOriginalsInfo?.Invoke(lang)))
 			{
-				Manager.AddInfo(originals);
+				Add(Kind.Originals, "collOriginal", lang);
 			}
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
 		}
@@ -314,6 +344,9 @@ public static class PointerOptions
 				break;
 			case Kind.Info:
 				Manager.AddInfo(PointerL10n.T(key, lang));
+				break;
+			case Kind.Originals:
+				Manager.AddInfo(CollisionOriginalsInfo?.Invoke(lang) ?? "");
 				break;
 			case Kind.Toggle:
 				Manager.AddOption(key, DefaultFor(key), new bool[2] { false, true }, ToggleStrings(key, lang));
@@ -391,7 +424,7 @@ public static class PointerOptions
 				"collisionPlayers" => "collPlayers",
 				"collisionCustomers" => "collCustomers",
 				"collisionDoors" => "collDoors",
-				"collisionAppliances" => "collAppliances",
+				"collisionBuilding" => "collBuilding",
 				_ => key,
 			};
 		}
@@ -455,6 +488,9 @@ public static class PointerOptions
 				case Kind.Info:
 					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, PointerL10n.T(spec.Key, lang));
 					break;
+				case Kind.Originals:
+					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, CollisionOriginalsInfo?.Invoke(lang) ?? "");
+					break;
 				case Kind.Toggle:
 				case Kind.Collision:
 					ReplaceStrings(data, ToggleStrings(spec.Key, lang));
@@ -464,6 +500,25 @@ public static class PointerOptions
 					break;
 				}
 			}
+		}
+
+		public static string TextOf(string key)
+		{
+			if (TopLevel == null)
+			{
+				return null;
+			}
+			foreach ((int index, Spec spec) in Elements)
+			{
+				if (spec.Key != key || index < 0 || index >= TopLevel.Count)
+				{
+					continue;
+				}
+				object tuple = TopLevel[index];
+				object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+				return data?.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(data) as string;
+			}
+			return null;
 		}
 
 		private static void ReplaceStrings(object optionData, string[] strings)

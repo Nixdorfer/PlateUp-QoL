@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Kitchen;
+using Kitchen.Layouts;
 using RestaurantFreeBuild.Pointer;
 using UnityEngine;
 
@@ -10,17 +11,26 @@ namespace RestaurantFreeBuild.Collision;
 /// Applies the shared <see cref="CollisionFlags"/> to this machine's physics. Every group that is off
 /// is done with <c>Physics.IgnoreCollision</c> between the chefs' colliders and the other group's
 /// colliders (never by disabling colliders, so vanilla's own collider switching keeps working and
-/// switching back on restores exactly the vanilla state). Pairs are re-applied every
-/// <see cref="ScanInterval"/> because Unity forgets them when a collider is deactivated. Nothing
-/// is scanned while every group is on (the default).
+/// switching back on restores exactly the vanilla state). Pairs are checked every
+/// <see cref="ScanInterval"/> (building: every <see cref="BuildingScanInterval"/>) and only
+/// re-applied when Unity no longer ignores them. A pair whose collider is inactive when its group is
+/// switched back on is restored as soon as the collider is active again. Nothing is scanned while
+/// every group is on (the default).
+///
+/// Building = appliances / furniture and the restaurant's walls, hatches and illusion walls (door
+/// panels belong to the door group). With building collision off the chefs are kept inside the
+/// playable area like with "walk through walls".
 ///
 /// Reimplements (credited in README): No Teammate Collision (Workshop 3840849184), No Customer
 /// Collision (3662813991) and Doors Get Out Of My Way (3818556776, see <see cref="DoorSwing"/>).
-/// If one of those mods is still loaded it owns its group and this class leaves that group alone.
+/// If one of those mods is still loaded and active it runs its group and this class leaves that
+/// group alone (the host shares it as off, see <see cref="CollisionSession.Shared"/>).
 /// </summary>
 public sealed class CollisionRules : MonoBehaviour
 {
 	public const float ScanInterval = 0.25f;
+
+	public const float BuildingScanInterval = 1f;
 
 	public static CollisionRules Instance;
 
@@ -51,9 +61,23 @@ public sealed class CollisionRules : MonoBehaviour
 		new List<Collider>()
 	};
 
+	/// <summary>Pairs switched back on while a collider was inactive: restored once it is active again (value = group).</summary>
+	private readonly Dictionary<(Collider, Collider), CollisionKind> PendingRestore = new Dictionary<(Collider, Collider), CollisionKind>();
+
+	private readonly List<Collider> BuildingCache = new List<Collider>();
+
+	private readonly bool[] Want = new bool[CollisionFlags.Count];
+
 	private CollisionFlags Applied = CollisionFlags.Vanilla;
 
 	private float NextScan;
+
+	private float NextBuildingScan;
+
+	/// <summary>NoTeammateCollision's config.json: false = "Disabled" / Enabled false.</summary>
+	private static bool TeammateConfigActive = true;
+
+	private static bool TeammateServiceOnly;
 
 	private static bool EnsureHooked;
 
@@ -64,6 +88,22 @@ public sealed class CollisionRules : MonoBehaviour
 	public CollisionFlags AppliedFlags => Applied;
 
 	public int PairCount(CollisionKind kind) => Ignored[(int)kind].Count;
+
+	public int PendingCount => PendingRestore.Count;
+
+	/// <summary>Self-test: pending pairs that involve <paramref name="c"/>.</summary>
+	public int PendingWith(Collider c)
+	{
+		int n = 0;
+		foreach ((Collider a, Collider b) in PendingRestore.Keys)
+		{
+			n += a == c || b == c ? 1 : 0;
+		}
+		return n;
+	}
+
+	/// <summary>Building collision is off here: keep the local chefs inside the playable area.</summary>
+	public static bool BuildingOff => Instance != null && Instance.Want[(int)CollisionKind.Building];
 
 	/// <summary>Pairs currently ignored for a group (self-test).</summary>
 	public List<(Collider, Collider)> Pairs(CollisionKind kind) => new List<(Collider, Collider)>(Ignored[(int)kind]);
@@ -119,13 +159,75 @@ public sealed class CollisionRules : MonoBehaviour
 			{
 				OriginalLoaded[(int)kind.Value] = true;
 				OriginalNames[(int)kind.Value] = name;
-				Debug.LogWarning("[FreeBuild] Collision: original mod " + name + " is loaded. It keeps " + kind.Value + " collision off on its own; the " + kind.Value + " option of Restaurant Free Build is ignored while it is installed (unsubscribe it to use the option).");
+				if (kind.Value == CollisionKind.Players)
+				{
+					ReadTeammateConfig();
+				}
+				Debug.LogWarning("[FreeBuild] Collision: original mod " + name + " is loaded" + (kind.Value == CollisionKind.Players ? " (config: " + (TeammateConfigActive ? (TeammateServiceOnly ? "ServiceOnly" : "Always") : "Disabled") + ")" : "") + ". While it is active it runs " + kind.Value + " collision and the " + kind.Value + " option of Restaurant Free Build is not applied on this machine.");
 			}
 		}
 	}
 
+	/// <summary>Same file and defaults as NoTeammateCollision's own ModConfig.</summary>
+	private static void ReadTeammateConfig()
+	{
+		try
+		{
+			string mods = KitchenMods.FolderModSource.ModsFolder;
+			string path = System.IO.Path.Combine(mods, "NoTeammateCollision", "config.json");
+			if (!System.IO.File.Exists(path))
+			{
+				path = System.IO.Path.Combine(mods, "NoTeammateCollision.config.json");
+			}
+			if (!System.IO.File.Exists(path))
+			{
+				return;
+			}
+			TeammateConfig cfg = JsonUtility.FromJson<TeammateConfig>(System.IO.File.ReadAllText(path));
+			if (cfg != null)
+			{
+				CollisionMath.TeammateMode(cfg.Enabled, cfg.Mode, out TeammateConfigActive, out TeammateServiceOnly);
+			}
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Collision: could not read NoTeammateCollision config, assuming active: " + ex.Message);
+		}
+	}
+
+	[Serializable]
+	private sealed class TeammateConfig
+	{
+		public bool Enabled = true;
+
+		public string Mode = "Always";
+	}
+
+	/// <summary>Is the original mod of this group loaded and running its group right now (on this machine)?</summary>
+	public static bool OriginalActive(CollisionKind kind)
+	{
+		if (!OriginalLoaded[(int)kind])
+		{
+			return false;
+		}
+		if (kind != CollisionKind.Players)
+		{
+			return true;
+		}
+		bool prep;
+		try
+		{
+			prep = GameInfo.IsPreparationTime;
+		}
+		catch
+		{
+			prep = false;
+		}
+		return CollisionMath.TeammateActive(TeammateConfigActive, TeammateServiceOnly, prep);
+	}
+
 	/// <summary>Info line for the options menu, or null when no original mod is loaded.</summary>
-	public static string OriginalsInfo()
+	public static string OriginalsInfo(PointerL10n.Lang lang)
 	{
 		DetectOriginals();
 		List<string> names = new List<string>();
@@ -136,7 +238,7 @@ public sealed class CollisionRules : MonoBehaviour
 				names.Add(OriginalNames[i]);
 			}
 		}
-		return names.Count == 0 ? null : UiText.Format("ptr.collOriginal", string.Join(", ", names));
+		return names.Count == 0 ? null : string.Format(PointerL10n.T("collOriginal", lang), string.Join(", ", names));
 	}
 
 	private void Awake()
@@ -154,7 +256,7 @@ public sealed class CollisionRules : MonoBehaviour
 			{
 				Maintain(flags);
 			}
-			Doors.Update(CollisionMath.WantIgnored(flags, CollisionKind.Doors, OriginalLoaded[(int)CollisionKind.Doors]), Time.realtimeSinceStartup);
+			Doors.Update(Want[(int)CollisionKind.Doors], Time.realtimeSinceStartup);
 		}
 		catch (Exception ex)
 		{
@@ -172,7 +274,11 @@ public sealed class CollisionRules : MonoBehaviour
 	{
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
-			Restore((CollisionKind)i);
+			Want[i] = false;
+		}
+		for (int i = 0; i < CollisionFlags.Count; i++)
+		{
+			Restore((CollisionKind)i, handover: false);
 		}
 		Doors.ReleaseAll();
 		if (Instance == this)
@@ -181,29 +287,38 @@ public sealed class CollisionRules : MonoBehaviour
 		}
 	}
 
-	/// <summary>Brings this machine's physics in line with <paramref name="flags"/> (also used by the self-test).</summary>
-	public void Maintain(CollisionFlags flags)
+	/// <summary>Brings this machine's physics in line with <paramref name="flags"/> (also used by the self-test; <paramref name="force"/> = rescan the building now).</summary>
+	public void Maintain(CollisionFlags flags, bool force = false)
 	{
+		bool changed = force || !flags.Equals(Applied);
 		Applied = flags;
-		NextScan = Time.unscaledTime + ScanInterval;
-		bool[] want = new bool[CollisionFlags.Count];
+		float now = Time.unscaledTime;
+		NextScan = now + ScanInterval;
+		bool[] active = new bool[CollisionFlags.Count];
 		bool any = false;
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
-			want[i] = CollisionMath.WantIgnored(flags, (CollisionKind)i, OriginalLoaded[i]);
-			any |= want[i];
+			active[i] = OriginalActive((CollisionKind)i);
+			Want[i] = CollisionMath.WantIgnored(flags, (CollisionKind)i, active[i]);
+			any |= Want[i];
 		}
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
-			if (!want[i])
+			if (!Want[i])
 			{
-				Restore((CollisionKind)i);
+				// An original mod that just became active keeps these pairs ignored itself.
+				Restore((CollisionKind)i, handover: active[i]);
 			}
 		}
-		if (!any)
+		if (any)
 		{
-			return;
+			Apply(now, changed);
 		}
+		ProcessPending();
+	}
+
+	private void Apply(float now, bool changed)
+	{
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
 			// Destroyed customers / appliances leave dead pairs behind.
@@ -214,7 +329,7 @@ public sealed class CollisionRules : MonoBehaviour
 		{
 			return;
 		}
-		if (want[(int)CollisionKind.Players])
+		if (Want[(int)CollisionKind.Players])
 		{
 			List<List<Collider>> chefs = new List<List<Collider>>(players);
 			if (TestFakes[(int)CollisionKind.Players].Count > 0)
@@ -230,7 +345,7 @@ public sealed class CollisionRules : MonoBehaviour
 			}
 		}
 		List<Collider> others = new List<Collider>();
-		if (want[(int)CollisionKind.Customers])
+		if (Want[(int)CollisionKind.Customers])
 		{
 			others.Clear();
 			foreach (CustomerView view in FindObjectsOfType<CustomerView>())
@@ -240,23 +355,70 @@ public sealed class CollisionRules : MonoBehaviour
 			others.AddRange(TestFakes[(int)CollisionKind.Customers]);
 			IgnoreWithPlayers(CollisionKind.Customers, players, others);
 		}
-		if (want[(int)CollisionKind.Doors])
+		if (Want[(int)CollisionKind.Doors])
 		{
 			others.Clear();
 			Doors.CollectColliders(others, Time.realtimeSinceStartup);
 			others.AddRange(TestFakes[(int)CollisionKind.Doors]);
 			IgnoreWithPlayers(CollisionKind.Doors, players, others);
 		}
-		if (want[(int)CollisionKind.Appliances])
+		if (Want[(int)CollisionKind.Building] && (changed || now >= NextBuildingScan || TestFakes[(int)CollisionKind.Building].Count > 0))
 		{
-			others.Clear();
-			foreach (ApplianceView view in FindObjectsOfType<ApplianceView>())
-			{
-				AddSolid(others, view);
-			}
-			others.AddRange(TestFakes[(int)CollisionKind.Appliances]);
-			IgnoreWithPlayers(CollisionKind.Appliances, players, others);
+			// Hundreds of colliders on a big restaurant: scanned once a second, not every 0.25 s.
+			NextBuildingScan = now + BuildingScanInterval;
+			BuildingColliders(BuildingCache);
+			BuildingCache.AddRange(TestFakes[(int)CollisionKind.Building]);
+			IgnoreWithPlayers(CollisionKind.Building, players, BuildingCache);
 		}
+	}
+
+	/// <summary>Appliances / furniture plus walls, hatches and illusion walls; door parts are left to the door group.</summary>
+	public static void BuildingColliders(List<Collider> list)
+	{
+		list.Clear();
+		foreach (ApplianceView view in FindObjectsOfType<ApplianceView>())
+		{
+			AddSolid(list, view);
+		}
+		HashSet<Collider> doorParts = new HashSet<Collider>();
+		foreach (DoorController door in FindObjectsOfType<DoorController>())
+		{
+			if (door == null)
+			{
+				continue;
+			}
+			if (door.Collider != null)
+			{
+				doorParts.Add(door.Collider);
+			}
+			foreach (Collider c in door.GetComponentsInChildren<Collider>(includeInactive: true))
+			{
+				doorParts.Add(c);
+			}
+		}
+		foreach (Collider c in LocalPointer.WallColliders())
+		{
+			if (c != null && !doorParts.Contains(c) && !IsDoorPart(c))
+			{
+				list.Add(c);
+			}
+		}
+	}
+
+	private static bool IsDoorPart(Collider c)
+	{
+		for (Transform t = c.transform; t != null; t = t.parent)
+		{
+			if (t.GetComponent<DoorController>() != null)
+			{
+				return true;
+			}
+			if (t.GetComponent<LayoutView>() != null)
+			{
+				return false;
+			}
+		}
+		return false;
 	}
 
 	/// <summary>Non-trigger colliders of every chef (local and remote), one list per chef.</summary>
@@ -318,14 +480,27 @@ public sealed class CollisionRules : MonoBehaviour
 				{
 					continue;
 				}
-				Physics.IgnoreCollision(x, y, ignore: true);
+				// Only touch PhysX when Unity does not ignore the pair yet (new collider, or it was reset).
+				if (!Physics.GetIgnoreCollision(x, y))
+				{
+					Physics.IgnoreCollision(x, y, ignore: true);
+				}
 				set.Add((x, y));
+				if (PendingRestore.Count > 0)
+				{
+					PendingRestore.Remove((x, y));
+				}
 			}
 		}
 	}
 
-	/// <summary>Switches a group back on: every pair this class ignored collides again (unless another group or walk-through still wants it ignored).</summary>
-	private void Restore(CollisionKind kind)
+	/// <summary>
+	/// Switches a group back on: every pair this class ignored collides again, unless another group or
+	/// walk-through still wants it ignored. Pairs with an inactive collider wait in
+	/// <see cref="PendingRestore"/>. <paramref name="handover"/>: an original mod took the group over
+	/// and keeps the pairs ignored, so only the records are dropped.
+	/// </summary>
+	private void Restore(CollisionKind kind, bool handover)
 	{
 		HashSet<(Collider, Collider)> set = Ignored[(int)kind];
 		if (set.Count == 0)
@@ -334,26 +509,83 @@ public sealed class CollisionRules : MonoBehaviour
 		}
 		foreach ((Collider a, Collider b) in set)
 		{
-			if (!Usable(a) || !Usable(b) || StillWanted(kind, a, b))
+			if (handover || a == null || b == null || HeldByOther(kind, a, b))
 			{
 				continue;
 			}
-			Physics.IgnoreCollision(a, b, ignore: false);
+			if (Usable(a) && Usable(b))
+			{
+				Physics.IgnoreCollision(a, b, ignore: false);
+			}
+			else
+			{
+				PendingRestore[(a, b)] = kind;
+			}
 		}
 		set.Clear();
 	}
 
-	private bool StillWanted(CollisionKind kind, Collider a, Collider b)
+	/// <summary>Restores pending pairs whose colliders are active again (each Maintain).</summary>
+	private void ProcessPending()
+	{
+		if (PendingRestore.Count == 0)
+		{
+			return;
+		}
+		List<(Collider, Collider)> done = new List<(Collider, Collider)>();
+		foreach (KeyValuePair<(Collider, Collider), CollisionKind> kv in PendingRestore)
+		{
+			(Collider a, Collider b) = kv.Key;
+			if (a == null || b == null)
+			{
+				done.Add(kv.Key);
+				continue;
+			}
+			if (Want[(int)kv.Value])
+			{
+				continue; // its group is off again: IgnoreAll claims it once the collider is active
+			}
+			if (HeldByOther(kv.Value, a, b))
+			{
+				done.Add(kv.Key);
+				continue;
+			}
+			if (Usable(a) && Usable(b))
+			{
+				Physics.IgnoreCollision(a, b, ignore: false);
+				done.Add(kv.Key);
+			}
+		}
+		foreach ((Collider, Collider) p in done)
+		{
+			PendingRestore.Remove(p);
+		}
+	}
+
+	private bool HeldByOther(CollisionKind kind, Collider a, Collider b)
 	{
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
-			if (i != (int)kind && CollisionMath.WantIgnored(Applied, (CollisionKind)i, OriginalLoaded[i]) && (Ignored[i].Contains((a, b)) || Ignored[i].Contains((b, a))))
+			if (i != (int)kind && Want[i] && (Ignored[i].Contains((a, b)) || Ignored[i].Contains((b, a))))
 			{
 				return true;
 			}
 		}
 		LocalPointer lp = LocalPointer.Instance;
 		return lp != null && (lp.WalkThroughOwns(a, b) || lp.WalkThroughOwns(b, a));
+	}
+
+	/// <summary>True when a group that is off right now keeps this pair ignored (walk-through must not restore it).</summary>
+	public bool Holds(Collider a, Collider b)
+	{
+		for (int i = 0; i < CollisionFlags.Count; i++)
+		{
+			if (Want[i] && (Ignored[i].Contains((a, b)) || Ignored[i].Contains((b, a))))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/// <summary>Self-test: is the pair currently ignored by Unity?</summary>

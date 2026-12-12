@@ -11,8 +11,8 @@ public enum CollisionKind
 	Customers = 1,
 	/// <summary>Chef vs door panels (doors swing out of the way when off).</summary>
 	Doors = 2,
-	/// <summary>Chef vs appliances / furniture ("buildings"). Walls are not part of it.</summary>
-	Appliances = 3
+	/// <summary>Chef vs the building: appliances / furniture and walls, hatches, illusion walls (not door panels).</summary>
+	Building = 3
 }
 
 /// <summary>
@@ -29,17 +29,17 @@ public struct CollisionFlags : IEquatable<CollisionFlags>
 
 	public bool Doors;
 
-	public bool Appliances;
+	public bool Building;
 
 	public static CollisionFlags Vanilla => new CollisionFlags
 	{
 		Players = true,
 		Customers = true,
 		Doors = true,
-		Appliances = true
+		Building = true
 	};
 
-	public bool IsVanilla => Players && Customers && Doors && Appliances;
+	public bool IsVanilla => Players && Customers && Doors && Building;
 
 	public bool Get(CollisionKind kind)
 	{
@@ -48,7 +48,7 @@ public struct CollisionFlags : IEquatable<CollisionFlags>
 			CollisionKind.Players => Players,
 			CollisionKind.Customers => Customers,
 			CollisionKind.Doors => Doors,
-			CollisionKind.Appliances => Appliances,
+			CollisionKind.Building => Building,
 			_ => true,
 		};
 	}
@@ -67,8 +67,8 @@ public struct CollisionFlags : IEquatable<CollisionFlags>
 		case CollisionKind.Doors:
 			f.Doors = collide;
 			break;
-		case CollisionKind.Appliances:
-			f.Appliances = collide;
+		case CollisionKind.Building:
+			f.Building = collide;
 			break;
 		}
 		return f;
@@ -107,12 +107,12 @@ public struct CollisionFlags : IEquatable<CollisionFlags>
 
 	public bool Equals(CollisionFlags o)
 	{
-		return Players == o.Players && Customers == o.Customers && Doors == o.Doors && Appliances == o.Appliances;
+		return Players == o.Players && Customers == o.Customers && Doors == o.Doors && Building == o.Building;
 	}
 
 	public override bool Equals(object obj) => obj is CollisionFlags o && Equals(o);
 
-	public override int GetHashCode() => (Players ? 1 : 0) | (Customers ? 2 : 0) | (Doors ? 4 : 0) | (Appliances ? 8 : 0);
+	public override int GetHashCode() => (Players ? 1 : 0) | (Customers ? 2 : 0) | (Doors ? 4 : 0) | (Building ? 8 : 0);
 
 	public override string ToString() => Encode();
 }
@@ -138,7 +138,7 @@ public static class CollisionMath
 	public const float DefaultOpenAngle = 70f;
 
 	/// <summary>Option keys, in <see cref="CollisionKind"/> order.</summary>
-	public static readonly string[] OptionKeys = new string[CollisionFlags.Count] { "collisionPlayers", "collisionCustomers", "collisionDoors", "collisionAppliances" };
+	public static readonly string[] OptionKeys = new string[CollisionFlags.Count] { "collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding" };
 
 	/// <summary>Assembly names of the Workshop mods this feature reimplements, in <see cref="CollisionKind"/> order (null = none).</summary>
 	public static readonly string[] OriginalAssemblies = new string[CollisionFlags.Count] { "NoTeammateCollision", "NoCustomerCollision", "DoorNoCollision", null };
@@ -161,15 +161,27 @@ public static class CollisionMath
 	}
 
 	/// <summary>
-	/// Whether this mod switches a group off right now. When the original mod for the group is loaded
-	/// it already keeps the collision off and owns it; this mod then neither ignores nor restores it.
+	/// Whether this mod runs a group on this machine. While the original mod for the group is loaded
+	/// and active it keeps the collision off itself and owns it; this mod then neither ignores nor
+	/// restores it.
 	/// </summary>
-	public static bool Manages(CollisionKind kind, bool originalLoaded) => !originalLoaded;
+	public static bool Manages(CollisionKind kind, bool originalActive) => !originalActive;
 
-	public static bool WantIgnored(CollisionFlags flags, CollisionKind kind, bool originalLoaded)
+	public static bool WantIgnored(CollisionFlags flags, CollisionKind kind, bool originalActive)
 	{
-		return Manages(kind, originalLoaded) && !flags.Get(kind);
+		return Manages(kind, originalActive) && !flags.Get(kind);
 	}
+
+	/// <summary>NoTeammateCollision's config ("Enabled", "Mode" = Always / ServiceOnly / Disabled; unknown = Always).</summary>
+	public static void TeammateMode(bool enabled, string mode, out bool active, out bool serviceOnly)
+	{
+		bool disabled = string.Equals(mode, "Disabled", StringComparison.OrdinalIgnoreCase);
+		active = enabled && !disabled;
+		serviceOnly = string.Equals(mode, "ServiceOnly", StringComparison.OrdinalIgnoreCase);
+	}
+
+	/// <summary>NoTeammateCollision ignores teammates right now (ServiceOnly: not during preparation).</summary>
+	public static bool TeammateActive(bool configActive, bool serviceOnly, bool preparation) => configActive && !(serviceOnly && preparation);
 
 	/// <summary>"Players=0" style request payload for one changed option.</summary>
 	public static string FormatSet(CollisionKind kind, bool collide) => (int)kind + "=" + (collide ? "1" : "0");

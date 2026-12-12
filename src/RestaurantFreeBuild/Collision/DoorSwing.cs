@@ -151,7 +151,8 @@ public sealed class DoorSwing
 	/// <summary>Door colliders the chefs must not touch (panel, blocker, phaser).</summary>
 	public void CollectColliders(List<Collider> list, float now)
 	{
-		if (now >= NextRescan || Entries.Count == 0)
+		// No doors in the scene must not mean three scene searches every 0.25 s.
+		if (now >= NextRescan)
 		{
 			Rescan(now);
 		}
