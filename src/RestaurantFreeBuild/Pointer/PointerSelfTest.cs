@@ -705,10 +705,159 @@ public sealed class PointerSelfTest
 		}
 		Check("hq.pointer_never_blocks_interaction", tested > 0 && blocked.Count == 0, "tested=" + tested + " blocked: " + string.Join(" | ", blocked));
 		Check("hq.pointer_reaches_map_pedestal", pedestalsPicked > 0 || targets.All(t => t.kind != "CLayoutSlot"), "pedestals picked=" + pedestalsPicked);
+		yield return HqMapRoundTrip(em, tiles, view, playerId, targets);
 		yield return Teleport(view, Tile(home));
 		RestoreInputCaptures(released);
 		PointerInteractionSystem.Fallback.Clear();
 		Restore();
+	}
+
+	/// <summary>
+	/// Item 8 with real input: pointer facing on, the real P key (Interact1 = pick up / put down) takes a
+	/// restaurant map from its pedestal and puts it back down again. While the map is carried, pointing at
+	/// every pedestal and location choice must never leave an interaction nothing accepts.
+	/// </summary>
+	private IEnumerator HqMapRoundTrip(EntityManager em, TileManager tiles, PlayerView view, int playerId, List<(string kind, Entity entity, Vector3 pos)> targets)
+	{
+		Entity slot = Entity.Null;
+		Entity map = Entity.Null;
+		Vector3 slotPos = Vector3.zero;
+		float deadline = Time.realtimeSinceStartup + 20f;
+		while (map == Entity.Null && Time.realtimeSinceStartup < deadline)
+		{
+			foreach ((string kind, Entity entity, Vector3 pos) in targets)
+			{
+				if (kind == "CLayoutSlot" && em.Exists(entity) && em.HasComponent<CItemHolder>(entity))
+				{
+					Entity held = em.GetComponentData<CItemHolder>(entity).HeldItem;
+					if (held != Entity.Null && em.Exists(held) && em.HasComponent<CItemLayoutMap>(held))
+					{
+						slot = entity;
+						map = held;
+						slotPos = pos;
+						break;
+					}
+				}
+			}
+			if (map == Entity.Null)
+			{
+				yield return new WaitForSecondsRealtime(1f);
+			}
+		}
+		if (map == Entity.Null)
+		{
+			Fail("hq.real_map_available", "no restaurant map on any pedestal within 20 s");
+			yield break;
+		}
+		Vector2Int at = Tile(slotPos);
+		Vector2Int? stand = StandNear(tiles, at);
+		if (!stand.HasValue)
+		{
+			Fail("hq.real_map_available", "no free tile next to the map pedestal at " + slotPos);
+			yield break;
+		}
+		Entity player = PlayerEntity(em, playerId);
+		yield return Teleport(view, stand.Value);
+		PointerOptions.TestArm = Mathf.Max(1, PointerMath.Chebyshev(stand.Value.x, stand.Value.y, at.x, at.y));
+		LocalPointer.TestGround = new Vector3(slotPos.x, 0f, slotPos.z);
+		LocalPointer.TestTop = LocalPointer.TestGround;
+		yield return new WaitForSecondsRealtime(0.8f);
+		PointerInteractionSystem.Decision d = Decision(playerId);
+		yield return PressKey(Key.P);
+		Entity carried = Held(em, player);
+		Check("hq.real_pick_up_map", carried == map, Describe(d) + " carried=" + carried + " map=" + map + " pedestal now holds " + Held(em, slot));
+		if (carried != map)
+		{
+			yield break;
+		}
+		// Carrying the map: no pedestal / location choice under the pointer may block the interaction.
+		List<string> blocked = new List<string>();
+		int looked = 0;
+		foreach ((string kind, Entity entity, Vector3 pos) in targets.Take(9))
+		{
+			Vector2Int t = Tile(pos);
+			Vector2Int? near = StandNear(tiles, t);
+			if (!near.HasValue)
+			{
+				continue;
+			}
+			yield return Teleport(view, near.Value);
+			PointerOptions.TestArm = Mathf.Max(1, PointerMath.Chebyshev(near.Value.x, near.Value.y, t.x, t.y));
+			LocalPointer.TestGround = new Vector3(pos.x, 0f, pos.z);
+			LocalPointer.TestTop = LocalPointer.TestGround;
+			yield return new WaitForSecondsRealtime(0.8f);
+			PointerInteractionSystem.Decision c = Decision(playerId);
+			CAttemptingInteraction attempt = em.HasComponent<CAttemptingInteraction>(player) ? em.GetComponentData<CAttemptingInteraction>(player) : default(CAttemptingInteraction);
+			bool fine = attempt.Result != InteractionResult.None || !c.Overridden || c.Target == c.VanillaTarget;
+			looked++;
+			string line = kind + "@" + pos.x.ToString("0.0") + "," + pos.z.ToString("0.0") + " " + Describe(c) + " vanilla=" + c.VanillaTarget + " result=" + attempt.Result;
+			Write("INFO hq carrying map: " + line);
+			if (!fine)
+			{
+				blocked.Add(line);
+			}
+		}
+		Check("hq.carrying_map_pointer_never_blocks", looked > 0 && blocked.Count == 0, "looked=" + looked + " blocked: " + string.Join(" | ", blocked));
+		// Put it down again on its pedestal with the real key.
+		yield return Teleport(view, stand.Value);
+		PointerOptions.TestArm = Mathf.Max(1, PointerMath.Chebyshev(stand.Value.x, stand.Value.y, at.x, at.y));
+		LocalPointer.TestGround = new Vector3(slotPos.x, 0f, slotPos.z);
+		LocalPointer.TestTop = LocalPointer.TestGround;
+		yield return new WaitForSecondsRealtime(0.8f);
+		PointerInteractionSystem.Decision down = Decision(playerId);
+		CAttemptingInteraction look = em.HasComponent<CAttemptingInteraction>(player) ? em.GetComponentData<CAttemptingInteraction>(player) : default(CAttemptingInteraction);
+		yield return PressKey(Key.P);
+		Check("hq.real_put_down_map", Held(em, slot) == map && Held(em, player) == Entity.Null, Describe(down) + " look result=" + look.Result + " pedestal holds " + Held(em, slot) + " chef holds " + Held(em, player));
+		yield return Shot("hq_map_put_down.png");
+		if (Held(em, player) == map)
+		{
+			// Leave the HQ as it was for the run start: vanilla facing target, plain key press.
+			LocalPointer.TestGround = null;
+			LocalPointer.TestTop = null;
+			yield return PressKey(Key.P);
+		}
+	}
+
+	private static Entity Held(EntityManager em, Entity holder)
+	{
+		return (holder != Entity.Null && em.Exists(holder) && em.HasComponent<CItemHolder>(holder)) ? em.GetComponentData<CItemHolder>(holder).HeldItem : Entity.Null;
+	}
+
+	/// <summary>A free floor tile next to <paramref name="at"/> (ring 1, then ring 2).</summary>
+	private static Vector2Int? StandNear(TileManager tiles, Vector2Int at)
+	{
+		for (int r = 1; r <= 2; r++)
+		{
+			for (int dx = -r; dx <= r; dx++)
+			{
+				for (int dz = -r; dz <= r; dz++)
+				{
+					Vector2Int c = new Vector2Int(at.x + dx, at.y + dz);
+					if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) == r && Free(tiles, c) && tiles.IsSuitableEmptyTile(new IntVector3(c.x, 0, c.y), allow_oob: false, allow_outside: true, allow_features: true))
+					{
+						return c;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/// <summary>Real Input System key press on the paired keyboard (down for a few frames, then up).</summary>
+	private static IEnumerator PressKey(Key key)
+	{
+		Keyboard keyboard = Keyboard.current;
+		if (keyboard == null)
+		{
+			yield break;
+		}
+		UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+		for (int i = 0; i < 4; i++)
+		{
+			yield return null;
+		}
+		UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+		yield return new WaitForSecondsRealtime(0.8f);
 	}
 
 	// ---------------- walk through walls ----------------

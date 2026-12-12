@@ -407,7 +407,7 @@ internal static class EditorUxSelfTest
 			{
 				continue;
 			}
-			if (!r.sharedMaterials.Any(m => m != null && m.renderQueue >= 3000))
+			if (!r.sharedMaterials.Any(m => m != null && m.renderQueue >= 3000) || IsWorldUi(r.transform))
 			{
 				continue;
 			}
@@ -433,6 +433,22 @@ internal static class EditorUxSelfTest
 			string[] xyz = s.Substring(s.LastIndexOf('@') + 1).Split(',');
 			return xyz.Length == 3 && float.TryParse(xyz[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) && float.TryParse(xyz[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z) && Mathf.Abs(x - door.Value.x) < 2.5f && Mathf.Abs(z - door.Value.z) < 2.5f;
 		});
+	}
+
+	/// <summary>
+	/// Vanilla world-space info panels (appliance / table-set indicators, name and price texts) that
+	/// appear and disappear with the chef's position; they are not part of the building.
+	/// </summary>
+	private static bool IsWorldUi(Transform t)
+	{
+		for (; t != null; t = t.parent)
+		{
+			if (t.name.IndexOf("Indicator", StringComparison.Ordinal) >= 0 || t.name == "UI Container")
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static string Path(Transform t)
@@ -474,7 +490,18 @@ internal static class EditorUxSelfTest
 		cam.PlayerCentred = false;
 		cam.SetZoomTarget(1f);
 		yield return Wait(2.5f);
-		SelfTest.Check(prefix + "-zoom1-game-camera-not-taken-over", !cam.OwnCameraLive, "own camera live=" + cam.OwnCameraLive + " game far extended=" + cam.GameFarExtended + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+		string live = "own camera live=" + cam.OwnCameraLive + " lot fit=" + cam.LotFitActive + " game far extended=" + cam.GameFarExtended + " vanilla far=" + cam.VanillaFar.ToString("0.0");
+		if (prefix.Contains("max-lot"))
+		{
+			// The vanilla framing cannot back off far enough for a 30 x 30 lot (the front dropped off the
+			// bottom of the screen): the same orientation and lens, moved back until the whole lot shows.
+			SelfTest.Check(prefix + "-zoom1-fitted-because-vanilla-cuts-lot", cam.LotFitActive && cam.OwnCameraLive, live);
+		}
+		else
+		{
+			SelfTest.Check(prefix + "-zoom1-game-camera-not-taken-over", !cam.OwnCameraLive && !cam.LotFitActive, live);
+		}
+		SelfTest.Check(prefix + "-zoom1-whole-lot-in-view", OnScreen(Camera.main, corners, out string seen1), seen1);
 		SelfTest.Check(prefix + "-zoom1-far-plane", FarCovers(Camera.main, corners, out string far1), far1 + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
 		string pixels1 = "no view";
 		bool rendered1 = view != null && SampleVisible(BackPoints(view, lot), out pixels1, skipOffScreen: true);
@@ -483,6 +510,7 @@ internal static class EditorUxSelfTest
 		cam.SetZoomTarget(PointerMath.MaxZoom);
 		yield return Wait(2.5f);
 		SelfTest.Check(prefix + "-max-zoom-far-plane", FarCovers(Camera.main, corners, out string far), far + " vanilla far=" + cam.VanillaFar.ToString("0.0"));
+		SelfTest.Check(prefix + "-max-zoom-whole-lot-in-view", OnScreen(Camera.main, corners, out string seen), seen);
 		string pixels = "no view";
 		bool rendered = view != null && SampleVisible(BackPoints(view, lot), out pixels, skipOffScreen: true);
 		SelfTest.Check(prefix + "-max-zoom-back-rendered", rendered, pixels);
@@ -506,6 +534,30 @@ internal static class EditorUxSelfTest
 		pts.Add(t.TransformPoint(new Vector3(lot.MaxX - 1f, 0f, lot.MaxY - 1f)));
 		pts.Add(t.TransformPoint(new Vector3((lot.MinX + lot.MaxX) * 0.5f, 0f, lot.MaxY - 0.5f)));
 		return pts;
+	}
+
+	/// <summary>Every lot corner (floor and wall top) projects inside the screen.</summary>
+	private static bool OnScreen(Camera c, List<Vector3> pts, out string detail)
+	{
+		if (c == null || pts.Count == 0)
+		{
+			detail = "no camera / points";
+			return false;
+		}
+		bool ok = true;
+		List<string> parts = new List<string>();
+		foreach (Vector3 p in pts)
+		{
+			Vector3 v = c.WorldToViewportPoint(p);
+			bool inside = v.z > 0f && v.x >= -0.005f && v.x <= 1.005f && v.y >= -0.005f && v.y <= 1.005f;
+			ok &= inside;
+			if (!inside || parts.Count < 4)
+			{
+				parts.Add((inside ? "" : "OUT ") + "(" + v.x.ToString("0.00") + "," + v.y.ToString("0.00") + ")");
+			}
+		}
+		detail = "viewport " + string.Join(" ", parts);
+		return ok;
 	}
 
 	/// <summary>Every point (and every floor point in view) lies in front of the camera's far plane.</summary>

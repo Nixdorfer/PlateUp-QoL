@@ -160,6 +160,32 @@ public sealed class PointerCamera : MonoBehaviour
 
 	private static Vector2Int CachedSize;
 
+	/// <summary>
+	/// True while the vanilla framing cuts part of the applied lot off (a lot far larger than vanilla's,
+	/// e.g. 30 x 30: the game camera centres on it but cannot back off far enough). The gameplay base
+	/// pose is then the closest pose with the game's own orientation and lens that shows the whole lot.
+	/// </summary>
+	public bool LotFitActive { get; private set; }
+
+	private Vector3 LotFitFocus;
+
+	private float LotFitDistance;
+
+	private Bounds LotFitBounds;
+
+	private Quaternion LotFitRotation;
+
+	private float LotFitFov;
+
+	private Vector2Int LotFitScreen;
+
+	private bool LotFitCached;
+
+	private static readonly List<Vector3> LotFitPoints = new List<Vector3>(8);
+
+	/// <summary>Screen margin (fraction) kept around the lot when the fitted framing is used.</summary>
+	public const float LotFitMargin = 0.04f;
+
 	private void Awake()
 	{
 		Instance = this;
@@ -292,6 +318,11 @@ public sealed class PointerCamera : MonoBehaviour
 		// Gameplay pose (also computed while editing, so leaving the editor returns to it exactly).
 		float t = (0f - from.y) / forward.y;
 		Vector3 vanillaFocus = from + forward * t;
+		if (UpdateLotFit(from, rotation, state.Lens))
+		{
+			vanillaFocus = LotFitFocus;
+			t = LotFitDistance;
+		}
 		LastBaseDistance = t;
 		float zoomGoal = ZoomTarget;
 		Zoom = PointerMath.Damp(Zoom, zoomGoal, 12f, dt);
@@ -309,7 +340,7 @@ public sealed class PointerCamera : MonoBehaviour
 		Focus = Vector3.Lerp(Focus, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
 		float gameDistance = Mathf.Clamp(t * Zoom, MinDistance, (Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
 		Vector3 gamePos = Focus - forward * gameDistance;
-		bool gameNeeded = centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		bool gameNeeded = LotFitActive || centred || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
 		// Editor pose: straight down from above the lot, screen-up = the gameplay view direction.
 		EditBlend = PointerMath.Damp(EditBlend, editing ? 1f : 0f, 7f, dt);
 		if (Mathf.Abs(EditBlend - (editing ? 1f : 0f)) < 0.002f)
@@ -392,6 +423,94 @@ public sealed class PointerCamera : MonoBehaviour
 		LastPosition = pos;
 		LastRotation = rot;
 		LastFar = far;
+	}
+
+	/// <summary>
+	/// Normal-play framing of an enlarged lot. Vanilla keeps its camera bound markers (lot corners) in
+	/// view only up to its own distance limit; past that the front of the building drops off the bottom
+	/// of the screen. While any lot corner (floor or wall top) is off screen in the vanilla pose, the base
+	/// pose is the closest one with the same orientation and lens that shows the whole lot. Hysteresis:
+	/// it starts when a corner is clearly off screen and ends only when every corner is back inside.
+	/// Normal lots always fit, so the game camera stays the live one there.
+	/// </summary>
+	private bool UpdateLotFit(Vector3 from, Quaternion rotation, LensSettings lens)
+	{
+		if (!BuildingInfo.Valid || lens.Orthographic || !(lens.FieldOfView > 1f) || Screen.width <= 0 || Screen.height <= 0)
+		{
+			LotFitActive = false;
+			return false;
+		}
+		Bounds lot = BuildingInfo.LotWorldBounds;
+		if (lot.size.x <= 0f || lot.size.z <= 0f)
+		{
+			LotFitActive = false;
+			return false;
+		}
+		List<Vector3> pts = LotFitPoints;
+		pts.Clear();
+		foreach (float h in new float[2] { 0f, 2.5f })
+		{
+			pts.Add(new Vector3(lot.min.x, h, lot.min.z));
+			pts.Add(new Vector3(lot.max.x, h, lot.min.z));
+			pts.Add(new Vector3(lot.max.x, h, lot.max.z));
+			pts.Add(new Vector3(lot.min.x, h, lot.max.z));
+		}
+		float w = Screen.width;
+		float hgt = Screen.height;
+		EditFraming.Factors(lens.FieldOfView, w, hgt, out double kx, out double ky);
+		float worst = WorstNdc(pts, from, rotation, kx, ky);
+		LotFitActive = LotFitActive ? (worst > 1f) : (worst > 1.03f);
+		if (!LotFitActive)
+		{
+			return false;
+		}
+		Vector2Int screen = new Vector2Int(Screen.width, Screen.height);
+		if (!LotFitCached || LotFitBounds != lot || LotFitScreen != screen || Mathf.Abs(LotFitFov - lens.FieldOfView) > 0.01f || Quaternion.Angle(LotFitRotation, rotation) > 0.05f)
+		{
+			Box free = new Box(w * LotFitMargin, hgt * LotFitMargin, w * (1f - LotFitMargin), hgt * (1f - LotFitMargin));
+			Vector3 forward = rotation * Vector3.forward;
+			if (!EditFraming.Fit(pts, rotation, lens.FieldOfView, w, hgt, free, out Vector3 position, out _, out _, out _, out _) || forward.y > -0.05f)
+			{
+				LotFitActive = false;
+				LotFitCached = false;
+				return false;
+			}
+			float d = (0f - position.y) / forward.y;
+			if (!(d > 0f))
+			{
+				LotFitActive = false;
+				LotFitCached = false;
+				return false;
+			}
+			LotFitFocus = position + forward * d;
+			LotFitDistance = d;
+			LotFitBounds = lot;
+			LotFitScreen = screen;
+			LotFitFov = lens.FieldOfView;
+			LotFitRotation = rotation;
+			LotFitCached = true;
+		}
+		return true;
+	}
+
+	/// <summary>Largest |NDC| coordinate of the points for a camera at <paramref name="from"/> (above 1 = off screen; behind = infinite).</summary>
+	public static float WorstNdc(List<Vector3> pts, Vector3 from, Quaternion rotation, double kx, double ky)
+	{
+		Vector3 r = rotation * Vector3.right;
+		Vector3 u = rotation * Vector3.up;
+		Vector3 f = rotation * Vector3.forward;
+		float worst = 0f;
+		foreach (Vector3 p in pts)
+		{
+			Vector3 v = p - from;
+			float d = Vector3.Dot(v, f);
+			if (d <= 0.01f)
+			{
+				return float.PositiveInfinity;
+			}
+			worst = Mathf.Max(worst, Mathf.Abs((float)(Vector3.Dot(v, r) / (kx * d))), Mathf.Abs((float)(Vector3.Dot(v, u) / (ky * d))));
+		}
+		return worst;
 	}
 
 	/// <summary>

@@ -357,6 +357,7 @@ public sealed class EditSession
 		if (previewTool != null && StrokeBase != null)
 		{
 			Draft = StrokeBase;
+			Touch();
 		}
 		List<EditOp> ops = Ops();
 		Baseline = new LayoutBlueprint(newBaseline);
@@ -367,6 +368,8 @@ public sealed class EditSession
 		History.Clear();
 		Future.Clear();
 		DropStroke();
+		// Bump the version first: Changes() is cached per version and Draft / Baseline were replaced.
+		Touch();
 		int kept = Changes();
 		if (previewTool != null && previewTargets != null)
 		{
