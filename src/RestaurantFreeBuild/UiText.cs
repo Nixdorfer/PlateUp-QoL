@@ -144,6 +144,8 @@ public static class UiText
 		{ "ptr.tiles", new[] { "tiles", "кл.", "Felder", "格" } },
 		{ "ptr.camPlayer", new[] { "Camera: player", "Камера: игрок", "Kamera: Spieler", "镜头：人物居中" } },
 		{ "ptr.camBuilding", new[] { "Camera: building", "Камера: здание", "Kamera: Gebäude", "镜头：建筑居中" } },
+		{ "crane.warning.name", new[] { "Players in build mode", "Игроки в режиме стройки", "Spieler im Baumodus", "有玩家处于建造模式" } },
+		{ "crane.warning.desc", new[] { "Tab switches chef / build mode. The ready key leaves build mode and readies up.", "Tab переключает повара и режим стройки. Клавиша готовности выходит из режима стройки и отмечает готовность.", "Tab wechselt zwischen Koch und Baumodus. Die Bereit-Taste verlässt den Baumodus und meldet bereit.", "Tab 切换人物/建造模式；按准备键会先退出建造模式再准备。" } },
 	};
 
 	public static IEnumerable<string> Keys => Table.Keys;

@@ -101,6 +101,50 @@ public static class CraneMath
 		return (fx - baseX, fz - baseZ);
 	}
 
+	/// <summary>
+	/// Gamepad hold (vanilla <c>ActivateCraneModeViaPing</c>): the player completed the hold but vanilla
+	/// left them out of build mode (no HQ upgrade <c>CUpgradeAdvancedBuildMode</c>): enter it anyway,
+	/// in the preparation phase only. A hold that took the player out of build mode stays as it is.
+	/// </summary>
+	public static bool GamepadHoldEnters(bool toggled, bool wasCrane, bool isCrane, bool preparation)
+	{
+		return toggled && preparation && !wasCrane && !isCrane;
+	}
+
+	/// <summary>What the build-mode camera pan does this frame (see <see cref="PanCarry"/>).</summary>
+	public enum PanStep
+	{
+		/// <summary>Not in build mode: pan zero.</summary>
+		Reset,
+		/// <summary>Entering build mode: the pan starts at the current view.</summary>
+		Start,
+		/// <summary>Build mode goes on (or comes back after the F8 editor): keep the pan.</summary>
+		Keep,
+		/// <summary>F8 editor open over build mode: keep the pan for later, do not apply it.</summary>
+		Hold
+	}
+
+	/// <summary>
+	/// Build-mode pan across the F8 editor: while the editor is open over build mode the pan is held
+	/// (<paramref name="carry"/> = true) and resumes after the editor closes instead of restarting.
+	/// </summary>
+	public static PanStep PanCarry(bool crane, bool wasCrane, bool editing, bool craneUnderEditor, ref bool carry)
+	{
+		if (crane)
+		{
+			PanStep step = (wasCrane || carry) ? PanStep.Keep : PanStep.Start;
+			carry = false;
+			return step;
+		}
+		if (editing && (wasCrane || carry || craneUnderEditor))
+		{
+			carry = true;
+			return PanStep.Hold;
+		}
+		carry = false;
+		return PanStep.Reset;
+	}
+
 	/// <summary>Pure checks of this file; returns the names of failed checks (offline tests and the in-game self-test).</summary>
 	public static List<string> SelfCheck()
 	{
@@ -141,10 +185,38 @@ public static class CraneMath
 		KeyboardRegistry kb = new KeyboardRegistry();
 		kb.Mark(5, 10f);
 		Check("keyboard registry", kb.IsKeyboard(5, 10f) && kb.IsKeyboard(5, 10f + KeyboardTimeout) && !kb.IsKeyboard(5, 10.1f + KeyboardTimeout) && !kb.IsKeyboard(6, 10f));
+		kb.Mark(9, 11f);
+		Check("keyboard registry active list", string.Join("|", kb.Active(11f)) == "5|9" && string.Join("|", kb.Active(10.1f + KeyboardTimeout)) == "9");
+		KeyboardRegistry remote = new KeyboardRegistry();
+		remote.Mark(1, 0f);
+		remote.Replace(new[] { 2, 3 }, 1f);
+		Check("keyboard registry replace", !remote.IsKeyboard(1, 1f) && remote.IsKeyboard(2, 1f) && remote.IsKeyboard(3, 1f));
 		AutoEntry auto = new AutoEntry();
 		Check("auto entry once per night", auto.ShouldEnter(1, true) && !auto.ShouldEnter(1, true) && auto.ShouldEnter(2, true) && !auto.ShouldEnter(3, false));
 		auto.Reset();
 		Check("auto entry again next night", auto.ShouldEnter(1, true));
+		AutoEntry nights = new AutoEntry();
+		Check("auto entry per day number", nights.ShouldEnter(1, true, 4) && !nights.ShouldEnter(1, true, 4) && nights.ShouldEnter(1, true, 5) && !nights.ShouldEnter(1, true, 5));
+		// Reloading the same night (restaurant left and entered again) resets via Reset().
+		nights.Reset();
+		Check("auto entry after reload of the same night", nights.ShouldEnter(1, true, 5));
+		// Ready after build mode: vanilla's "can't be ready" rules still win.
+		List<int> allowed = ConsentQueue.Allowed(new[] { 1, 2, 3, 4 }, new HashSet<int> { 2 }, id => id == 3);
+		Check("ready filter: holding / captured / unconsenting players stay not ready", string.Join("|", allowed) == "1|4");
+		Check("ready filter: no rules", string.Join("|", ConsentQueue.Allowed(new[] { 5 }, null, null)) == "5");
+		Check("gamepad hold enters without the HQ upgrade", GamepadHoldEnters(true, false, false, true));
+		Check("gamepad hold: vanilla already entered", !GamepadHoldEnters(true, false, true, true));
+		Check("gamepad hold: leaving stays left", !GamepadHoldEnters(true, true, false, true));
+		Check("gamepad hold: not without hold / outside preparation", !GamepadHoldEnters(false, false, false, true) && !GamepadHoldEnters(true, false, false, false));
+		bool carry = false;
+		Check("pan carry: start", PanCarry(true, false, false, false, ref carry) == PanStep.Start && !carry);
+		Check("pan carry: keep", PanCarry(true, true, false, false, ref carry) == PanStep.Keep);
+		Check("pan carry: hold in editor", PanCarry(false, true, true, true, ref carry) == PanStep.Hold && carry && PanCarry(false, false, true, true, ref carry) == PanStep.Hold);
+		Check("pan carry: resumes after editor", PanCarry(true, false, false, false, ref carry) == PanStep.Keep && !carry);
+		Check("pan carry: reset outside build mode", PanCarry(false, true, false, false, ref carry) == PanStep.Reset && !carry);
+		carry = true;
+		Check("pan carry: build mode ended under the editor", PanCarry(false, false, false, false, ref carry) == PanStep.Reset && !carry && PanCarry(true, false, false, false, ref carry) == PanStep.Start);
+		Check("pan carry: editor opened without build mode", PanCarry(false, false, true, false, ref carry) == PanStep.Reset && !carry);
 		return fails;
 	}
 }
@@ -192,6 +264,25 @@ public sealed class ConsentQueue
 		Pending.Clear();
 		return result;
 	}
+
+	/// <summary>
+	/// Vanilla's "can't be ready" rules applied to the players readied after leaving build mode:
+	/// <paramref name="clearReady"/> = the view's <c>ClearReadyState</c> (players holding an appliance),
+	/// <paramref name="blocked"/> = input captured / unconsenting / in a local menu.
+	/// </summary>
+	public static List<int> Allowed(IEnumerable<int> ready, ICollection<int> clearReady, Func<int, bool> blocked)
+	{
+		List<int> result = new List<int>();
+		foreach (int id in ready)
+		{
+			if ((clearReady != null && clearReady.Contains(id)) || (blocked != null && blocked(id)))
+			{
+				continue;
+			}
+			result.Add(id);
+		}
+		return result;
+	}
 }
 
 /// <summary>Host: which player ids are played with keyboard + mouse (heartbeats from every game instance).</summary>
@@ -209,32 +300,69 @@ public sealed class KeyboardRegistry
 		return Seen.TryGetValue(playerId, out float t) && now - t <= CraneMath.KeyboardTimeout && now >= t - 1f;
 	}
 
+	/// <summary>Ids seen within the timeout, sorted.</summary>
+	public List<int> Active(float now)
+	{
+		List<int> ids = new List<int>();
+		foreach (KeyValuePair<int, float> kv in Seen)
+		{
+			if (IsKeyboard(kv.Key, now))
+			{
+				ids.Add(kv.Key);
+			}
+		}
+		ids.Sort();
+		return ids;
+	}
+
+	/// <summary>The set becomes exactly <paramref name="ids"/>, seen now (a host push on a client).</summary>
+	public void Replace(IEnumerable<int> ids, float now)
+	{
+		Seen.Clear();
+		foreach (int id in ids)
+		{
+			Seen[id] = now;
+		}
+	}
+
 	public void Clear()
 	{
 		Seen.Clear();
 	}
 }
 
-/// <summary>Host: every player enters build mode once per preparation phase (also players who join later that night).</summary>
+/// <summary>
+/// Host: every player enters build mode once per preparation phase (also players who join later that
+/// night). Bound to the day number (<c>SDay</c>) and reset whenever the restaurant is left or entered
+/// again (e.g. a save reloaded at night), so a new or reloaded night always starts in build mode.
+/// </summary>
 public sealed class AutoEntry
 {
 	private readonly HashSet<int> Done = new HashSet<int>();
 
+	private int Night = int.MinValue;
+
 	public int Count => Done.Count;
 
-	/// <summary>True exactly once per player and preparation phase.</summary>
-	public bool ShouldEnter(int playerId, bool preparation)
+	/// <summary>True exactly once per player and preparation phase (<paramref name="night"/> = day number).</summary>
+	public bool ShouldEnter(int playerId, bool preparation, int night = 0)
 	{
 		if (!preparation)
 		{
 			return false;
 		}
+		if (night != Night)
+		{
+			Done.Clear();
+			Night = night;
+		}
 		return Done.Add(playerId);
 	}
 
-	/// <summary>Called whenever the preparation phase is over (day, practice, outside the restaurant).</summary>
+	/// <summary>Called whenever the preparation phase is over (day, outside the restaurant, restaurant entered again).</summary>
 	public void Reset()
 	{
 		Done.Clear();
+		Night = int.MinValue;
 	}
 }

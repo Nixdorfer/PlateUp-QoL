@@ -27,10 +27,13 @@ namespace RestaurantFreeBuild.Crane;
 /// - every player starts each preparation phase (night in the restaurant, not practice) in build mode
 ///   (host, <see cref="CraneModeSystem"/>; no upgrade needed);
 /// - Tab toggles character / build mode (keyboard; request on the shared channel, so clients too);
-///   holding L no longer toggles for keyboard players (gamepad players keep the vanilla hold);
+///   holding L no longer toggles for keyboard players (gamepad players keep the vanilla hold, which
+///   here also enters build mode without the HQ upgrade);
 /// - K (ready) in build mode leaves build mode and readies up (<see cref="ConsentQueue"/>);
 /// - the excavator is never created and existing ones (old saves) are removed;
-/// - in build mode WASD pans the camera (<see cref="PointerCamera"/>) and the crane follows the mouse.
+/// - in build mode WASD pans the camera (<see cref="PointerCamera"/>) and the crane follows the mouse;
+///   other game instances ignore a keyboard crane's WASD (host push <see cref="TopicKeyboard"/>);
+/// - the start-day warning "players in build mode" names Tab and the ready key.
 /// Every patch is applied on its own; a missing target only disables that part.
 /// </summary>
 public static class CraneFeature
@@ -42,6 +45,12 @@ public static class CraneFeature
 
 	/// <summary>Channel op: heartbeat listing the sender's keyboard + mouse player ids (notification).</summary>
 	public const string OpKeyboard = "bm.kb";
+
+	/// <summary>Host push: every keyboard + mouse player id (their WASD pans the camera, it does not move the crane).</summary>
+	public const string TopicKeyboard = "bm.kbset";
+
+	/// <summary>Number of patch targets (self-test).</summary>
+	public const int PatchCount = 5;
 
 	private static bool Initialized;
 
@@ -57,9 +66,10 @@ public static class CraneFeature
 		Initialized = true;
 		Harmony harmony = new Harmony(HarmonyId);
 		Patch(harmony, "CreateCraneExplainer.OnUpdate", () => AccessTools.DeclaredMethod(typeof(CreateCraneExplainer), "OnUpdate"), prefix: Method(nameof(SkipExplainer)));
-		Patch(harmony, "ActivateCraneModeViaPing.OnUpdate", () => AccessTools.DeclaredMethod(typeof(ActivateCraneModeViaPing), "OnUpdate"), prefix: Method(nameof(HoldPrefix)));
+		Patch(harmony, "ActivateCraneModeViaPing.OnUpdate", () => AccessTools.DeclaredMethod(typeof(ActivateCraneModeViaPing), "OnUpdate"), prefix: Method(nameof(HoldPrefix)), postfix: Method(nameof(HoldPostfix)));
 		Patch(harmony, "PlayerCraneMovementComponent.UpdateMovement", () => AccessTools.DeclaredMethod(typeof(PlayerCraneMovementComponent), nameof(PlayerCraneMovementComponent.UpdateMovement)), prefix: Method(nameof(CraneMovementPrefix)));
 		Patch(harmony, "StartDayWarningView.UpdateData", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "UpdateData", new Type[1] { typeof(StartDayWarningView.ViewData) }), prefix: Method(nameof(ReadyPrefix)), postfix: Method(nameof(ReadyPostfix)));
+		Patch(harmony, "StartDayWarningView.SetNextWarning", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "SetNextWarning"), postfix: Method(nameof(WarningTextPostfix)));
 		NetChannel.RegisterHandler(OpToggle, delegate(NetRequest request)
 		{
 			float now = Time.realtimeSinceStartup;
@@ -81,7 +91,11 @@ public static class CraneFeature
 				CraneHost.Keyboard.Mark(id, now);
 			}
 		});
-		Debug.Log("[FreeBuild] Build mode features loaded (" + Patched.Count + "/4 patches).");
+		NetChannel.Subscribe(TopicKeyboard, delegate(string payload)
+		{
+			CraneClient.RemoteKeyboard.Replace(CraneMath.ParseIds(payload), Time.realtimeSinceStartup);
+		});
+		Debug.Log("[FreeBuild] Build mode features loaded (" + Patched.Count + "/" + PatchCount + " patches).");
 	}
 
 	// ---- vanilla systems ----
@@ -99,12 +113,27 @@ public static class CraneFeature
 
 	private static EntityQuery HoldQuery;
 
+	private static class HoldRefs
+	{
+		public static readonly AccessTools.FieldRef<ActivateCraneModeViaPing, HashSet<Entity>> Toggling = AccessTools.FieldRefAccess<ActivateCraneModeViaPing, HashSet<Entity>>("TogglingCraneMode");
+	}
+
+	private static bool HoldRefsBroken;
+
+	/// <summary>Gamepad holds that entered build mode although vanilla refused it (no HQ upgrade; self-test).</summary>
+	public static int GamepadHoldEntered;
+
+	/// <summary>Hold postfix runs (self-test).</summary>
+	public static int HoldPostfixRuns;
+
 	/// <summary>
 	/// Before vanilla's hold-to-toggle runs: keyboard players' hold progress is kept "deactivated", so
-	/// holding L only pings (Tab toggles instead). Gamepad players are untouched (vanilla hold).
+	/// holding L only pings (Tab toggles instead). Gamepad players keep the vanilla hold;
+	/// <paramref name="__state"/> remembers who is in build mode now (see <see cref="HoldPostfix"/>).
 	/// </summary>
-	public static void HoldPrefix(ComponentSystemBase __instance)
+	public static void HoldPrefix(ComponentSystemBase __instance, out HashSet<Entity> __state)
 	{
+		__state = null;
 		try
 		{
 			EntityManager em = __instance.EntityManager;
@@ -115,8 +144,13 @@ public static class CraneFeature
 			}
 			float now = Time.realtimeSinceStartup;
 			using NativeArray<Entity> entities = HoldQuery.ToEntityArray(Allocator.Temp);
+			__state = new HashSet<Entity>();
 			foreach (Entity e in entities)
 			{
+				if (em.HasComponent<CIsCraneMode>(e))
+				{
+					__state.Add(e);
+				}
 				if (!CraneHost.Keyboard.IsKeyboard(em.GetComponentData<CPlayer>(e).ID, now))
 				{
 					continue;
@@ -135,6 +169,46 @@ public static class CraneFeature
 		}
 	}
 
+	/// <summary>
+	/// After vanilla's hold-to-toggle: a gamepad player whose hold completed but who is still not in
+	/// build mode (vanilla only enters it with the HQ upgrade) enters it now, in the preparation phase,
+	/// so gamepad players can always come back to build mode (they have no Tab).
+	/// </summary>
+	public static void HoldPostfix(ActivateCraneModeViaPing __instance, HashSet<Entity> __state)
+	{
+		if (__state == null || HoldRefsBroken)
+		{
+			return;
+		}
+		try
+		{
+			HoldPostfixRuns++;
+			HashSet<Entity> toggled = HoldRefs.Toggling(__instance);
+			if (toggled == null || toggled.Count == 0)
+			{
+				return;
+			}
+			EntityManager em = __instance.EntityManager;
+			foreach (Entity e in toggled)
+			{
+				if (!em.Exists(e))
+				{
+					continue;
+				}
+				if (CraneMath.GamepadHoldEnters(toggled: true, __state.Contains(e), em.HasComponent<CIsCraneMode>(e), CraneHost.Preparation))
+				{
+					em.AddComponent<CIsCraneMode>(e);
+					GamepadHoldEntered++;
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			HoldRefsBroken = true;
+			Debug.LogWarning("[FreeBuild] Build mode: gamepad hold fix disabled: " + ex.Message);
+		}
+	}
+
 	// ---- crane movement (every game instance, own players) ----
 
 	private static class MoveRefs
@@ -144,15 +218,25 @@ public static class CraneFeature
 
 	private static bool MoveRefsBroken;
 
+	/// <summary>Remote keyboard crane updates whose movement input was ignored (self-test).</summary>
+	public static int RemoteMovementCleared;
+
 	/// <summary>
 	/// Own crane: frozen while the layout editor (F8) owns the input; for keyboard + mouse players the
 	/// crane always follows the mouse (vanilla only does so while the mouse moves, otherwise WASD moves
 	/// it): WASD pans the camera instead, and the crane stays under the pointer while the view moves.
 	/// </summary>
-	public static bool CraneMovementPrefix(PlayerCraneMovementComponent __instance, bool is_my_player, int player_id)
+	public static bool CraneMovementPrefix(PlayerCraneMovementComponent __instance, bool is_my_player, int player_id, ref CInputData inputs)
 	{
 		if (!is_my_player)
 		{
+			// Someone else's keyboard crane: their WASD pans their camera; vanilla would push this copy
+			// of the crane with it (the owner's reported position pulls it back: jitter).
+			if (CraneClient.RemoteKeyboard.IsKeyboard(player_id, Time.realtimeSinceStartup))
+			{
+				inputs.State.Movement = Vector2.zero;
+				RemoteMovementCleared++;
+			}
 			return true;
 		}
 		CraneClient.MarkCrane(player_id);
@@ -191,6 +275,9 @@ public static class CraneFeature
 
 	/// <summary>Players marked ready after leaving build mode with K (self-test).</summary>
 	public static int ReadyApplied;
+
+	/// <summary>Queued players left not ready by vanilla's rules (holding an appliance, captured, menu).</summary>
+	public static int ReadyRefused;
 
 	/// <summary>Last start-day view seen (self-test).</summary>
 	public static StartDayWarningView LastView;
@@ -232,19 +319,92 @@ public static class CraneFeature
 		try
 		{
 			ConsentElement consent = ViewRefs.Consent(__instance);
-			foreach (int id in __state)
+			// Vanilla's rules win: holding an appliance (ClearReadyState), input captured,
+			// unconsenting or in a local menu = not ready (UpdateData just cleared those ticks).
+			List<PlayerInputData> inputs = view_data.Inputs;
+			List<int> allowed = ConsentQueue.Allowed(__state, view_data.ClearReadyState, delegate(int id)
 			{
-				if (view_data.Inputs.Exists(i => i.PlayerID == id))
+				int index = inputs.FindIndex(i => i.PlayerID == id);
+				if (index < 0)
 				{
-					consent.SetConsent(id, value: true);
-					ReadyApplied++;
+					return true;
 				}
+				CInputData input = inputs[index].Input;
+				return input.IsCaptured || input.State.IsUnconsenting || input.State.Request == GameStateRequest.InLocalMenu;
+			});
+			ReadyRefused += __state.Count - allowed.Count;
+			foreach (int id in allowed)
+			{
+				consent.SetConsent(id, value: true);
+				ReadyApplied++;
 			}
 		}
 		catch (Exception ex)
 		{
 			Debug.LogWarning("[FreeBuild] Build mode: ready after build mode failed: " + ex.Message);
 		}
+	}
+
+	private static class WarningRefs
+	{
+		public static readonly AccessTools.FieldRef<StartDayWarningView, StartDayWarningView.ViewData> Data = AccessTools.FieldRefAccess<StartDayWarningView, StartDayWarningView.ViewData>("Data");
+
+		public static readonly AccessTools.FieldRef<StartDayWarningView, AutoLocal> Name = AccessTools.FieldRefAccess<StartDayWarningView, AutoLocal>("NameLocalisation");
+
+		public static readonly AccessTools.FieldRef<StartDayWarningView, AutoLocal> Description = AccessTools.FieldRefAccess<StartDayWarningView, AutoLocal>("DescriptionLocalisation");
+	}
+
+	private static bool WarningRefsBroken;
+
+	/// <summary>Times the "players in build mode" warning got this mod's text (self-test).</summary>
+	public static int WarningTextApplied;
+
+	/// <summary>
+	/// The excavator (vanilla's "hold Ping" tip) is gone: the start-day warning "players in build mode"
+	/// tells how to switch instead (Tab; the ready key leaves build mode and readies up).
+	/// </summary>
+	public static void WarningTextPostfix(StartDayWarningView __instance)
+	{
+		if (WarningRefsBroken)
+		{
+			return;
+		}
+		try
+		{
+			if (WarningRefs.Data(__instance).Warning != StartDayWarning.PlayersInCraneMode)
+			{
+				return;
+			}
+			GenericLocalisationStruct text = new GenericLocalisationStruct
+			{
+				Name = UiText.Get("crane.warning.name"),
+				Description = UiText.Get("crane.warning.desc")
+			};
+			WarningRefs.Name(__instance)?.Set(text);
+			WarningRefs.Description(__instance)?.Set(text);
+			WarningTextApplied++;
+		}
+		catch (Exception ex)
+		{
+			WarningRefsBroken = true;
+			Debug.LogWarning("[FreeBuild] Build mode: start-day warning text not replaced: " + ex.Message);
+		}
+	}
+
+	/// <summary>Vanilla text of the "players in build mode" warning (self-test log), or null.</summary>
+	public static string VanillaWarningText()
+	{
+		try
+		{
+			if (GameData.Main.GlobalLocalisation.StartDayWarningLocalisation.Text.TryGetValue(StartDayWarning.PlayersInCraneMode, out GenericLocalisationStruct t))
+			{
+				return t.Name + " / " + t.Description;
+			}
+		}
+		catch
+		{
+		}
+		return null;
 	}
 
 	/// <summary>Ready tick of a player on a start-day view (self-test).</summary>
@@ -315,6 +475,9 @@ public static class CraneHost
 
 	public static int ExplainersRemoved;
 
+	/// <summary>Times the host system started running (restaurant entered; self-test).</summary>
+	public static int RunStarts;
+
 	public static void RequestToggle(int playerId)
 	{
 		if (Toggles.Count < 64)
@@ -349,11 +512,53 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 
 	private int Frames;
 
+	private float NextPush;
+
+	private string LastPush;
+
 	protected override void Initialise()
 	{
 		base.Initialise();
 		Players = GetEntityQuery(typeof(CPlayer), typeof(CInputData));
 		Appliances = GetEntityQuery(typeof(CAppliance));
+	}
+
+	/// <summary>
+	/// The system runs only in the restaurant (<c>SKitchenMarker</c>): entering it again (e.g. a save
+	/// reloaded at night via HQ) starts a new automatic entry.
+	/// </summary>
+	protected override void OnStartRunning()
+	{
+		base.OnStartRunning();
+		CraneHost.Auto.Reset();
+		CraneHost.RunStarts++;
+	}
+
+	protected override void OnStopRunning()
+	{
+		CraneHost.Auto.Reset();
+		base.OnStopRunning();
+	}
+
+	/// <summary>Host: tells every game instance which players are keyboard + mouse (every 2 s or on change).</summary>
+	private void PushKeyboardPlayers()
+	{
+		float now = UnityEngine.Time.realtimeSinceStartup;
+		string payload = CraneMath.FormatIds(CraneHost.Keyboard.Active(now));
+		if (payload == LastPush && now < NextPush)
+		{
+			return;
+		}
+		LastPush = payload;
+		NextPush = now + CraneMath.KeyboardHeartbeat;
+		try
+		{
+			NetChannel.Push(CraneFeature.TopicKeyboard, payload);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Build mode: keyboard push failed: " + ex.Message);
+		}
 	}
 
 	protected override void OnUpdate()
@@ -363,9 +568,11 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 		{
 			RemoveExplainers();
 		}
+		PushKeyboardPlayers();
 		bool practice = Has<SPracticeMode>();
 		bool prep = Has<SIsNightTime>() && !Has<SIsDayTime>() && !practice;
 		CraneHost.Preparation = prep;
+		int day = Require(out SDay sday) ? sday.Day : 0;
 		List<int> toggles = CraneHost.TakeToggles();
 		if (!prep)
 		{
@@ -385,7 +592,7 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 			Entity e = entities[i];
 			int id = players[i].ID;
 			bool crane = Has<CIsCraneMode>(e);
-			if (CraneHost.Auto.ShouldEnter(id, prep) && !crane)
+			if (CraneHost.Auto.ShouldEnter(id, prep, day) && !crane)
 			{
 				Set<CIsCraneMode>(e);
 				crane = true;
@@ -492,6 +699,9 @@ public static class CraneClient
 	/// <summary>Tab presses sent to the host (self-test).</summary>
 	public static int TabRequests;
 
+	/// <summary>Keyboard + mouse player ids of every game instance (host push <see cref="CraneFeature.TopicKeyboard"/>).</summary>
+	public static readonly KeyboardRegistry RemoteKeyboard = new KeyboardRegistry();
+
 	public static void MarkCrane(int playerId)
 	{
 		CraneFrames[playerId] = Time.frameCount;
@@ -526,14 +736,13 @@ public static class CraneClient
 	}
 
 	/// <summary>The camera pans with WASD: an own keyboard player is a crane and the layout editor is closed.</summary>
-	public static bool CameraPanActive
+	public static bool CameraPanActive => !EditMode.IsActive && OwnMouseCrane;
+
+	/// <summary>An own keyboard + mouse player is a crane (also while the layout editor is open).</summary>
+	public static bool OwnMouseCrane
 	{
 		get
 		{
-			if (EditMode.IsActive)
-			{
-				return false;
-			}
 			foreach (KeyValuePair<int, int> kv in CraneFrames)
 			{
 				if (Time.frameCount - kv.Value <= 5 && MouseDrives(kv.Key))

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using Kitchen;
 using RestaurantFreeBuild.CameraControl;
 using RestaurantFreeBuild.Pointer;
@@ -33,7 +34,8 @@ internal static class CraneSelfTest
 		SelfTest.Check("offline.crane-math", fails.Count == 0, string.Join(",", fails));
 		List<string> f8 = UiText.RowsContaining("F8");
 		SelfTest.Check("offline.no-f8-hint-texts", f8.Count == 0, string.Join(",", f8));
-		SelfTest.Check("crane.patches-applied", CraneFeature.Patched.Count == 4, string.Join(",", CraneFeature.Patched));
+		SelfTest.Check("crane.patches-applied", CraneFeature.Patched.Count == CraneFeature.PatchCount, string.Join(",", CraneFeature.Patched));
+		SelfTest.Check("offline.crane-warning-text", !UiText.Get("crane.warning.desc").Contains("F8") && UiText.Get("crane.warning.desc").Contains("Tab"), UiText.Get("crane.warning.desc"));
 	}
 
 	private static IEnumerator Keys(float hold, params Key[] keys)
@@ -166,6 +168,30 @@ internal static class CraneSelfTest
 		int explainers = CraneModeSystem.Current.CountExplainers();
 		SelfTest.Check("crane.no-excavator", explainers == 0, "explainers=" + explainers + " removed=" + CraneHost.ExplainersRemoved + " skips=" + CraneFeature.ExplainerSkips);
 		SelfTest.Check("crane.explainer-system-skipped", CraneFeature.ExplainerSkips > 0 || !CraneFeature.Patched.Contains("CreateCraneExplainer.OnUpdate"), "skips=" + CraneFeature.ExplainerSkips);
+		SelfTest.Check("crane.host-system-started", CraneHost.RunStarts > 0, "starts=" + CraneHost.RunStarts);
+		// The start-day warning names Tab instead of vanilla's "hold Ping" (the excavator tip is gone).
+		SelfTest.Line("INFO vanilla build-mode warning: " + (CraneFeature.VanillaWarningText() ?? "-"));
+		string blockingAtStart = BlockingWarning();
+		float textEnd = Time.realtimeSinceStartup + 3f;
+		while (Time.realtimeSinceStartup < textEnd && CraneFeature.WarningTextApplied == 0)
+		{
+			yield return null;
+		}
+		if (blockingAtStart != null)
+		{
+			SelfTest.Line("INFO warning text check skipped: " + blockingAtStart + " is shown first");
+		}
+		else
+		{
+			SelfTest.Check("crane.warning-names-tab", CraneFeature.WarningTextApplied > 0, "applied=" + CraneFeature.WarningTextApplied + " patched=" + CraneFeature.Patched.Contains("StartDayWarningView.SetNextWarning"));
+		}
+		// Keyboard players are pushed to every game instance (their WASD must not push remote cranes).
+		float pushEnd = Time.realtimeSinceStartup + 5f;
+		while (Time.realtimeSinceStartup < pushEnd && !CraneClient.RemoteKeyboard.IsKeyboard(id, Time.realtimeSinceStartup))
+		{
+			yield return null;
+		}
+		SelfTest.Check("crane.keyboard-players-pushed", !LocalPointer.IsKeyboard(id) || CraneClient.RemoteKeyboard.IsKeyboard(id, Time.realtimeSinceStartup), string.Join(",", CraneClient.RemoteKeyboard.Active(Time.realtimeSinceStartup)));
 		yield return SelfTest.Shot("30-build-mode-night-start");
 		yield return Keys(0f, Key.Tab);
 		yield return WaitCrane(id, crane: false, 3f);
@@ -212,6 +238,8 @@ internal static class CraneSelfTest
 			CraneHost.RequestToggle(id);
 			yield return WaitCrane(id, crane: false, 3f);
 		}
+		// Gamepad hold (vanilla ActivateCraneModeViaPing) enters build mode even without the HQ upgrade.
+		yield return GamepadHold(id);
 		yield return Keys(0f, Key.Tab);
 		yield return WaitCrane(id, crane: true, 3f);
 		LocalPlayer(out view, out id);
@@ -273,6 +301,7 @@ internal static class CraneSelfTest
 		cam.SetZoomTarget(zoom0);
 		yield return Wait(0.8f);
 		// F8 editor next to build mode: the editor owns camera and input, the crane is frozen.
+		Vector3 panBeforeEditor = cam.CranePan;
 		EditMode.RequestEnter();
 		yield return Wait(1.5f);
 		SelfTest.Check("crane.f8-editor-opens", EditMode.IsActive && cam.EditFramed && !cam.CranePanning, "active=" + EditMode.IsActive + " framed=" + cam.EditFramed + " panning=" + cam.CranePanning);
@@ -285,6 +314,9 @@ internal static class CraneSelfTest
 		EditMode.Exit(null);
 		yield return Wait(1.5f);
 		SelfTest.Check("crane.after-editor-pans-again", !EditMode.IsActive && cam.CranePanning && cam.EditBlend == 0f, "panning=" + cam.CranePanning + " blend=" + cam.EditBlend);
+		SelfTest.Check("crane.pan-kept-across-editor", FlatDistance(cam.CranePan, panBeforeEditor) < 0.3f, panBeforeEditor + " -> " + cam.CranePan);
+		// Vanilla's "can't be ready" rules win over K in build mode (holding an appliance, captured input).
+		ReadyRules(id);
 		yield return SelfTest.Shot("33-build-mode-after-editor");
 		// K = leave build mode, then ready (the tick is taken back at once: the day must not start).
 		string blocking = BlockingWarning();
@@ -323,6 +355,89 @@ internal static class CraneSelfTest
 		yield return Wait(1.5f);
 		SelfTest.Check("crane.test-did-not-start-day", CraneHost.Preparation && GameInfo.IsPreparationTime);
 		yield return SelfTest.Shot("34-k-ready");
+	}
+
+	private static IEnumerator GamepadHold(int id)
+	{
+		World world = PointerNet.GameWorld;
+		ActivateCraneModeViaPing sys = world?.GetExistingSystem<ActivateCraneModeViaPing>();
+		SelfTest.Check("crane.hold-postfix-runs", CraneFeature.HoldPostfixRuns > 0, "runs=" + CraneFeature.HoldPostfixRuns);
+		if (sys == null || HostCrane(id) != false)
+		{
+			SelfTest.Line("INFO gamepad hold check skipped (system=" + (sys != null) + " crane=" + HostCrane(id) + ")");
+			yield break;
+		}
+		bool upgrade = false;
+		Entity player = Entity.Null;
+		try
+		{
+			EntityManager em = world.EntityManager;
+			using (EntityQuery uq = em.CreateEntityQuery(ComponentType.ReadOnly<CUpgradeAdvancedBuildMode>()))
+			{
+				upgrade = uq.CalculateEntityCount() > 0;
+			}
+			using EntityQuery pq = em.CreateEntityQuery(ComponentType.ReadOnly<CPlayer>());
+			using NativeArray<Entity> es = pq.ToEntityArray(Allocator.Temp);
+			foreach (Entity e in es)
+			{
+				if (em.GetComponentData<CPlayer>(e).ID == id)
+				{
+					player = e;
+				}
+			}
+			if (player != Entity.Null)
+			{
+				// Same state as right after vanilla's job saw a completed hold of a player not in build mode.
+				HashSet<Entity> toggling = Traverse.Create(sys).Field("TogglingCraneMode").GetValue<HashSet<Entity>>();
+				toggling.Add(player);
+				int before = CraneFeature.GamepadHoldEntered;
+				CraneFeature.HoldPostfix(sys, new HashSet<Entity>());
+				toggling.Remove(player);
+				SelfTest.Line("INFO gamepad hold: upgrade=" + upgrade + " entered=" + (CraneFeature.GamepadHoldEntered - before));
+			}
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Check("crane.gamepad-hold-enters", ok: false, ex.Message);
+			yield break;
+		}
+		yield return WaitCrane(id, crane: true, 2f);
+		SelfTest.Check("crane.gamepad-hold-enters", player != Entity.Null && HostCrane(id) == true, "host=" + HostCrane(id) + " upgrade=" + upgrade);
+		if (HostCrane(id) == true)
+		{
+			CraneHost.RequestToggle(id);
+			yield return WaitCrane(id, crane: false, 3f);
+		}
+	}
+
+	private static void ReadyRules(int id)
+	{
+		StartDayWarningView sv = CraneFeature.LastView;
+		if (sv == null)
+		{
+			SelfTest.Line("INFO ready rules check skipped: no start-day view");
+			return;
+		}
+		List<int> queued = new List<int> { id };
+		List<PlayerInputData> inputs = new List<PlayerInputData>
+		{
+			new PlayerInputData { PlayerID = id, Input = default(CInputData) }
+		};
+		CraneFeature.SetReady(sv, id, value: false);
+		CraneFeature.ReadyPostfix(sv, new StartDayWarningView.ViewData { Inputs = inputs, ClearReadyState = new HashSet<int> { id }, IsNight = true }, queued);
+		bool holding = CraneFeature.IsReady(sv, id);
+		CraneFeature.SetReady(sv, id, value: false);
+		List<PlayerInputData> captured = new List<PlayerInputData>
+		{
+			new PlayerInputData { PlayerID = id, Input = new CInputData { IsCaptured = true } }
+		};
+		CraneFeature.ReadyPostfix(sv, new StartDayWarningView.ViewData { Inputs = captured, ClearReadyState = new HashSet<int>(), IsNight = true }, queued);
+		bool capturedReady = CraneFeature.IsReady(sv, id);
+		CraneFeature.SetReady(sv, id, value: false);
+		CraneFeature.ReadyPostfix(sv, new StartDayWarningView.ViewData { Inputs = inputs, ClearReadyState = new HashSet<int>(), IsNight = true }, queued);
+		bool freeReady = CraneFeature.IsReady(sv, id);
+		CraneFeature.SetReady(sv, id, value: false);
+		SelfTest.Check("crane.k-ready-respects-holding", !holding && !capturedReady && freeReady, "holding=" + holding + " captured=" + capturedReady + " free=" + freeReady);
 	}
 
 	/// <summary>A vanilla start-day warning above "players in build mode" / "not ready" (popup, post, table size, …), or null.</summary>

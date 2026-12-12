@@ -9,7 +9,7 @@ namespace RestaurantFreeBuild;
 
 public class Main : IModInitializer
 {
-	public const string Version = "0.7.0";
+	public const string Version = "0.8.0";
 
 	public void PreInject()
 	{

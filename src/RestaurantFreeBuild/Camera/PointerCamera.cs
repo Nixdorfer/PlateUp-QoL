@@ -83,6 +83,9 @@ public sealed class PointerCamera : MonoBehaviour
 
 	private bool WasCrane;
 
+	/// <summary>The build-mode pan is kept while the F8 editor is open over build mode.</summary>
+	private bool CraneCarry;
+
 	/// <summary>Fitted top-down focus / distance of this editor session (grow-only).</summary>
 	public Vector3 EditBaseFocus { get; private set; }
 
@@ -359,14 +362,15 @@ public sealed class PointerCamera : MonoBehaviour
 			Focus = vanillaFocus;
 			FocusValid = true;
 		}
-		if (crane && !WasCrane)
+		switch (Crane.CraneMath.PanCarry(crane, WasCrane, editing, editing && CraneUnderEditor(), ref CraneCarry))
 		{
+		case Crane.CraneMath.PanStep.Start:
 			// Entering build mode: keep the current view (e.g. player-centred) as the pan start.
 			CranePan = new Vector3(Focus.x - vanillaFocus.x, 0f, Focus.z - vanillaFocus.z);
-		}
-		else if (!crane)
-		{
+			break;
+		case Crane.CraneMath.PanStep.Reset:
 			CranePan = Vector3.zero;
+			break;
 		}
 		WasCrane = crane;
 		if (crane)
@@ -642,6 +646,18 @@ public sealed class PointerCamera : MonoBehaviour
 		try
 		{
 			return Crane.CraneClient.CameraPanActive;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	private static bool CraneUnderEditor()
+	{
+		try
+		{
+			return Crane.CraneClient.OwnMouseCrane;
 		}
 		catch
 		{
