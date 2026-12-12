@@ -1110,13 +1110,36 @@ public sealed class PointerSelfTest
 			cam.PlayerCentred = false;
 			yield return new WaitForSecondsRealtime(0.3f);
 			// 1. C flips the option; the stored (menu) value and the chef's facing follow; a toast says so.
+			//    Pointer left of the chef, C, then pointer right of the chef: with facing on the chef turns
+			//    right, with facing off it keeps looking left. Shots before / after (toast visible).
+			Transform root = FacingPatch.Root(LocalPlayers.Movement(view)) ?? view.transform;
+			Mouse mouse = Mouse.current;
+			Vector3 p = LocalPlayers.Position(view);
+			Vector3 sl = UnityEngine.Camera.main.WorldToScreenPoint(p + Vector3.left * 3f);
+			Vector3 sr = UnityEngine.Camera.main.WorldToScreenPoint(p + Vector3.right * 3f);
+			QueueMouse(mouse, new Vector2(sl.x, sl.y), 0f);
+			yield return new WaitForSecondsRealtime(0.8f);
 			bool before = PointerOptions.FacingPointer;
+			yield return Shot("c_key_before_" + (before ? "on" : "off") + ".png");
 			int toggles = FacingHotkey.Toggles;
-			yield return PressKey(Key.C);
+			UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.C));
+			for (int i = 0; i < 4; i++)
+			{
+				yield return null;
+			}
+			UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+			QueueMouse(mouse, new Vector2(sr.x, sr.y), 0f);
+			yield return new WaitForSecondsRealtime(0.6f);
 			bool after = PointerOptions.FacingPointer;
 			bool menu = PointerOptions.GetOption(PointerOptions.KeyFacing, !after);
+			Vector3 fwd = root.forward;
+			fwd.y = 0f;
+			float toRight = Vector3.Angle(fwd, Vector3.right);
+			bool toastShown = EditHud.LastToast == FacingHotkey.ToastText(after);
+			yield return Shot("c_key_after_" + (after ? "on" : "off") + ".png");
 			Check("real_c_key_toggles_facing", after != before && FacingHotkey.Toggles == toggles + 1 && (!PointerOptions.PreferenceSystemAvailable || menu == after), "facing " + before + " -> " + after + " stored=" + menu + " toggles=" + (FacingHotkey.Toggles - toggles) + " ignored=" + FacingHotkey.LastIgnored + " uiBlockers=" + UiBlockers.Any());
-			Check("real_c_key_toast", EditHud.LastToast == FacingHotkey.ToastText(after), "toast=" + EditHud.LastToast);
+			Check("real_c_key_toast", toastShown, "toast=" + EditHud.LastToast);
+			Check("real_c_key_chef_follows_new_state", after ? toRight < 15f : toRight > 45f, "facing=" + after + " angle to pointer=" + toRight.ToString("0.0"));
 			Check("real_c_key_pointer_state_follows", LocalPointer.Instance.BuildState(playerId).Active == (after && LocalPointer.Instance.HasPointer), "active=" + LocalPointer.Instance.BuildState(playerId).Active + " facing=" + after + " hasPointer=" + LocalPointer.Instance.HasPointer);
 			yield return PressKey(Key.C);
 			Check("real_c_key_toggles_back", PointerOptions.FacingPointer == before && (!PointerOptions.PreferenceSystemAvailable || PointerOptions.GetOption(PointerOptions.KeyFacing, !before) == before) && EditHud.LastToast == FacingHotkey.ToastText(before), "facing=" + PointerOptions.FacingPointer + " toast=" + EditHud.LastToast);
