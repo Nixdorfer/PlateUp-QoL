@@ -46,6 +46,12 @@ public static class EditHud
 
 	private static Text ToolHint;
 
+	private static Text SizeX;
+
+	private static Text SizeY;
+
+	private static Text SizeHint;
+
 	private static Button CostsButton;
 
 	private static Text CostsText;
@@ -186,8 +192,9 @@ public static class EditHud
 	private static void BuildTools()
 	{
 		const float bw = 84f;
-		const float bh = 58f;
+		const float bh = 54f;
 		const float gap = 6f;
+		const float sizeH = 128f;
 		List<string> groups = new List<string>();
 		foreach (EditTool t in EditTools.All)
 		{
@@ -196,15 +203,22 @@ public static class EditHud
 				groups.Add(t.GroupKey);
 			}
 		}
-		float height = 12f + groups.Count * 24f + EditTools.All.Count * (bh + gap) + 52f;
-		RectTransform panel = PanelAt("Tools", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 10f), new Vector2(bw + 20f, height));
+		int rows = 0;
+		foreach (string g in groups)
+		{
+			rows += (EditTools.All.FindAll(t => t.GroupKey == g).Count + 1) / 2;
+		}
+		float width = bw * 2f + gap + 20f;
+		float height = 12f + groups.Count * 22f + rows * (bh + gap) + 40f + sizeH;
+		RectTransform panel = PanelAt("Tools", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 4f), new Vector2(width, height));
 		float y = -10f;
 		int index = 0;
 		foreach (string g in groups)
 		{
 			Text header = UiKit.Label(panel, UiText.Get(g).ToUpperInvariant(), 11, TextAnchor.MiddleLeft, UiKit.TextDim);
-			UiKit.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, y), new Vector2(bw, 20f));
-			y -= 24f;
+			UiKit.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, y), new Vector2(width - 20f, 18f));
+			y -= 22f;
+			int column = 0;
 			foreach (EditTool tool in EditTools.All)
 			{
 				if (tool.GroupKey != g)
@@ -217,20 +231,82 @@ public static class EditHud
 				{
 					EditMode.SelectTool(captured);
 				});
-				UiKit.Place(b.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(bw, bh));
+				UiKit.Place(b.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f + column * (bw + gap), y), new Vector2(bw, bh));
 				ToolIcon(b.transform, tool);
-				Text name = UiKit.Label(b.transform, UiText.Get(tool.NameKey), 13, TextAnchor.MiddleCenter);
-				UiKit.Place(name.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(bw - 8f, 20f));
+				Text name = UiKit.Label(b.transform, UiText.Get(tool.NameKey), 12, TextAnchor.MiddleCenter);
+				UiKit.Place(name.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(bw - 6f, 18f));
 				Text key = UiKit.Label(b.transform, index.ToString(), 10, TextAnchor.UpperLeft, UiKit.TextDim);
 				UiKit.Place(key.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(6f, -3f), new Vector2(14f, 14f));
 				Image marker = UiKit.Box(b.transform, "Selected", UiKit.Lime);
 				UiKit.Place(marker.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-3f, 0f), new Vector2(5f, bh - 18f));
 				ToolButtons.Add((tool, b.GetComponent<Image>(), marker));
+				column++;
+				if (column == 2)
+				{
+					column = 0;
+					y -= bh + gap;
+				}
+			}
+			if (column != 0)
+			{
 				y -= bh + gap;
 			}
 		}
 		ToolHint = UiKit.Label(panel, "", 11, TextAnchor.UpperLeft, UiKit.TextDim, bold: false);
-		UiKit.Place(ToolHint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y - 2f), new Vector2(bw, 48f));
+		UiKit.Place(ToolHint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y - 2f), new Vector2(width - 20f, 36f));
+		y -= 42f;
+		BuildSize(panel, y, width);
+	}
+
+	/// <summary>Building size: X / Y steppers that resize the draft's lot (street side fixed).</summary>
+	private static void BuildSize(RectTransform panel, float y, float width)
+	{
+		Image line = UiKit.Box(panel, "Size divider", UiKit.Surface, rounded: false);
+		UiKit.Place(line.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(width - 20f, 2f));
+		y -= 8f;
+		Text header = UiKit.Label(panel, UiText.Get("group.size").ToUpperInvariant(), 11, TextAnchor.MiddleLeft, UiKit.TextDim);
+		UiKit.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, y), new Vector2(width - 20f, 18f));
+		y -= 22f;
+		SizeRow(panel, y, width, "X", horizontal: true, out SizeX);
+		y -= 36f;
+		SizeRow(panel, y, width, "Y", horizontal: false, out SizeY);
+		y -= 34f;
+		SizeHint = UiKit.Label(panel, UiText.Get("hint.size"), 10, TextAnchor.UpperLeft, UiKit.TextDim, bold: false);
+		UiKit.Place(SizeHint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(width - 20f, 26f));
+	}
+
+	private static void SizeRow(RectTransform panel, float y, float width, string axis, bool horizontal, out Text value)
+	{
+		Text label = UiKit.Label(panel, axis, 15, TextAnchor.MiddleCenter);
+		UiKit.Place(label.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(22f, 30f));
+		Button minus = UiKit.Button(panel, "Size " + axis + " -", UiKit.Surface, delegate
+		{
+			StepSize(horizontal ? -1 : 0, horizontal ? 0 : -1);
+		});
+		UiKit.Place(minus.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, y), new Vector2(40f, 30f));
+		Text m = UiKit.Label(minus.transform, "−", 18, TextAnchor.MiddleCenter);
+		UiKit.Stretch(m.rectTransform);
+		Image box = UiKit.Box(panel, "Size " + axis + " value", UiKit.Dark);
+		UiKit.Place(box.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(80f, y), new Vector2(width - 134f, 30f));
+		value = UiKit.Label(box.transform, "", 16, TextAnchor.MiddleCenter);
+		UiKit.Stretch(value.rectTransform);
+		Button plus = UiKit.Button(panel, "Size " + axis + " +", UiKit.Surface, delegate
+		{
+			StepSize(horizontal ? 1 : 0, horizontal ? 0 : 1);
+		});
+		UiKit.Place(plus.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(width - 50f, y), new Vector2(40f, 30f));
+		Text p = UiKit.Label(plus.transform, "+", 18, TextAnchor.MiddleCenter);
+		UiKit.Stretch(p.rectTransform);
+	}
+
+	private static void StepSize(int dx, int dy)
+	{
+		Lot lot = EditMode.DraftLot;
+		if (lot.IsEmpty)
+		{
+			return;
+		}
+		EditMode.Resize(lot.Width + dx, lot.Height + dy);
 	}
 
 	/// <summary>Draws a small icon for a tool without textures: bars for edges, a checker for floors.</summary>
@@ -277,6 +353,26 @@ public static class EditHud
 					Piece(((x + y) % 2 == 0) ? tool.Swatch : dark, 2f + x * 11f, y * 11f, 11f, 11f);
 				}
 			}
+		}
+		else if (tool is ShapeTool shape)
+		{
+			Color grass = EditTools.OutdoorColour;
+			for (int x = 0; x < 4; x++)
+			{
+				for (int y = 0; y < 2; y++)
+				{
+					bool inner = shape.MakeIndoor ? (x >= 1 && x <= 2) : (x == 0 || x == 3);
+					Piece(inner ? EditTools.IndoorColour : grass, 2f + x * 11f, y * 11f, 10f, 10f);
+				}
+			}
+			Piece(EditTools.WallColour, shape.MakeIndoor ? 12f : 1f, 21f, shape.MakeIndoor ? 24f : 46f, 2f);
+		}
+		else if (tool is EntranceTool)
+		{
+			Piece(EditTools.WallColour, 2f, 16f, 14f, 5f);
+			Piece(EditTools.WallColour, 32f, 16f, 14f, 5f);
+			Piece(tool.Swatch, 17f, 6f, 14f, 15f);
+			Piece(EditTools.OutdoorColour, 2f, 0f, 44f, 4f);
 		}
 		else
 		{
@@ -583,6 +679,10 @@ public static class EditHud
 			b.marker.gameObject.SetActive(sel);
 		}
 		ToolHint.text = (EditMode.Tool != null) ? UiText.Get(EditMode.Tool.HintKey) : "";
+		Lot lot = EditMode.DraftLot;
+		Lot applied = (s != null) ? Shape.LotOf(s.Baseline) : lot;
+		SizeX.text = lot.IsEmpty ? "—" : (lot.Width + ((applied.Width != lot.Width) ? ("  (" + applied.Width + ")") : ""));
+		SizeY.text = lot.IsEmpty ? "—" : (lot.Height + ((applied.Height != lot.Height) ? ("  (" + applied.Height + ")") : ""));
 		foreach (Segment seg in Segments)
 		{
 			bool sel = seg.Selected();

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Kitchen;
 using Kitchen.Layouts;
+using System.Linq;
 using KitchenMods;
 using Unity.Entities;
 using UnityEngine;
@@ -203,6 +204,11 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		try
 		{
 			Editing.Validate(next);
+			string shapeProblem = ValidateShape(before, next);
+			if (shapeProblem != null)
+			{
+				throw new InvalidOperationException(shapeProblem);
+			}
 			LayoutView view = LayoutViews.Find(before, UnityEngine.Object.FindObjectsOfType<LayoutView>());
 			if (view == null)
 			{
@@ -270,6 +276,45 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		PushState(force: true);
 	}
 
+	/// <summary>Shape rules with the host's real appliance positions (TileManager occupancy).</summary>
+	private string ValidateShape(LayoutBlueprint before, LayoutBlueprint next)
+	{
+		Func<LayoutPosition, bool> saved = EditContext.Occupied;
+		TileManager tiles = base.TileManager;
+		EditContext.Occupied = (LayoutPosition p) => tiles != null && tiles.GetPrimaryOccupant(new IntVector3(p.x, 0, p.y)) != default(Entity);
+		try
+		{
+			return Shape.ValidateChange(before, next);
+		}
+		finally
+		{
+			EditContext.Occupied = saved;
+		}
+	}
+
+	/// <summary>Self-test: the game's front door marker (CFrontDoorMarker) of the layout, or null.</summary>
+	public Vector3? FrontDoorMarker()
+	{
+		if (LayoutEntity == default(Entity) || !base.EntityManager.HasComponent<CFrontDoorMarker>(LayoutEntity))
+		{
+			return null;
+		}
+		return base.EntityManager.GetComponentData<CFrontDoorMarker>(LayoutEntity).Location;
+	}
+
+	/// <summary>Self-test: the layout's CBounds (camera/player bounds), or null.</summary>
+	public Bounds? LayoutBounds()
+	{
+		if (LayoutEntity == default(Entity) || !base.EntityManager.HasComponent<CBounds>(LayoutEntity))
+		{
+			return null;
+		}
+		return base.EntityManager.GetComponentData<CBounds>(LayoutEntity).Bounds;
+	}
+
+	/// <summary>Self-test: number of camera bound markers sitting on the corners derived from <paramref name="b"/>.</summary>
+	public int BoundMarkersAt(Bounds b) => ShapeEffects.CountBoundMarkers(base.EntityManager, b);
+
 	public LayoutBlueprint Read()
 	{
 		LayoutBlueprint layoutBlueprint = new LayoutBlueprint();
@@ -335,6 +380,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		bp.ToEntity(base.EntityManager, LayoutEntity);
 		RoomPartition.SyncDecor(base.EntityManager, before, bp);
 		RoomPartition.RefreshDecor(view);
+		ShapeEffects.AfterApply(base.EntityManager, base.TileManager, before, bp);
 		base.TileManager.InvalidateTileCache();
 		view.UpdateNavmesh();
 		LayoutNetwork.Broadcast(base.EntityManager, LayoutEntity, Read(), base.Router);

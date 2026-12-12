@@ -66,38 +66,84 @@ public static class ConstructionCosts
 		return (FeatureType)19002;
 	}
 
+	/// <summary>Floor paint per tile.</summary>
+	public const int FloorPrice = 2;
+
+	/// <summary>Outdoor tile made indoor (priced like building a wall).</summary>
+	public const int IndoorTilePrice = 10;
+
+	/// <summary>Indoor tile made outdoor (priced like a removal).</summary>
+	public const int OutdoorTilePrice = 5;
+
+	/// <summary>Moving the entrance (priced like a door).</summary>
+	public const int EntrancePrice = 20;
+
+	/// <summary>Every tile added to the lot when enlarging the building (priced like floor); shrinking is free.</summary>
+	public const int LandTilePrice = 2;
+
+	/// <summary>
+	/// Net price of turning <paramref name="before"/> into <paramref name="after"/>: changed interior
+	/// edges (by the new edge type), floor paint, indoor/outdoor tiles, lot growth and the entrance.
+	/// Outer walls are free: they follow the indoor area.
+	/// </summary>
 	public static int Quote(LayoutBlueprint before, LayoutBlueprint after)
 	{
 		if (before == null || after == null)
 		{
 			return 0;
 		}
-		if (!LayoutViews.SamePositions(before, after))
-		{
-			throw new InvalidOperationException("Construction must preserve restaurant tiles.");
-		}
 		int num = 0;
 		checked
 		{
-			foreach (KeyValuePair<LayoutPosition, Room> item in after.Tiles.Where((KeyValuePair<LayoutPosition, Room> t) => Editing.Interior(t.Value)))
+			foreach (KeyValuePair<LayoutPosition, Room> t in after.Tiles)
 			{
-				LayoutPosition[] array = new LayoutPosition[2]
+				bool had = before.Tiles.TryGetValue(t.Key, out Room old);
+				bool was = had && Editing.Interior(old);
+				bool now = Editing.Interior(t.Value);
+				if (!had)
 				{
-					new LayoutPosition(1, 0),
-					new LayoutPosition(0, 1)
-				};
-				foreach (LayoutPosition layoutPosition in array)
+					num += LandTilePrice;
+				}
+				if (now && !was)
 				{
-					LayoutPosition layoutPosition2 = item.Key + layoutPosition;
-					if (after.Tiles.ContainsKey(layoutPosition2) && Editing.Interior(after[layoutPosition2]) && Edge(before, item.Key, layoutPosition2) != Edge(after, item.Key, layoutPosition2))
+					num += IndoorTilePrice;
+				}
+				else if (was && !now)
+				{
+					num += OutdoorTilePrice;
+				}
+				else if (now && Floors.Get(before, t.Key) != Floors.Get(after, t.Key))
+				{
+					num += FloorPrice;
+				}
+			}
+			foreach (KeyValuePair<LayoutPosition, Room> t in before.Tiles)
+			{
+				if (Editing.Interior(t.Value) && !after.Tiles.ContainsKey(t.Key))
+				{
+					num += OutdoorTilePrice;
+				}
+			}
+			foreach (EditTarget e in EditOps.InteriorEdges(after))
+			{
+				FeatureType type = Edge(after, e.A, e.B);
+				if (Editing.EditableEdge(before, e.A, e.B))
+				{
+					if (Edge(before, e.A, e.B) != type)
 					{
-						num += Price(Edge(after, item.Key, layoutPosition2));
+						num += Price(type);
 					}
 				}
-				if (Floors.Get(before, item.Key) != Floors.Get(after, item.Key))
+				else if (type != Editing.Passage)
 				{
-					num += 2;
+					num += Price(type);
 				}
+			}
+			bool hasB = Shape.TryEntrance(before, out LayoutPosition bi, out LayoutPosition bo);
+			bool hasA = Shape.TryEntrance(after, out LayoutPosition ai, out LayoutPosition ao);
+			if (hasA && (!hasB || bi != ai || bo != ao))
+			{
+				num += EntrancePrice;
 			}
 			return num;
 		}

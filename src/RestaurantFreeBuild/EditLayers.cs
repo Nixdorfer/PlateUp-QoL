@@ -271,6 +271,33 @@ public sealed class MapOverlay
 				Grid.Add(p.x, p.y + 0.5f, 1f, w, Height, new Color(1f, 1f, 1f, 0.22f));
 			}
 		}
+		const float o = 0.025f;
+		Color outdoorGrid = new Color(1f, 1f, 1f, 0.09f);
+		foreach (KeyValuePair<LayoutPosition, Room> t in draft.Tiles)
+		{
+			if (inside.Contains(t.Key))
+			{
+				continue;
+			}
+			LayoutPosition p = t.Key;
+			if (!inside.Contains(p + new LayoutPosition(-1, 0)))
+			{
+				Grid.Add(p.x - 0.5f, p.y, o, 1f, Height, outdoorGrid);
+			}
+			if (!inside.Contains(p + new LayoutPosition(0, -1)))
+			{
+				Grid.Add(p.x, p.y - 0.5f, 1f, o, Height, outdoorGrid);
+			}
+		}
+		Lot lot = Shape.LotOf(draft);
+		if (!lot.IsEmpty)
+		{
+			Outline(Grid, lot, 0.07f, Height + 0.004f, LotColour);
+		}
+		if (Shape.TryEntrance(draft, out LayoutPosition din, out LayoutPosition dout))
+		{
+			Bar(Grid, din, dout, 0.2f, Height + 0.012f, EntranceMark);
+		}
 		Grid.Commit();
 		BuildRooms(draft, tiles);
 		Rooms.SetActive(showRooms);
@@ -292,6 +319,21 @@ public sealed class MapOverlay
 					Diff.Add(m.x, m.y, 0.9f, 0.16f, Height + 0.01f, c);
 				}
 				_ = was;
+			}
+			foreach ((LayoutPosition tile, bool indoor) c in s.ChangedShape())
+			{
+				Color fill = c.indoor ? EditTools.IndoorColour : EditTools.OutdoorColour;
+				Diff.Add(c.tile.x, c.tile.y, 0.8f, 0.8f, Height + 0.008f, new Color(fill.r, fill.g, fill.b, 0.45f));
+				Diff.Frame(c.tile.x, c.tile.y, 0.94f, 0.94f, 0.06f, Height + 0.01f, c.indoor ? Added : Removed);
+			}
+			Lot before = Shape.LotOf(s.Baseline);
+			if (before != Shape.LotOf(draft) && !before.IsEmpty)
+			{
+				Outline(Diff, before, 0.05f, Height + 0.01f, Removed);
+			}
+			if (Shape.TryEntrance(s.Baseline, out LayoutPosition bin, out LayoutPosition bout) && (!Shape.TryEntrance(draft, out LayoutPosition nin, out LayoutPosition nout) || nin != bin || nout != bout))
+			{
+				Bar(Diff, bin, bout, 0.16f, Height + 0.011f, Removed);
 			}
 			foreach (LayoutPosition p in s.ChangedTiles())
 			{
@@ -338,15 +380,58 @@ public sealed class MapOverlay
 		Rooms.Commit();
 	}
 
+	public static readonly Color LotColour = new Color(1f, 1f, 1f, 0.35f);
+
+	public static readonly Color EntranceMark = new Color(0.24f, 0.86f, 0.82f, 0.9f);
+
+	/// <summary>Draws the outer border of a lot.</summary>
+	private static void Outline(QuadLayer layer, Lot lot, float w, float y, Color c)
+	{
+		float cx = (lot.MinX + lot.MaxX) * 0.5f;
+		float cz = (lot.MinY + lot.MaxY) * 0.5f;
+		layer.Add(cx, lot.MinY - 0.5f, lot.Width + w, w, y, c);
+		layer.Add(cx, lot.MaxY + 0.5f, lot.Width + w, w, y, c);
+		layer.Add(lot.MinX - 0.5f, cz, w, lot.Height, y, c);
+		layer.Add(lot.MaxX + 0.5f, cz, w, lot.Height, y, c);
+	}
+
+	/// <summary>Draws a bar on the edge between two adjacent tiles.</summary>
+	private static void Bar(QuadLayer layer, LayoutPosition a, LayoutPosition b, float w, float y, Color c)
+	{
+		EditTarget e = EditTarget.Edge(a, b);
+		Vector2 m = e.Centre;
+		if (e.Vertical)
+		{
+			layer.Add(m.x, m.y, w, 0.9f, y, c);
+		}
+		else
+		{
+			layer.Add(m.x, m.y, 0.9f, w, y, c);
+		}
+	}
+
 	public void SetRoomsVisible(bool visible) => Rooms.SetActive(visible);
 
-	public void SetHover(EditTarget t, CheckResult r)
+	/// <summary>Number of tiles highlighted by the last hover (paint bucket area etc.).</summary>
+	public int HoverTiles { get; private set; }
+
+	public void SetHover(EditTarget t, CheckResult r, IEnumerable<LayoutPosition> area = null)
 	{
 		Hover.Clear();
+		HoverTiles = 0;
 		if (!t.IsNone)
 		{
 			Color c = (r == CheckResult.Valid) ? Valid : ((r == CheckResult.Invalid) ? Invalid : Neutral);
 			Vector2 m = t.Centre;
+			List<LayoutPosition> tiles = (area != null) ? area.ToList() : new List<LayoutPosition>();
+			if (tiles.Count > 0)
+			{
+				foreach (LayoutPosition p in tiles)
+				{
+					Hover.Add(p.x, p.y, 0.94f, 0.94f, Height + 0.02f, new Color(c.r, c.g, c.b, 0.26f));
+				}
+				HoverTiles = tiles.Count;
+			}
 			if (t.Kind == TargetKind.Tile)
 			{
 				Hover.Add(m.x, m.y, 0.9f, 0.9f, Height + 0.02f, new Color(c.r, c.g, c.b, 0.3f));

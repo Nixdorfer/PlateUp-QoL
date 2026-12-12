@@ -289,12 +289,214 @@ public class SelfTestRunner : MonoBehaviour
 		return Time.realtimeSinceStartup - FreeBuildService.StateReceived < 3f && !FreeBuildService.State.Ready && LayoutViews.FindRestaurant() != null;
 	}
 
+	private static int InfoChanged;
+
+	private static Lot NavLot(LayoutView view)
+	{
+		foreach (BoxCollider box in view.GetComponents<BoxCollider>())
+		{
+			if (box.size.y <= 0.05f)
+			{
+				Bounds b = new Bounds(box.center, box.size);
+				return new Lot(Mathf.CeilToInt(b.min.x), Mathf.CeilToInt(b.min.z), Mathf.FloorToInt(b.max.x), Mathf.FloorToInt(b.max.z));
+			}
+		}
+		return new Lot(0, 0, -1, -1);
+	}
+
+	private static bool Covers(Lot outer, Lot inner) => !outer.IsEmpty && outer.MinX <= inner.MinX && outer.MinY <= inner.MinY && outer.MaxX >= inner.MaxX && outer.MaxY >= inner.MaxY;
+
+	private static string Entrance(LayoutBlueprint bp)
+	{
+		return Shape.TryEntrance(bp, out LayoutPosition i, out LayoutPosition o) ? (i.x + "," + i.y + "->" + o.x + "," + o.y + " (count " + Shape.Entrances(bp).Count + ")") : "none";
+	}
+
+	/// <summary>
+	/// PART 2: indoor/outdoor tiles, entrance, building size. Applies one combined change, checks
+	/// view + ECS (rooms, exactly one entrance, front door marker, bounds, navigation floor, public
+	/// size info), shrinks back, then "Undo all" restores the night's layout.
+	/// </summary>
+	private IEnumerator ShapePhase()
+	{
+		SelfTest.Line("PHASE shape (indoor/outdoor, entrance, building size)");
+		EditMode.SyncBaseline(force: true);
+		LayoutView view = LayoutViews.FindRestaurant();
+		EditSession s = EditMode.Session;
+		ConstructionSystem cs = ConstructionSystem.Current;
+		LayoutBlueprint bp0 = new LayoutBlueprint(view.Builder.Blueprint);
+		string digest0 = LayoutDigest.Of(bp0);
+		Lot lot0 = Shape.LotOf(bp0);
+		Lot indoor0 = Shape.IndoorLot(bp0);
+		Vector3? marker0 = cs.FrontDoorMarker();
+		SelfTest.Line("INFO lot=" + lot0 + " indoor=" + indoor0 + " entrance=" + Entrance(bp0) + " marker=" + marker0 + " bounds=" + cs.LayoutBounds() + " navFloor=" + NavLot(view) + " cameraMarkers=" + cs.BoundMarkersAt(bp0.GetWorldBounds()));
+		SelfTest.Line("INFO tile types: " + string.Join(", ", bp0.Tiles.Values.GroupBy(r => r.Type).Select(g => g.Key + "=" + g.Count())));
+		SelfTest.Check("shape.vanilla-entrance-faces-street", Shape.StreetAccess(bp0), Entrance(bp0));
+		SelfTest.Check("shape.marker-matches-entrance", marker0.HasValue && (marker0.Value - bp0.GetFrontDoor()).sqrMagnitude < 0.01f, marker0 + " vs " + bp0.GetFrontDoor());
+		SelfTest.Check("shape.public-size-info", BuildingInfo.Valid && BuildingInfo.Width == lot0.Width && BuildingInfo.Height == lot0.Height && BuildingInfo.IndoorWidth == indoor0.Width, BuildingInfo.Width + "x" + BuildingInfo.Height);
+		InfoChanged = 0;
+		Action onChanged = delegate
+		{
+			InfoChanged++;
+		};
+		BuildingInfo.Changed += onChanged;
+		EditMode.SetDraftView(DraftMode.Compare);
+		Shape.TryEntrance(bp0, out LayoutPosition door0, out LayoutPosition doorOut0);
+		// a) outdoor → indoor (prefer the back of the building, away from the street path)
+		EditTool indoorTool = EditTools.Find("shape.indoor");
+		EditTool outdoorTool = EditTools.Find("shape.outdoor");
+		EditTool entranceTool = EditTools.Find("shape.entrance");
+		LayoutPosition grow = bp0.Tiles.Keys.Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).FirstOrDefault();
+		EditMode.SelectTool(indoorTool);
+		bool madeIndoor = EditMode.ApplyAt(EditTarget.Tile(grow));
+		SelfTest.Check("shape.tile-to-indoor", madeIndoor && Shape.Indoor(s.Draft, grow), grow.x + "," + grow.y);
+		SelfTest.Check("shape.indoor-price", !madeIndoor || s.Quote() >= ConstructionCosts.IndoorTilePrice, s.Quote().ToString());
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("10-shape-indoor");
+		// b) indoor → outdoor on the building's edge, keeping every room reachable
+		LayoutPosition cut = default;
+		bool cutFound = false;
+		foreach (LayoutPosition p in s.Draft.Tiles.Keys.Where(p => Shape.Indoor(s.Draft, p) && p != grow && Shape.Dirs.Any(d => !Shape.Indoor(s.Draft, p + d))).OrderByDescending(p => p.y).ThenByDescending(p => Mathf.Abs(p.x - door0.x)))
+		{
+			if (outdoorTool.Check(s.Draft, EditTarget.Tile(p), out _) != CheckResult.Valid)
+			{
+				continue;
+			}
+			LayoutBlueprint trial = new LayoutBlueprint(s.Draft);
+			Shape.SetOutdoor(trial, p);
+			try
+			{
+				Editing.Validate(trial);
+			}
+			catch (Exception)
+			{
+				continue;
+			}
+			if (Shape.ValidateChange(s.Baseline, trial) == null)
+			{
+				cut = p;
+				cutFound = true;
+				break;
+			}
+		}
+		EditMode.SelectTool(outdoorTool);
+		SelfTest.Check("shape.tile-to-outdoor", cutFound && EditMode.ApplyAt(EditTarget.Tile(cut)) && !Shape.Indoor(s.Draft, cut), cut.x + "," + cut.y);
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("11-shape-outdoor");
+		// c) move the entrance to another street-facing outer wall
+		List<EditTarget> doors = (from p in s.Draft.Tiles.Keys
+			where Shape.Indoor(s.Draft, p) && p.x != door0.x
+			let e = EditTarget.Edge(p, p + new LayoutPosition(0, -1))
+			where entranceTool.Check(s.Draft, e, out _) == CheckResult.Valid
+			orderby Mathf.Abs(p.x - door0.x)
+			select e).ToList();
+		EditTarget newDoor = doors.FirstOrDefault();
+		EditMode.SelectTool(entranceTool);
+		SelfTest.Check("shape.entrance-candidates", doors.Count > 0, doors.Count.ToString());
+		SelfTest.Check("shape.entrance-side-wall-refused", entranceTool.Check(s.Draft, EditTarget.Edge(new LayoutPosition(indoor0.MinX - 1, indoor0.MinY + 1), new LayoutPosition(indoor0.MinX, indoor0.MinY + 1)), out string sideWhy) == CheckResult.Invalid, sideWhy);
+		bool moved = !newDoor.IsNone && EditMode.ApplyAt(newDoor);
+		SelfTest.Check("shape.entrance-moved-exactly-one", moved && Shape.Entrances(s.Draft).Count == 1 && Shape.StreetAccess(s.Draft), Entrance(s.Draft));
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("12-shape-entrance");
+		// d) building size: grow both ways, refused shrink
+		UnityEngine.UI.Button xPlus = EditHud.FindButton("Size X +");
+		UnityEngine.UI.Button yPlus = EditHud.FindButton("Size Y +");
+		SelfTest.Check("size.panel-buttons", xPlus != null && yPlus != null && EditHud.FindButton("Size X -") != null && EditHud.FindButton("Size Y -") != null);
+		xPlus?.onClick.Invoke();
+		xPlus?.onClick.Invoke();
+		yPlus?.onClick.Invoke();
+		Lot lot1 = EditMode.DraftLot;
+		SelfTest.Check("size.grow", lot1.Width == lot0.Width + 2 && lot1.Height == lot0.Height + 1 && lot1.MinY == lot0.MinY, lot1.ToString());
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("13-size-grow");
+		Lot indoorNow = Shape.IndoorLot(s.Draft);
+		string refused = EditMode.Resize(indoorNow.Width - 1, lot1.Height);
+		SelfTest.Check("size.shrink-through-walls-refused", refused != null && EditMode.DraftLot == lot1 && EditHud.LastToast == UiText.Get(refused), refused + " / " + EditHud.LastToast);
+		string refusedY = EditMode.Resize(lot1.Width, indoorNow.MaxY - lot1.MinY);
+		SelfTest.Check("size.shrink-height-through-walls-refused", refusedY != null && EditMode.DraftLot == lot1, refusedY);
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("14-size-refused");
+		// e) apply the combined change
+		LayoutBlueprint draft = new LayoutBlueprint(s.Draft);
+		string draftDigest = LayoutDigest.Of(draft);
+		int draftRooms = RoomCount(RoomPartition.Preview(draft));
+		SelfTest.Check("shape.draft-valid", EditMode.DraftProblem == null && EditMode.CanApply, EditMode.DraftProblem);
+		EditMode.Apply();
+		yield return WaitReply();
+		SelfTest.Check("shape.apply-reply-ok", EditMode.LastReply != null && EditMode.LastReply.Ok, EditMode.LastReply?.Error);
+		yield return Wait(1.5f);
+		EditMode.SyncBaseline(force: true);
+		view = LayoutViews.FindRestaurant();
+		LayoutBlueprint after = view.Builder.Blueprint;
+		LayoutBlueprint ecs = cs.Read();
+		SelfTest.Check("shape.applied-view-matches-draft", LayoutDigest.Of(after) == draftDigest);
+		SelfTest.Check("shape.applied-ecs-matches-draft", LayoutDigest.Of(ecs) == draftDigest);
+		SelfTest.Check("shape.applied-lot", Shape.LotOf(after) == lot1 && Shape.LotOf(ecs) == lot1, Shape.LotOf(after).ToString());
+		SelfTest.Check("shape.applied-tiles", Shape.Indoor(ecs, grow) && (!cutFound || !Shape.Indoor(ecs, cut)));
+		SelfTest.Check("shape.applied-exactly-one-entrance", Shape.Entrances(after).Count == 1 && Shape.Entrances(ecs).Count == 1 && (!moved || (Shape.TryEntrance(ecs, out LayoutPosition ein, out _) && EditTarget.Edge(ein, ein + new LayoutPosition(0, -1)) == newDoor)), Entrance(ecs));
+		Vector3? marker1 = cs.FrontDoorMarker();
+		SelfTest.Check("shape.applied-front-door-marker", marker1.HasValue && (marker1.Value - ecs.GetFrontDoor()).sqrMagnitude < 0.01f, marker1 + " vs " + ecs.GetFrontDoor());
+		Bounds? bounds1 = cs.LayoutBounds();
+		SelfTest.Check("shape.applied-bounds", bounds1.HasValue && (bounds1.Value.center - ecs.GetWorldBounds().center).sqrMagnitude < 0.01f && (bounds1.Value.size - ecs.GetWorldBounds().size).sqrMagnitude < 0.01f, bounds1.ToString());
+		SelfTest.Check("shape.applied-rooms", RoomCount(after) == draftRooms && RoomCount(ecs) == draftRooms, RoomCount(after) + " vs " + draftRooms);
+		bool valid = true;
+		try
+		{
+			Editing.Validate(ecs);
+		}
+		catch (Exception)
+		{
+			valid = false;
+		}
+		SelfTest.Check("shape.applied-valid-reachable", valid);
+		SelfTest.Check("shape.applied-draft-clean", EditMode.Session.Changes() == 0, EditMode.Session.Changes().ToString());
+		SelfTest.Check("shape.navigation-floor-covers-lot", Covers(NavLot(view), lot1), NavLot(view) + " vs " + lot1);
+		yield return Wait(1.2f);
+		SelfTest.Check("shape.public-size-info-updated", BuildingInfo.Width == lot1.Width && BuildingInfo.Height == lot1.Height && InfoChanged > 0, BuildingInfo.Width + "x" + BuildingInfo.Height + " events=" + InfoChanged);
+		SelfTest.Line("INFO cameraMarkers on new bounds=" + cs.BoundMarkersAt(ecs.GetWorldBounds()));
+		EditMode.SetDraftView(DraftMode.Original);
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("15-shape-applied");
+		// f) shrink back to the original size (the added columns/rows are free outdoor ground)
+		string shrunk = EditMode.Resize(lot0.Width, lot0.Height);
+		SelfTest.Check("size.shrink-back", shrunk == null && EditMode.DraftLot.Width == lot0.Width && EditMode.DraftLot.Height == lot0.Height, shrunk);
+		EditMode.Apply();
+		yield return WaitReply();
+		SelfTest.Check("size.shrink-applied", EditMode.LastReply != null && EditMode.LastReply.Ok && Shape.LotOf(cs.Read()).Width == lot0.Width && Shape.LotOf(cs.Read()).Height == lot0.Height, EditMode.LastReply?.Error);
+		yield return Wait(1.5f);
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("16-size-shrunk");
+		// g) undo all → the night's layout again
+		EditMode.UndoAll();
+		yield return WaitReply();
+		SelfTest.Check("shape.undo-all-reply-ok", EditMode.LastReply != null && EditMode.LastReply.Ok, EditMode.LastReply?.Error);
+		yield return Wait(1.5f);
+		view = LayoutViews.FindRestaurant();
+		SelfTest.Check("shape.undo-all-restored", LayoutDigest.Of(view.Builder.Blueprint) == digest0 && LayoutDigest.Of(cs.Read()) == digest0 && Shape.LotOf(cs.Read()) == lot0);
+		SelfTest.Check("shape.undo-all-entrance-and-marker", Entrance(cs.Read()) == Entrance(bp0) && cs.FrontDoorMarker().HasValue && marker0.HasValue && (cs.FrontDoorMarker().Value - marker0.Value).sqrMagnitude < 0.01f, Entrance(cs.Read()));
+		yield return Wait(1.2f);
+		SelfTest.Check("shape.public-size-info-restored", BuildingInfo.Width == lot0.Width && BuildingInfo.Height == lot0.Height);
+		BuildingInfo.Changed -= onChanged;
+		EditMode.SetDraftView(DraftMode.Compare);
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("17-shape-undo-all");
+		if (LayoutDigest.Of(cs.Read()) != digest0)
+		{
+			SelfTest.Line("INFO restoring the pre-shape layout via apply");
+			EditMode.SyncBaseline(force: true);
+			LayoutBlueprint target = new LayoutBlueprint(bp0);
+			EditOps.Apply(EditMode.Session.Draft, EditOps.Diff(EditMode.Session.Draft, target), strict: false);
+			EditMode.Apply();
+			yield return WaitReply();
+		}
+	}
+
 	private IEnumerator Run()
 	{
 		SelfTest.Line("PHASE offline");
 		SelfTest.Try("offline.smoke+economy+rooms", SmokeTests.Run);
 		SelfTest.Try("offline.session+ops+clear+digest", EditSession.RunTests);
 		SelfTest.Try("offline.picker", SelfTest.PickerTests);
+		SelfTest.Try("offline.shape+entrance+resize+bucket+effects", Shape.RunTests);
 		SelfTest.Try("offline.channel-serialization", NetChannel.RunTests);
 		List<string> missing = UiText.MissingTranslations();
 		SelfTest.Check("offline.l10n.en-ru-de-zh", missing.Count == 0, string.Join(",", missing));
@@ -400,10 +602,21 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("tool.passage-restores-no-change", s.Changes() == 0, s.Changes().ToString());
 		LayoutPosition dining = tiles.FirstOrDefault(p => Floors.Get(s.Draft, p) == RoomType.Dining);
 		LayoutPosition kitchen = tiles.FirstOrDefault(p => Floors.Get(s.Draft, p) == RoomType.Kitchen);
-		EditMode.SelectTool(EditTools.Find("floor.kitchen"));
+		EditTool kitchenTool = EditTools.Find("floor.kitchen");
+		EditMode.SelectTool(kitchenTool);
+		List<LayoutPosition> diningRoom = RoomPartition.RegionOf(s.Draft, dining);
+		EditMode.PinHover(EditTarget.Tile(dining));
+		SelfTest.Check("bucket.hover-highlights-room", EditMode.HoverTiles.Count == diningRoom.Count && EditMode.MapOverlay.HoverTiles == diningRoom.Count, EditMode.HoverTiles.Count + " vs " + diningRoom.Count);
+		int bucketDelta = s.QuoteDelta(kitchenTool, EditTarget.Tile(dining));
+		int bucketTiles = diningRoom.Count(p => Floors.Get(s.Draft, p) != RoomType.Kitchen);
+		SelfTest.Check("bucket.price-all-tiles", bucketDelta == bucketTiles * ConstructionCosts.FloorPrice, bucketDelta + " for " + bucketTiles + " tiles");
+		yield return SelfTest.Shot("02a-bucket-hover");
+		EditMode.PinHover(null);
+		int bucketDepth = s.UndoDepth;
 		SelfTest.Check("tool.floor.kitchen", EditMode.ApplyAt(EditTarget.Tile(dining)) && Floors.Get(s.Draft, dining) == RoomType.Kitchen);
+		SelfTest.Check("bucket.fills-whole-room-one-step", diningRoom.All(p => Floors.Get(s.Draft, p) == RoomType.Kitchen) && s.UndoDepth == bucketDepth + 1, "room=" + diningRoom.Count + " depth=" + s.UndoDepth);
 		EditMode.SelectTool(EditTools.Find("floor.dining"));
-		SelfTest.Check("tool.floor.dining", EditMode.ApplyAt(EditTarget.Tile(kitchen)) && Floors.Get(s.Draft, kitchen) == RoomType.Dining);
+		SelfTest.Check("tool.floor.dining", EditMode.ApplyAt(EditTarget.Tile(kitchen)) && RoomPartition.RegionOf(s.Draft, kitchen).All(p => Floors.Get(s.Draft, p) == RoomType.Dining));
 		EditMode.SelectTool(EditTools.Find("wall"));
 		EditMode.ApplyAt(open);
 		yield return Wait(0.3f);
@@ -411,12 +624,12 @@ public class SelfTestRunner : MonoBehaviour
 		yield return SelfTest.Shot("02-tools");
 		int depth = s.UndoDepth;
 		int before = s.Changes();
-		EditMode.SelectTool(EditTools.Find("floor.kitchen"));
+		EditMode.SelectTool(EditTools.Find("wall"));
 		s.BeginStroke();
 		int painted = 0;
-		foreach (LayoutPosition p in tiles.Where(p => Floors.Get(s.Draft, p) == RoomType.Dining).Take(3))
+		foreach (EditTarget e in edges.Where(e => e != open && Editing.EdgeType(s.Draft, e.A, e.B) == Editing.Passage).Take(3))
 		{
-			painted += EditMode.ApplyAt(EditTarget.Tile(p)) ? 1 : 0;
+			painted += EditMode.ApplyAt(e) ? 1 : 0;
 		}
 		s.EndStroke();
 		SelfTest.Check("stroke.one-undo-step", painted > 1 && s.UndoDepth == depth + 1, "painted=" + painted + " depth=" + s.UndoDepth);
@@ -524,6 +737,7 @@ public class SelfTestRunner : MonoBehaviour
 		}
 		EditMode.FlushLayers();
 		yield return SelfTest.Shot("08-undo-all");
+		yield return ShapePhase();
 		bool costs = FreeBuildService.State.Costs;
 		EditMode.ToggleCosts();
 		yield return Wait(1.5f);

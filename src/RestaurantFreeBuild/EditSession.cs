@@ -155,6 +155,30 @@ public sealed class EditSession
 		return true;
 	}
 
+	/// <summary>
+	/// Resizes the building lot to <paramref name="width"/> × <paramref name="height"/> tiles
+	/// (one undo step). Returns a UiText key when refused (the draft is unchanged then).
+	/// </summary>
+	public string Resize(int width, int height)
+	{
+		string why = Shape.PlanResize(Draft, width, height, out Lot lot);
+		if (why != null)
+		{
+			return why;
+		}
+		if (lot == Shape.LotOf(Draft))
+		{
+			return null;
+		}
+		LayoutBlueprint next = new LayoutBlueprint(Draft);
+		Shape.SetLot(next, lot);
+		EndStroke();
+		Remember();
+		Draft = next;
+		Touch();
+		return null;
+	}
+
 	public List<EditOp> Ops() => EditOps.Diff(Baseline, Draft);
 
 	public int Changes() => Ops().Count;
@@ -225,6 +249,14 @@ public sealed class EditSession
 			select op.A;
 	}
 
+	/// <summary>Tiles turned indoor (true) or outdoor (false) by the draft.</summary>
+	public IEnumerable<(LayoutPosition tile, bool indoor)> ChangedShape()
+	{
+		return from op in Ops()
+			where op.Kind == 'T'
+			select (op.A, op.Value != 0);
+	}
+
 	/// <summary>Offline tests for sessions, ops, clear layout and digests. Throws on failure.</summary>
 	public static void RunTests()
 	{
@@ -247,11 +279,18 @@ public sealed class EditSession
 		{
 			throw new Exception("Single tool application failed");
 		}
+		// Paint bucket: one click fills the whole room (the 2×2 dining room 100), one undo step.
+		if (!s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(0, 0))) || s.Changes() != 5 || s.UndoDepth != 2 || s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(1, 1))))
+		{
+			throw new Exception("Paint bucket did not fill the room in one step");
+		}
+		s.Undo();
+		// A drag stroke with an edge tool is one undo step.
 		s.BeginStroke();
-		s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(0, 0)));
-		s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(1, 0)));
-		s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(1, 0)));
-		s.ApplyTool(kitchen, EditTarget.Tile(new LayoutPosition(0, 1)));
+		s.ApplyTool(wall, EditTarget.Edge(new LayoutPosition(0, 0), new LayoutPosition(1, 0)));
+		s.ApplyTool(wall, EditTarget.Edge(new LayoutPosition(0, 1), new LayoutPosition(1, 1)));
+		s.ApplyTool(wall, EditTarget.Edge(new LayoutPosition(0, 1), new LayoutPosition(1, 1)));
+		s.ApplyTool(wall, EditTarget.Edge(new LayoutPosition(1, 0), new LayoutPosition(1, 1)));
 		s.EndStroke();
 		if (s.Changes() != 4 || s.UndoDepth != 2)
 		{

@@ -50,6 +50,34 @@ public static class RoomPartition
 		return bp[p].Type;
 	}
 
+	/// <summary>The enclosed area (room as it will be after normalisation) containing an indoor tile.</summary>
+	public static List<LayoutPosition> RegionOf(LayoutBlueprint bp, LayoutPosition start)
+	{
+		List<LayoutPosition> region = new List<LayoutPosition>();
+		if (!bp.Tiles.TryGetValue(start, out Room room) || !Editing.Interior(room))
+		{
+			return region;
+		}
+		HashSet<LayoutPosition> seen = new HashSet<LayoutPosition> { start };
+		Queue<LayoutPosition> queue = new Queue<LayoutPosition>();
+		queue.Enqueue(start);
+		while (queue.Count > 0)
+		{
+			LayoutPosition p = queue.Dequeue();
+			region.Add(p);
+			foreach (LayoutPosition d in Dirs)
+			{
+				LayoutPosition n = p + d;
+				if (!seen.Contains(n) && bp.Tiles.TryGetValue(n, out Room r) && Editing.Interior(r) && Open(bp, p, n))
+				{
+					seen.Add(n);
+					queue.Enqueue(n);
+				}
+			}
+		}
+		return region;
+	}
+
 	public static List<List<LayoutPosition>> Regions(LayoutBlueprint bp)
 	{
 		List<LayoutPosition> interior = (from t in bp.Tiles

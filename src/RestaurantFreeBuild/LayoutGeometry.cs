@@ -105,5 +105,78 @@ public static class LayoutGeometry
 		Forget(builder);
 		view.Builder = layoutBuilder;
 		geometry = gameObject;
+		if (IsRestaurant(view))
+		{
+			RefreshRoomMap(bp);
+			FitNavSurface(view, bp);
+			BuildingInfo.Update(bp);
+		}
+	}
+
+	/// <summary>The real restaurant view sits at the world origin (isolated test views do not).</summary>
+	public static bool IsRestaurant(LayoutView view) => view != null && view.transform.position.sqrMagnitude < 1f;
+
+	private static Texture2D RoomMap;
+
+	/// <summary>Regenerates the global "_RoomLayout" texture (indoor/outdoor map used by shaders).</summary>
+	public static void RefreshRoomMap(LayoutBlueprint bp)
+	{
+		try
+		{
+			Texture2D next = LayoutMapGenerator.GenerateFor(bp);
+			if (RoomMap != null && RoomMap != next)
+			{
+				UnityEngine.Object.Destroy(RoomMap);
+			}
+			RoomMap = next;
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Room map refresh failed: " + ex.Message);
+		}
+	}
+
+	/// <summary>
+	/// The restaurant's navigation floor is a flat box collider on the LayoutView (vanilla: centre
+	/// (-10, 0, 0), size 40 × 20, i.e. x −30..10, z −10..10). An enlarged lot must stay inside it or
+	/// customers cannot walk there, so the box grows to cover the lot plus a margin (never shrinks
+	/// below the vanilla box). Pure part: <see cref="NavBox"/>.
+	/// </summary>
+	public static void FitNavSurface(LayoutView view, LayoutBlueprint bp)
+	{
+		if (view == null || bp == null)
+		{
+			return;
+		}
+		foreach (BoxCollider box in view.GetComponents<BoxCollider>())
+		{
+			if (box.size.y > 0.05f)
+			{
+				continue;
+			}
+			Bounds next = NavBox(new Bounds(box.center, box.size), Shape.LotOf(bp));
+			if ((next.center - box.center).sqrMagnitude > 0.0001f || (next.size - box.size).sqrMagnitude > 0.0001f)
+			{
+				box.center = next.center;
+				box.size = next.size;
+				Debug.Log("[FreeBuild] Navigation floor resized to centre " + next.center + " size " + next.size);
+			}
+		}
+	}
+
+	public static readonly Bounds VanillaNavBox = new Bounds(new Vector3(-10f, 0f, 0f), new Vector3(40f, 0.01f, 20f));
+
+	/// <summary>Pure: navigation box covering the vanilla box and the lot with a 2.5-tile margin.</summary>
+	public static Bounds NavBox(Bounds current, Lot lot)
+	{
+		Bounds b = VanillaNavBox;
+		if (!lot.IsEmpty)
+		{
+			b.Encapsulate(new Vector3(lot.MinX - 2.5f, 0f, lot.MinY - 2.5f));
+			b.Encapsulate(new Vector3(lot.MaxX + 2.5f, 0f, lot.MaxY + 2.5f));
+		}
+		b.size = new Vector3(b.size.x, current.size.y, b.size.z);
+		b.center = new Vector3(b.center.x, current.center.y, b.center.z);
+		return b;
 	}
 }

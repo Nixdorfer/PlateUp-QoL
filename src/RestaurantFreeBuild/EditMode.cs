@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
@@ -41,6 +43,12 @@ public static class EditMode
 	private static readonly DraftLayer DraftLayer = new DraftLayer();
 
 	private static bool Logged;
+
+	private static readonly HashSet<LayoutPosition> OccupiedTiles = new HashSet<LayoutPosition>();
+
+	private static float LastOccupancyScan = -100f;
+
+	private static List<LayoutPosition> HoverArea = new List<LayoutPosition>();
 
 	/// <summary>True while the in-map editor is open. Other features (camera zoom etc.) should ignore input then.</summary>
 	public static bool IsActive { get; private set; }
@@ -98,7 +106,8 @@ public static class EditMode
 				try
 				{
 					Editing.Validate(Session.Draft);
-					Problem = null;
+					string shape = Shape.ValidateChange(Session.Baseline, Session.Draft);
+					Problem = (shape != null) ? UiText.Get(shape) : null;
 				}
 				catch (Exception ex)
 				{
@@ -143,6 +152,7 @@ public static class EditMode
 				Debug.Log("[FreeBuild] Edit mode tick alive");
 			}
 			NetChannel.Tick();
+			BuildingInfo.Poll();
 			EditHud.Ensure();
 			InputBlocker.Ensure();
 			if (Input.GetKeyDown(KeyCode.F8))
@@ -175,6 +185,7 @@ public static class EditMode
 				return;
 			}
 			SyncBaseline(force: false);
+			ScanOccupancy(force: false);
 			HandleKeys();
 			if (!IsActive)
 			{
@@ -248,6 +259,8 @@ public static class EditMode
 		}
 		SeenBlueprint = bp;
 		IsActive = true;
+		EditContext.Occupied = OccupiedTiles.Contains;
+		ScanOccupancy(force: true);
 		Stroking = false;
 		Hover = EditTarget.None;
 		var index = GeometryIndex.Build(View);
@@ -272,7 +285,9 @@ public static class EditMode
 		}
 		IsActive = false;
 		Stroking = false;
+		PinnedHover = null;
 		Session?.EndStroke();
+		EditContext.Occupied = null;
 		Overlay?.Destroy();
 		Overlay = null;
 		FurnitureLayer.Clear();
@@ -355,14 +370,14 @@ public static class EditMode
 		Vector2 mouse = Input.mousePosition;
 		bool overUi = EditHud.PointerOverUi(mouse);
 		EditTarget target = overUi ? EditTarget.None : EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
-		SetHover(target);
+		SetHover(PinnedHover ?? target);
 		if (Input.GetMouseButtonDown(0) && !overUi && !AwaitingReply)
 		{
 			Stroking = true;
 			Session.BeginStroke();
 			ApplyAt(Hover);
 		}
-		else if (Stroking && Input.GetMouseButton(0))
+		else if (Stroking && Input.GetMouseButton(0) && Tool.Drag)
 		{
 			ApplyAt(Hover);
 		}
@@ -385,8 +400,50 @@ public static class EditMode
 		RefreshHover();
 	}
 
+	/// <summary>
+	/// Tiles that hold an appliance (from the local appliance views, so it works on clients too).
+	/// Tools refuse to turn them outdoor or to cut them off the lot; the host re-checks with its TileManager.
+	/// </summary>
+	private static void ScanOccupancy(bool force)
+	{
+		if (View == null || (!force && Time.unscaledTime - LastOccupancyScan < 0.5f))
+		{
+			return;
+		}
+		LastOccupancyScan = Time.unscaledTime;
+		OccupiedTiles.Clear();
+		foreach (ApplianceView av in UnityEngine.Object.FindObjectsOfType<ApplianceView>())
+		{
+			if (av == null || !av.gameObject.activeInHierarchy)
+			{
+				continue;
+			}
+			Vector3 local = View.transform.InverseTransformPoint(av.transform.position);
+			OccupiedTiles.Add(new LayoutPosition(Mathf.RoundToInt(local.x), Mathf.RoundToInt(local.z)));
+		}
+	}
+
+	private static EditTarget? PinnedHover;
+
+	/// <summary>Self-test: pins the hover to a target (null = follow the mouse again).</summary>
+	public static void PinHover(EditTarget? target)
+	{
+		PinnedHover = target;
+		if (target.HasValue)
+		{
+			Hover = target.Value;
+		}
+		HoverDirty = true;
+		RefreshHover();
+		UpdateLayers();
+	}
+
+	/// <summary>Tiles the hovered tool would change (whole room for the paint bucket).</summary>
+	public static IReadOnlyList<LayoutPosition> HoverTiles => HoverArea;
+
 	private static void RefreshHover()
 	{
+		HoverArea = new List<LayoutPosition>();
 		if (Hover.IsNone || Session == null)
 		{
 			HoverResult = CheckResult.Invalid;
@@ -394,6 +451,7 @@ public static class EditMode
 			TooltipText = "";
 			return;
 		}
+		HoverArea = Tool.Affected(Session.Draft, Hover).ToList();
 		HoverResult = Tool.Check(Session.Draft, Hover, out string reason);
 		HoverReason = reason;
 		string text = Tool.Describe(Session.Draft, Hover);
@@ -448,7 +506,7 @@ public static class EditMode
 		if (HoverDirty)
 		{
 			HoverDirty = false;
-			Overlay.SetHover(Hover, HoverResult);
+			Overlay.SetHover(Hover, HoverResult, HoverArea);
 		}
 		DraftLayer.Update(Session, View, DraftView, immediate: !Stroking);
 		FurnitureLayer.Set(Furniture);
@@ -495,6 +553,32 @@ public static class EditMode
 		{
 			HoverDirty = true;
 		}
+	}
+
+	/// <summary>Size of the draft's lot in tiles.</summary>
+	public static Lot DraftLot => (Session != null) ? Shape.LotOf(Session.Draft) : new Lot(0, 0, -1, -1);
+
+	/// <summary>Sets the draft's lot size (size panel). Returns the refusal key (also shown as a toast) or null.</summary>
+	public static string Resize(int width, int height)
+	{
+		if (Session == null || Stroking)
+		{
+			return "err.nothing";
+		}
+		ScanOccupancy(force: true);
+		string why = Session.Resize(width, height);
+		if (why != null)
+		{
+			EditHud.Toast(UiText.Get(why), error: true);
+			return why;
+		}
+		if (DraftView == DraftMode.Original)
+		{
+			SetDraftView(DraftMode.Compare);
+		}
+		HoverDirty = true;
+		EditHud.Refresh(force: true);
+		return null;
 	}
 
 	public static void ResetDraft()

@@ -16,6 +16,19 @@ public static class ReceiveLayoutPatch
 	{
 		if (!__instance.IsInitialised || __instance.Builder == null)
 		{
+			// First build (loading a restaurant): make the navigation floor cover an enlarged lot
+			// before the game bakes the navmesh.
+			if (!__instance.IsInitialised && __0.Floorplan != null && LayoutGeometry.IsRestaurant(__instance))
+			{
+				try
+				{
+					LayoutGeometry.FitNavSurface(__instance, __0.Floorplan);
+				}
+				catch (Exception ex)
+				{
+					Debug.LogWarning("[FreeBuild] Navigation floor fit failed: " + ex.Message);
+				}
+			}
 			return true;
 		}
 		LayoutBlueprint floorplan = __0.Floorplan;
@@ -25,10 +38,7 @@ public static class ReceiveLayoutPatch
 		}
 		try
 		{
-			if (!LayoutViews.SamePositions(__instance.Builder.Blueprint, floorplan))
-			{
-				throw new InvalidOperationException("Received layout does not match the current restaurant");
-			}
+			// Shape changes (indoor/outdoor tiles, lot size, entrance) are allowed: the host validated them.
 			Editing.Validate(floorplan);
 			Geometry.TryGetValue(__instance, out var value);
 			LayoutGeometry.Rebuild(new LayoutBlueprint(floorplan), __instance, ref value);

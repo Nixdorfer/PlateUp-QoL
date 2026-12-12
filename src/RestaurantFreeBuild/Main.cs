@@ -9,7 +9,7 @@ namespace RestaurantFreeBuild;
 
 public class Main : IModInitializer
 {
-	public const string Version = "0.5.0-mapedit";
+	public const string Version = "0.6.0-shape";
 
 	public void PreInject()
 	{

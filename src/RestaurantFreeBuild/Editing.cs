@@ -113,6 +113,10 @@ public static class Editing
 		{
 			throw new InvalidOperationException("Не найден вход ресторана.");
 		}
+		if (!Shape.EntrancesOnOuterWall(bp))
+		{
+			throw new InvalidOperationException("why.entranceWall");
+		}
 		LayoutPosition item = (Interior(bp[feature.Tile1]) ? feature.Tile1 : feature.Tile2);
 		HashSet<LayoutPosition> seen = new HashSet<LayoutPosition>();
 		Queue<LayoutPosition> queue = new Queue<LayoutPosition>();

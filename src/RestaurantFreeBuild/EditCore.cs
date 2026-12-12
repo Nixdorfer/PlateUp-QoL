@@ -108,6 +108,12 @@ public abstract class EditTool
 
 	/// <summary>Short "before → after" description for the tooltip.</summary>
 	public abstract string Describe(LayoutBlueprint draft, EditTarget target);
+
+	/// <summary>False for click-only tools (paint bucket, entrance): dragging does not repeat them.</summary>
+	public virtual bool Drag => true;
+
+	/// <summary>Tiles the tool would change (hover preview). Empty = just the target itself.</summary>
+	public virtual IEnumerable<LayoutPosition> Affected(LayoutBlueprint draft, EditTarget target) => Enumerable.Empty<LayoutPosition>();
 }
 
 public sealed class EdgeTool : EditTool
@@ -142,19 +148,32 @@ public sealed class EdgeTool : EditTool
 	}
 }
 
+/// <summary>
+/// Paint bucket: sets the floor of the whole room containing the clicked tile (room = enclosed
+/// area of the current draft, as <see cref="RoomPartition.RegionOf"/> computes it). Click only.
+/// </summary>
 public sealed class FloorTool : EditTool
 {
 	public RoomType Type;
 
+	public override bool Drag => false;
+
+	private static bool Inside(LayoutBlueprint draft, EditTarget t) => t.Kind == TargetKind.Tile && draft.Tiles.TryGetValue(t.A, out Room r) && Editing.Interior(r);
+
+	public override IEnumerable<LayoutPosition> Affected(LayoutBlueprint draft, EditTarget t)
+	{
+		return Inside(draft, t) ? RoomPartition.RegionOf(draft, t.A) : Enumerable.Empty<LayoutPosition>();
+	}
+
 	public override CheckResult Check(LayoutBlueprint draft, EditTarget t, out string reasonKey)
 	{
 		reasonKey = null;
-		if (t.Kind != TargetKind.Tile || !draft.Tiles.ContainsKey(t.A) || !Editing.Interior(draft[t.A]))
+		if (!Inside(draft, t))
 		{
 			reasonKey = "why.exteriorTile";
 			return CheckResult.Invalid;
 		}
-		if (Floors.Get(draft, t.A) == Type)
+		if (RoomPartition.RegionOf(draft, t.A).All(p => Floors.Get(draft, p) == Type))
 		{
 			reasonKey = "why.same";
 			return CheckResult.NoChange;
@@ -162,16 +181,159 @@ public sealed class FloorTool : EditTool
 		return CheckResult.Valid;
 	}
 
-	public override void Apply(LayoutBlueprint draft, EditTarget t) => Floors.Set(draft, t.A, Type);
+	public override void Apply(LayoutBlueprint draft, EditTarget t)
+	{
+		foreach (LayoutPosition p in RoomPartition.RegionOf(draft, t.A))
+		{
+			if (Floors.Get(draft, p) != Type)
+			{
+				Floors.Set(draft, p, Type);
+			}
+		}
+	}
 
 	public override string Describe(LayoutBlueprint draft, EditTarget t)
 	{
-		if (t.Kind != TargetKind.Tile || !draft.Tiles.ContainsKey(t.A) || !Editing.Interior(draft[t.A]))
+		if (!Inside(draft, t))
 		{
 			return UiText.Get(NameKey);
 		}
-		return UiText.FloorName(Floors.Get(draft, t.A)) + " → " + UiText.Get(NameKey);
+		List<LayoutPosition> room = RoomPartition.RegionOf(draft, t.A);
+		int changing = room.Count(p => Floors.Get(draft, p) != Type);
+		return UiText.Format("tip.fill", room.Count, changing) + " → " + UiText.Get(NameKey);
 	}
+}
+
+/// <summary>Turns tiles indoor or outdoor; outer walls follow automatically. Drag paints.</summary>
+public sealed class ShapeTool : EditTool
+{
+	public bool MakeIndoor;
+
+	public override CheckResult Check(LayoutBlueprint draft, EditTarget t, out string reasonKey)
+	{
+		reasonKey = null;
+		if (t.Kind != TargetKind.Tile || !draft.Tiles.TryGetValue(t.A, out Room r))
+		{
+			reasonKey = "why.outsideLot";
+			return CheckResult.Invalid;
+		}
+		bool indoor = Editing.Interior(r);
+		if (indoor == MakeIndoor)
+		{
+			reasonKey = "why.same";
+			return CheckResult.NoChange;
+		}
+		if (MakeIndoor)
+		{
+			if (!Shape.PlainOutdoor(r))
+			{
+				reasonKey = "why.special";
+				return CheckResult.Invalid;
+			}
+			if (Shape.TryEntrance(draft, out _, out LayoutPosition outside) && outside == t.A)
+			{
+				reasonKey = "why.entranceOutside";
+				return CheckResult.Invalid;
+			}
+			if (Shape.StreetAccess(draft) && Shape.OnStreetPath(draft, t.A))
+			{
+				reasonKey = "why.entranceStreet";
+				return CheckResult.Invalid;
+			}
+			if (!Shape.Dirs.Any(d => Shape.Indoor(draft, t.A + d)))
+			{
+				reasonKey = "why.notAdjacent";
+				return CheckResult.Invalid;
+			}
+			return CheckResult.Valid;
+		}
+		if (draft.Features.Any(f => f.Type == FeatureType.FrontDoor && (f.Tile1 == t.A || f.Tile2 == t.A)))
+		{
+			reasonKey = "why.entranceTile";
+			return CheckResult.Invalid;
+		}
+		if (draft.Tiles.Values.Count(Editing.Interior) <= 1)
+		{
+			reasonKey = "why.lastTile";
+			return CheckResult.Invalid;
+		}
+		if (EditContext.IsOccupied(t.A))
+		{
+			reasonKey = "why.occupied";
+			return CheckResult.Invalid;
+		}
+		return CheckResult.Valid;
+	}
+
+	public override void Apply(LayoutBlueprint draft, EditTarget t)
+	{
+		if (MakeIndoor)
+		{
+			Shape.SetIndoor(draft, t.A);
+		}
+		else
+		{
+			Shape.SetOutdoor(draft, t.A);
+		}
+	}
+
+	public override string Describe(LayoutBlueprint draft, EditTarget t)
+	{
+		if (t.Kind != TargetKind.Tile || !draft.Tiles.TryGetValue(t.A, out Room r))
+		{
+			return UiText.Get(NameKey);
+		}
+		return UiText.Get(Editing.Interior(r) ? "tile.indoor" : "tile.outdoor") + " → " + UiText.Get(NameKey);
+	}
+}
+
+/// <summary>Moves the entrance to an outer wall facing the street. Click only.</summary>
+public sealed class EntranceTool : EditTool
+{
+	public override bool Drag => false;
+
+	private static bool Split(LayoutBlueprint draft, EditTarget t, out LayoutPosition inside, out LayoutPosition outside)
+	{
+		inside = outside = default;
+		if (t.Kind != TargetKind.Edge)
+		{
+			return false;
+		}
+		bool a = Shape.Indoor(draft, t.A);
+		bool b = Shape.Indoor(draft, t.B);
+		if (a == b)
+		{
+			return false;
+		}
+		inside = a ? t.A : t.B;
+		outside = a ? t.B : t.A;
+		return true;
+	}
+
+	public override CheckResult Check(LayoutBlueprint draft, EditTarget t, out string reasonKey)
+	{
+		reasonKey = null;
+		if (!Split(draft, t, out LayoutPosition inside, out LayoutPosition outside))
+		{
+			reasonKey = "why.entranceWall";
+			return CheckResult.Invalid;
+		}
+		if (draft.Features.Any(f => f.Type == FeatureType.FrontDoor && Editing.Matches(f, inside, outside)) && Shape.Entrances(draft).Count == 1)
+		{
+			reasonKey = "why.same";
+			return CheckResult.NoChange;
+		}
+		reasonKey = Shape.EntranceProblem(draft, inside, outside);
+		return (reasonKey == null) ? CheckResult.Valid : CheckResult.Invalid;
+	}
+
+	public override void Apply(LayoutBlueprint draft, EditTarget t)
+	{
+		Split(draft, t, out LayoutPosition inside, out LayoutPosition outside);
+		Shape.SetEntrance(draft, inside, outside);
+	}
+
+	public override string Describe(LayoutBlueprint draft, EditTarget t) => UiText.Get("edge.wall") + " → " + UiText.Get(NameKey);
 }
 
 /// <summary>Tool registry. Order = order in the left column and hotkeys 1..9.</summary>
@@ -189,6 +351,12 @@ public static class EditTools
 
 	public static readonly Color KitchenColour = new Color(0.45f, 0.58f, 0.72f);
 
+	public static readonly Color IndoorColour = new Color(0.86f, 0.78f, 0.6f);
+
+	public static readonly Color OutdoorColour = new Color(0.42f, 0.66f, 0.36f);
+
+	public static readonly Color EntranceColour = new Color(0.24f, 0.86f, 0.82f);
+
 	public static readonly List<EditTool> All = new List<EditTool>
 	{
 		new EdgeTool { Id = "wall", NameKey = "tool.wall", HintKey = "hint.wall", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = WallColour, Type = Editing.Solid },
@@ -196,7 +364,10 @@ public static class EditTools
 		new EdgeTool { Id = "hatch", NameKey = "tool.hatch", HintKey = "hint.hatch", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = HatchColour, Type = FeatureType.Hatch },
 		new EdgeTool { Id = "passage", NameKey = "tool.passage", HintKey = "hint.passage", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = PassageColour, Type = Editing.Passage },
 		new FloorTool { Id = "floor.dining", NameKey = "tool.dining", HintKey = "hint.dining", GroupKey = "group.floors", Target = TargetKind.Tile, Swatch = DiningColour, Type = RoomType.Dining },
-		new FloorTool { Id = "floor.kitchen", NameKey = "tool.kitchen", HintKey = "hint.kitchen", GroupKey = "group.floors", Target = TargetKind.Tile, Swatch = KitchenColour, Type = RoomType.Kitchen }
+		new FloorTool { Id = "floor.kitchen", NameKey = "tool.kitchen", HintKey = "hint.kitchen", GroupKey = "group.floors", Target = TargetKind.Tile, Swatch = KitchenColour, Type = RoomType.Kitchen },
+		new ShapeTool { Id = "shape.indoor", NameKey = "tool.indoor", HintKey = "hint.indoor", GroupKey = "group.shape", Target = TargetKind.Tile, Swatch = IndoorColour, MakeIndoor = true },
+		new ShapeTool { Id = "shape.outdoor", NameKey = "tool.outdoor", HintKey = "hint.outdoor", GroupKey = "group.shape", Target = TargetKind.Tile, Swatch = OutdoorColour, MakeIndoor = false },
+		new EntranceTool { Id = "shape.entrance", NameKey = "tool.entrance", HintKey = "hint.entrance", GroupKey = "group.shape", Target = TargetKind.Edge, Swatch = EntranceColour }
 	};
 
 	public static EditTool Find(string id) => All.FirstOrDefault(t => t.Id == id);
@@ -264,6 +435,11 @@ public static class EditOps
 			select t.Key;
 	}
 
+	/// <summary>
+	/// Ops turning <paramref name="before"/> into <paramref name="after"/>, in apply order:
+	/// lot ('S'), indoor/outdoor tiles ('T'), entrance ('D'), then edges ('E') and floors ('F')
+	/// compared against the intermediate layout, so new tiles get explicit edges only where needed.
+	/// </summary>
 	public static List<EditOp> Diff(LayoutBlueprint before, LayoutBlueprint after)
 	{
 		List<EditOp> ops = new List<EditOp>();
@@ -271,6 +447,56 @@ public static class EditOps
 		{
 			return ops;
 		}
+		LayoutBlueprint mid = before;
+		List<EditOp> shape = ShapeDiff(before, after);
+		if (shape.Count > 0)
+		{
+			mid = new LayoutBlueprint(before);
+			try
+			{
+				Apply(mid, shape, strict: true);
+			}
+			catch (Exception)
+			{
+				mid = new LayoutBlueprint(before);
+				Apply(mid, shape, strict: false);
+			}
+			ops.AddRange(shape);
+		}
+		ops.AddRange(InteriorDiff(mid, after));
+		return ops;
+	}
+
+	private static List<EditOp> ShapeDiff(LayoutBlueprint before, LayoutBlueprint after)
+	{
+		List<EditOp> ops = new List<EditOp>();
+		Lot lb = Shape.LotOf(before);
+		Lot la = Shape.LotOf(after);
+		if (lb != la && !la.IsEmpty)
+		{
+			ops.Add(new EditOp { Kind = 'S', A = new LayoutPosition(la.MinX, la.MinY), B = new LayoutPosition(la.MaxX, la.MaxY), Value = 0 });
+		}
+		foreach (KeyValuePair<LayoutPosition, Room> t in after.Tiles.OrderBy(t => t.Key.x).ThenBy(t => t.Key.y))
+		{
+			bool now = Editing.Interior(t.Value);
+			bool was = before.Tiles.TryGetValue(t.Key, out Room r) && Editing.Interior(r);
+			if (now != was)
+			{
+				ops.Add(new EditOp { Kind = 'T', A = t.Key, B = t.Key, Value = now ? 1 : 0 });
+			}
+		}
+		bool hasA = Shape.TryEntrance(after, out LayoutPosition ai, out LayoutPosition ao);
+		bool hasB = Shape.TryEntrance(before, out LayoutPosition bi, out LayoutPosition bo);
+		if (hasA && (!hasB || ai != bi || ao != bo || Shape.Entrances(before).Count != Shape.Entrances(after).Count))
+		{
+			ops.Add(new EditOp { Kind = 'D', A = ai, B = ao, Value = 0 });
+		}
+		return ops;
+	}
+
+	private static List<EditOp> InteriorDiff(LayoutBlueprint before, LayoutBlueprint after)
+	{
+		List<EditOp> ops = new List<EditOp>();
 		foreach (EditTarget e in InteriorEdges(after).OrderBy(e => e.A.x).ThenBy(e => e.A.y).ThenBy(e => e.B.x))
 		{
 			if (!Editing.EditableEdge(before, e.A, e.B))
@@ -319,6 +545,37 @@ public static class EditOps
 					if (Floors.Get(bp, op.A) != (RoomType)op.Value)
 					{
 						Floors.Set(bp, op.A, (RoomType)op.Value);
+						changed++;
+					}
+					break;
+				case 'S':
+				{
+					Lot lot = new Lot(op.A.x, op.A.y, op.B.x, op.B.y);
+					if (Shape.LotOf(bp) != lot)
+					{
+						Shape.SetLot(bp, lot);
+						changed++;
+					}
+					break;
+				}
+				case 'T':
+					if (Shape.Indoor(bp, op.A) != (op.Value != 0))
+					{
+						if (op.Value != 0)
+						{
+							Shape.SetIndoor(bp, op.A);
+						}
+						else
+						{
+							Shape.SetOutdoor(bp, op.A);
+						}
+						changed++;
+					}
+					break;
+				case 'D':
+					if (!bp.Features.Any(f => f.Type == FeatureType.FrontDoor && Editing.Matches(f, op.A, op.B)) || Shape.Entrances(bp).Count != 1)
+					{
+						Shape.SetEntrance(bp, op.A, op.B);
 						changed++;
 					}
 					break;
