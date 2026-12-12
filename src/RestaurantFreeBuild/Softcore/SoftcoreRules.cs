@@ -28,6 +28,12 @@ public static class SoftcoreRules
 	/// <summary>A client's change waits this long for the host's confirmation before the host value wins again.</summary>
 	public const float RequestTimeout = 5f;
 
+	/// <summary>
+	/// The client must be out of the host's game this long before its own value is restored
+	/// (scene changes briefly drop the channel; without this the option would flip twice per change).
+	/// </summary>
+	public const float LeaveGrace = 5f;
+
 	/// <summary>Replaces the constant 3 in <c>SDay.Day &lt;= 3</c>.</summary>
 	public static int LastRetryDay(bool softcore) => softcore ? int.MaxValue : VanillaLastRetryDay;
 
@@ -46,6 +52,16 @@ public static class SoftcoreRules
 			_ => null,
 		};
 	}
+
+	/// <summary>
+	/// Start-up: <paramref name="backup"/> is the player's own value saved while mirroring a host
+	/// (the game was closed while in someone else's game). Returns the value to write back, or null.
+	/// </summary>
+	public static bool? StartupRestore(string backup, bool local)
+	{
+		bool? own = Decode(backup);
+		return own.HasValue && own.Value != local ? own : null;
+	}
 }
 
 /// <summary>What <see cref="SoftcoreMirror.Step"/> asks the caller to do.</summary>
@@ -57,13 +73,21 @@ public struct SoftcoreAction
 	/// <summary>Ask the host to switch to this value.</summary>
 	public bool? Request;
 
-	public bool IsNone => !SetLocal.HasValue && !Request.HasValue;
+	/// <summary>Persist the player's own value (mirroring started; survives quitting while in a host's game).</summary>
+	public bool? SaveOwn;
+
+	/// <summary>Delete the persisted own value (mirroring ended).</summary>
+	public bool ClearOwn;
+
+	public bool IsNone => !SetLocal.HasValue && !Request.HasValue && !SaveOwn.HasValue && !ClearOwn;
 }
 
 /// <summary>
 /// Client side of the host-authoritative option. While connected to someone else's game the local
 /// option mirrors the host's value; toggling it sends a request to the host. When the client is no
-/// longer in someone else's game, the player's own value is put back.
+/// longer in someone else's game (for <see cref="SoftcoreRules.LeaveGrace"/> seconds), the player's own
+/// value is put back. PreferenceSystem saves every write, so the own value is also persisted
+/// (<see cref="SoftcoreAction.SaveOwn"/>) and restored at start-up if the game was closed while mirroring.
 /// </summary>
 public sealed class SoftcoreMirror
 {
@@ -78,6 +102,8 @@ public sealed class SoftcoreMirror
 
 	private float RequestedAt;
 
+	private float? LeftAt;
+
 	public bool IsMirroring => Mirroring;
 
 	/// <param name="remoteGame">Connected to a game hosted by another player.</param>
@@ -89,17 +115,31 @@ public sealed class SoftcoreMirror
 		SoftcoreAction action = default;
 		if (!remoteGame)
 		{
-			if (Mirroring)
+			if (!Mirroring)
 			{
-				Mirroring = false;
-				Requested = null;
-				if (local != Own)
-				{
-					action.SetLocal = Own;
-				}
+				return action;
+			}
+			if (local != Shown)
+			{
+				// The player changed the option after leaving: that is their own value now.
+				EndMirroring();
+				action.ClearOwn = true;
+				return action;
+			}
+			LeftAt ??= now;
+			if (now - LeftAt.Value < SoftcoreRules.LeaveGrace)
+			{
+				return action;
+			}
+			EndMirroring();
+			action.ClearOwn = true;
+			if (local != Own)
+			{
+				action.SetLocal = Own;
 			}
 			return action;
 		}
+		LeftAt = null;
 		if (!host.HasValue)
 		{
 			// Host value not known yet (or the host runs a version without softcore): change nothing.
@@ -110,6 +150,7 @@ public sealed class SoftcoreMirror
 			Mirroring = true;
 			Own = local;
 			Shown = local;
+			action.SaveOwn = local;
 		}
 		if (local != Shown)
 		{
@@ -137,5 +178,12 @@ public sealed class SoftcoreMirror
 			action.SetLocal = host.Value;
 		}
 		return action;
+	}
+
+	private void EndMirroring()
+	{
+		Mirroring = false;
+		Requested = null;
+		LeftAt = null;
 	}
 }

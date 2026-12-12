@@ -81,6 +81,9 @@ public static class PointerOptions
 	/// <summary>Reads a boolean option by key (default when PreferenceSystem is missing).</summary>
 	public static bool GetOption(string key, bool fallback) => GetBool(key, fallback);
 
+	/// <summary>Default a toggle is registered with in PreferenceSystem (self-test).</summary>
+	public static bool RegisteredDefault(string key) => Backend.RegisteredDefault(key);
+
 	/// <summary>Writes a boolean option by key (saved by PreferenceSystem; no-op when it is missing).</summary>
 	public static void SetOption(string key, bool value)
 	{
@@ -275,6 +278,8 @@ public static class PointerOptions
 		{
 			Manager?.Set(key, value);
 		}
+
+		public static bool RegisteredDefault(string key) => DefaultFor(key);
 
 		private static bool DefaultFor(string key)
 		{

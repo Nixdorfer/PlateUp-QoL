@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -17,7 +18,9 @@ namespace RestaurantFreeBuild.Softcore;
 /// day began (written every day outside practice mode); decline → normal game over.
 /// The only change is the constant 3 in <c>SDay.Day &lt;= 3</c> (see <see cref="DayLimitPatch"/>).
 /// The host's option decides (the check runs only in the host's simulation); clients see the host's
-/// value in their menu and may switch it (request "fb.softcore.set").
+/// value in their menu and may switch it (request "fb.softcore.set"). The client's own value is kept
+/// in <see cref="OwnBackupPath"/> while it mirrors the host and put back afterwards (also at the next
+/// start if the game was closed in the host's game).
 /// </summary>
 public static class SoftcoreMode
 {
@@ -39,6 +42,11 @@ public static class SoftcoreMode
 
 	private static readonly SoftcoreMirror Mirror = new SoftcoreMirror();
 
+	private static bool StartupChecked;
+
+	/// <summary>The player's own value while their menu shows the host's (see <see cref="SoftcoreMirror"/>).</summary>
+	private static string OwnBackupPath => Path.Combine(Application.persistentDataPath, "FreeBuildSoftcoreOwn.txt");
+
 	/// <summary>The local option (on the host this is the value that applies).</summary>
 	public static bool LocalOption => PointerOptions.GetOption(SoftcoreRules.Key, SoftcoreRules.Default);
 
@@ -47,9 +55,6 @@ public static class SoftcoreMode
 
 	/// <summary>Host's value as last pushed, if fresh (clients); null otherwise.</summary>
 	public static bool? FreshHostValue => HostValue.HasValue && Time.realtimeSinceStartup - HostReceived < SoftcoreRules.HostValueTtl ? HostValue : null;
-
-	/// <summary>The value that applies to the current game, as far as this player knows.</summary>
-	public static bool Effective => NetChannel.IsAuthority ? Enabled : (FreshHostValue ?? Enabled);
 
 	/// <summary>Called by the patched <c>RescuedByDay</c> instead of the constant 3.</summary>
 	public static int LastRetryDay()
@@ -71,10 +76,63 @@ public static class SoftcoreMode
 			return;
 		}
 		Initialized = true;
-		NetChannel.RegisterHandler(SoftcoreRules.SetOp, HandleSet);
-		NetChannel.Subscribe(SoftcoreRules.Topic, OnHostValue);
-		Application.onBeforeRender += Tick;
-		Debug.Log("[FreeBuild] Softcore mode ready (patched comparisons: " + PatchSites + ").");
+		try
+		{
+			DayLimitPatch.Apply();
+			NetChannel.RegisterHandler(SoftcoreRules.SetOp, HandleSet);
+			NetChannel.Subscribe(SoftcoreRules.Topic, OnHostValue);
+			Application.onBeforeRender += Tick;
+			Debug.Log("[FreeBuild] Softcore mode ready (patched comparisons: " + PatchSites + ").");
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Softcore mode unavailable: " + ex);
+		}
+	}
+
+	/// <summary>Start-up: put back the own value saved when the game was closed while mirroring a host.</summary>
+	private static void RestoreOwnAfterRestart()
+	{
+		if (StartupChecked)
+		{
+			return;
+		}
+		StartupChecked = true;
+		if (!File.Exists(OwnBackupPath))
+		{
+			return;
+		}
+		bool? own = SoftcoreRules.StartupRestore(File.ReadAllText(OwnBackupPath).Trim(), LocalOption);
+		if (own.HasValue)
+		{
+			PointerOptions.SetOption(SoftcoreRules.Key, own.Value);
+			Debug.Log("[FreeBuild] Softcore: own option restored (" + SoftcoreRules.Encode(own.Value) + ") after the game was closed in a host's game.");
+		}
+		File.Delete(OwnBackupPath);
+	}
+
+	private static void SaveOwn(bool value)
+	{
+		try
+		{
+			File.WriteAllText(OwnBackupPath, SoftcoreRules.Encode(value));
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Softcore: could not save own option: " + ex.Message);
+		}
+	}
+
+	private static void ClearOwn()
+	{
+		try
+		{
+			File.Delete(OwnBackupPath);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Softcore: could not delete own option backup: " + ex.Message);
+		}
 	}
 
 	/// <summary>Host: a player switched the option.</summary>
@@ -134,7 +192,19 @@ public static class SoftcoreMode
 				return;
 			}
 			bool remote = !NetChannel.IsAuthority && NetChannel.Connected;
+			if (!remote && !Mirror.IsMirroring)
+			{
+				RestoreOwnAfterRestart();
+			}
 			SoftcoreAction action = Mirror.Step(remote, remote ? FreshHostValue : null, LocalOption, now);
+			if (action.SaveOwn.HasValue)
+			{
+				SaveOwn(action.SaveOwn.Value);
+			}
+			if (action.ClearOwn)
+			{
+				ClearOwn();
+			}
 			if (action.SetLocal.HasValue)
 			{
 				PointerOptions.SetOption(SoftcoreRules.Key, action.SetLocal.Value);
@@ -166,20 +236,31 @@ public static class SoftcoreMode
 /// <summary>
 /// <c>CheckGameOverFromLife.RescuedByDay</c>: <c>if (SDay.Day &lt;= 3)</c> becomes
 /// <c>if (SDay.Day &lt;= SoftcoreMode.LastRetryDay())</c> (3 when softcore is off).
+/// Applied by <see cref="Apply"/> with its own Harmony instance (not <c>PatchAll</c>), so any failure
+/// after a game update (method renamed, IL changed, patching throws) only disables softcore mode.
 /// </summary>
-[HarmonyPatch(typeof(CheckGameOverFromLife), "RescuedByDay")]
 public static class DayLimitPatch
 {
-	/// <summary>A renamed method after a game update only disables softcore, not the whole mod.</summary>
-	public static bool Prepare()
+	public const string HarmonyId = "local.restaurant.freebuild.softcore";
+
+	public static void Apply()
 	{
-		bool found = AccessTools.DeclaredMethod(typeof(CheckGameOverFromLife), "RescuedByDay") != null;
-		if (!found)
+		try
+		{
+			MethodInfo target = AccessTools.DeclaredMethod(typeof(CheckGameOverFromLife), "RescuedByDay");
+			if (target == null)
+			{
+				SoftcoreMode.PatchSites = 0;
+				Debug.LogError("[FreeBuild] Softcore: CheckGameOverFromLife.RescuedByDay not found; softcore mode has no effect.");
+				return;
+			}
+			new Harmony(HarmonyId).Patch(target, transpiler: new HarmonyMethod(AccessTools.Method(typeof(DayLimitPatch), nameof(Transpiler))));
+		}
+		catch (Exception ex)
 		{
 			SoftcoreMode.PatchSites = 0;
-			Debug.LogError("[FreeBuild] Softcore: CheckGameOverFromLife.RescuedByDay not found; softcore mode has no effect.");
+			Debug.LogError("[FreeBuild] Softcore: patching CheckGameOverFromLife.RescuedByDay failed; softcore mode has no effect. " + ex);
 		}
-		return found;
 	}
 
 	public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)

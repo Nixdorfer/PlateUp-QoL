@@ -40,11 +40,21 @@ public sealed class SoftcoreSelfTest
 			&& m.Step(true, true, false, 3f).IsNone
 			&& m.Step(true, false, false, 4f).IsNone
 			&& m.Step(false, null, false, 5f).IsNone
+			&& m.Step(false, null, false, 5f + SoftcoreRules.LeaveGrace + 0.1f) is { SetLocal: null, ClearOwn: true }
 			&& !m.IsMirroring;
 		SoftcoreMirror r = new SoftcoreMirror();
-		mirror &= r.Step(true, true, false, 0f).SetLocal == true && r.Step(false, null, true, 1f).SetLocal == false;
+		mirror &= r.Step(true, true, false, 0f).SetLocal == true && r.Step(false, null, true, 1f).IsNone && r.Step(false, null, true, 1f + SoftcoreRules.LeaveGrace + 0.1f).SetLocal == false;
 		Check("mirror.host-wins-request-restore", mirror);
-		Check("default-off", !SoftcoreRules.Default && (!PointerOptions.PreferenceSystemAvailable || PointerOptions.GetOption(SoftcoreRules.Key, SoftcoreRules.Default) == SoftcoreMode.LocalOption));
+		bool registeredDefault = PointerOptions.RegisteredDefault(SoftcoreRules.Key);
+		Check("default-off", !SoftcoreRules.Default && !registeredDefault, "registered default=" + registeredDefault + " current=" + SoftcoreMode.LocalOption);
+		SoftcoreMirror g = new SoftcoreMirror();
+		bool grace = g.Step(true, true, false, 0f).SaveOwn == false
+			&& g.Step(false, null, true, 1f).IsNone
+			&& g.Step(true, true, true, 2f).IsNone
+			&& g.Step(false, null, true, 3f).IsNone
+			&& g.Step(false, null, true, 3f + SoftcoreRules.LeaveGrace + 0.1f) is { SetLocal: false, ClearOwn: true }
+			&& SoftcoreRules.StartupRestore("off", local: true) == false && !SoftcoreRules.StartupRestore("on", local: true).HasValue && !SoftcoreRules.StartupRestore("", local: true).HasValue;
+		Check("mirror.scene-change-grace-backup", grace);
 		Check("patch-applied", SoftcoreMode.PatchSites == 1, "patched comparisons=" + SoftcoreMode.PatchSites);
 		bool l10n = true;
 		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
