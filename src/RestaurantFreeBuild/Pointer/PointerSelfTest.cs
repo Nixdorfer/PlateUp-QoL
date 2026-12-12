@@ -11,6 +11,9 @@ using RestaurantFreeBuild.Options;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace RestaurantFreeBuild.Pointer;
 
@@ -51,12 +54,13 @@ public sealed class PointerSelfTest
 		PointerOptions.TestCentred = true;
 		PointerOptions.TestZoom = true;
 		LocalPointer.TestForceKeyboard = true;
-		IEnumerator[] steps = new IEnumerator[4]
+		IEnumerator[] steps = new IEnumerator[5]
 		{
 			FacingChecks(),
 			ReachChecks(),
 			WalkChecks(),
-			CameraChecks()
+			CameraChecks(),
+			RealInputChecks()
 		};
 		// A vanilla popup (e.g. the day-1 card reveal of a fresh run) captures every player's input
 		// until someone presses a key; captured players correctly keep vanilla behaviour. Let input
@@ -644,6 +648,113 @@ public sealed class PointerSelfTest
 			return float.MaxValue;
 		}
 		return new Vector2(x - player.x, z - player.z).magnitude;
+	}
+
+	// ---------------- real input path (mouse position, wheel, X key) ----------------
+
+	/// <summary>
+	/// The other checks drive the pointer and camera through test hooks (TestGround, SetZoomTarget,
+	/// ToggleCentred). This step feeds real Input System events instead, so the code that reads the
+	/// mouse, the wheel and the X key (and the UI-blocker gate in front of them) is exercised too.
+	/// </summary>
+	private IEnumerator RealInputChecks()
+	{
+		PointerCamera cam = PointerCamera.Instance;
+		Mouse mouse = Mouse.current;
+		Keyboard keyboard = Keyboard.current;
+		if (cam == null || mouse == null || keyboard == null || LocalPointer.Instance == null)
+		{
+			Fail("real_input_devices", "camera=" + (cam != null) + " mouse=" + (mouse != null) + " keyboard=" + (keyboard != null));
+			yield break;
+		}
+		PlayerView view = LocalPlayers.Local()[0];
+		Transform root = FacingPatch.Root(LocalPlayers.Movement(view)) ?? view.transform;
+		cam.PlayerCentred = false;
+		cam.SetZoomTarget(1f);
+		yield return new WaitForSecondsRealtime(2f);
+		LocalPointer.TestGround = null;
+		LocalPointer.TestTop = null;
+		Vector3 p = LocalPlayers.Position(view);
+		Vector3 target = p + Vector3.left * 3f;
+		Vector3 sp = UnityEngine.Camera.main.WorldToScreenPoint(target);
+		Vector2 screen = new Vector2(sp.x, sp.y);
+		QueueMouse(mouse, screen, 0f);
+		yield return new WaitForSecondsRealtime(0.8f);
+		Write("INFO real mouse at " + screen + ": " + DescribeUiUnder(screen));
+		float miss = new Vector2(LocalPointer.Instance.Ground.x - target.x, LocalPointer.Instance.Ground.z - target.z).magnitude;
+		Check("real_mouse_moves_pointer", LocalPointer.Instance.HasPointer && miss < 0.5f, "ground=" + LocalPointer.Instance.Ground + " expected=" + target + " overUi=" + UiBlockers.PointerOverUi());
+		Vector3 f = root.forward;
+		f.y = 0f;
+		float angle = Vector3.Angle(f, Vector3.left);
+		Check("real_mouse_facing", angle < 15f, "angle=" + angle.ToString("0.0"));
+		// Wheel: one notch changes the zoom target; with the option off it does nothing.
+		float before = cam.ZoomTarget;
+		QueueMouse(mouse, screen, 120f);
+		yield return null;
+		yield return null;
+		QueueMouse(mouse, screen, 0f);
+		yield return new WaitForSecondsRealtime(0.3f);
+		Check("real_wheel_zooms", Mathf.Abs(cam.ZoomTarget - before) > 0.01f, "zoom target " + before.ToString("0.00") + " -> " + cam.ZoomTarget.ToString("0.00") + " uiBlockers=" + UiBlockers.Any());
+		PointerOptions.TestZoom = false;
+		yield return null;
+		QueueMouse(mouse, screen, 120f);
+		yield return null;
+		yield return null;
+		QueueMouse(mouse, screen, 0f);
+		yield return new WaitForSecondsRealtime(0.3f);
+		Check("real_wheel_ignored_when_option_off", Mathf.Approximately(cam.ZoomTarget, 1f), "zoom target=" + cam.ZoomTarget.ToString("0.00"));
+		PointerOptions.TestZoom = true;
+		cam.SetZoomTarget(1f);
+		// X key toggles building-centred / player-centred.
+		bool centred = cam.PlayerCentred;
+		yield return PressX(keyboard);
+		Check("real_x_key_toggles_centring", cam.PlayerCentred != centred, "player-centred " + centred + " -> " + cam.PlayerCentred);
+		yield return PressX(keyboard);
+		Check("real_x_key_toggles_back", cam.PlayerCentred == centred, "player-centred=" + cam.PlayerCentred);
+		cam.PlayerCentred = false;
+		yield return new WaitForSecondsRealtime(1f);
+	}
+
+	private static void QueueMouse(Mouse mouse, Vector2 position, float scroll)
+	{
+		UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new MouseState
+		{
+			position = position,
+			scroll = new Vector2(0f, scroll)
+		});
+	}
+
+	private static IEnumerator PressX(Keyboard keyboard)
+	{
+		UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState(UnityEngine.InputSystem.Key.X));
+		yield return null;
+		yield return null;
+		UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+		yield return new WaitForSecondsRealtime(0.3f);
+	}
+
+	/// <summary>Diagnostics: what the EventSystem raycasts at a screen point (why the pointer counts as "over UI").</summary>
+	private static string DescribeUiUnder(Vector2 screen)
+	{
+		EventSystem es = EventSystem.current;
+		if (es == null)
+		{
+			return "no EventSystem";
+		}
+		List<RaycastResult> hits = new List<RaycastResult>();
+		es.RaycastAll(new PointerEventData(es) { position = screen }, hits);
+		return "overUi=" + es.IsPointerOverGameObject() + " hits=" + hits.Count + (hits.Count == 0 ? "" : " [" + string.Join("; ", hits.Take(5).Select(h => PathOf(h.gameObject.transform))) + "]");
+	}
+
+	private static string PathOf(Transform t)
+	{
+		string s = t.name;
+		for (int i = 0; i < 3 && t.parent != null; i++)
+		{
+			t = t.parent;
+			s = t.name + "/" + s;
+		}
+		return s;
 	}
 
 	// ---------------- helpers ----------------

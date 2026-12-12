@@ -407,6 +407,22 @@ public class SelfTestRunner : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// Real building size -> camera: after an apply the pointer camera re-evaluates the automatic
+	/// player-centred mode from BuildingInfo (indoor box larger than 16x12 = player-centred).
+	/// </summary>
+	private static void CheckCameraFollowsSize(string name)
+	{
+		CameraControl.PointerCamera cam = CameraControl.PointerCamera.Instance;
+		if (cam == null)
+		{
+			SelfTest.Check(name, ok: false, "PointerCamera missing");
+			return;
+		}
+		bool expected = Options.PointerOptions.CentredCameraFeature && Pointer.PointerMath.ShouldAutoCentre(BuildingInfo.IndoorWidth, BuildingInfo.IndoorHeight);
+		SelfTest.Check(name, cam.LastBuildingSize == new Vector2Int(BuildingInfo.IndoorWidth, BuildingInfo.IndoorHeight) && cam.PlayerCentred == expected, "indoor=" + BuildingInfo.IndoorWidth + "x" + BuildingInfo.IndoorHeight + " camera size=" + cam.LastBuildingSize + " player-centred=" + cam.PlayerCentred + " expected=" + expected);
+	}
+
 	private static IEnumerator Wait(float seconds)
 	{
 		float end = Time.realtimeSinceStartup + seconds;
@@ -727,6 +743,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("shape.navigation-floor-covers-lot", Covers(NavLot(view), lot1), NavLot(view) + " vs " + lot1);
 		yield return Wait(1.2f);
 		SelfTest.Check("shape.public-size-info-updated", BuildingInfo.Width == lot1.Width && BuildingInfo.Height == lot1.Height && InfoChanged > 0, BuildingInfo.Width + "x" + BuildingInfo.Height + " events=" + InfoChanged);
+		CheckCameraFollowsSize("shape.camera-auto-centre-after-apply");
 		SelfTest.Line("INFO cameraMarkers on new bounds=" + cs.BoundMarkersAt(ecs.GetWorldBounds()));
 		EditMode.SetDraftView(DraftMode.Original);
 		EditMode.FlushLayers();
@@ -759,6 +776,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("shape.undo-all-entrance-and-marker", Entrance(cs.Read()) == Entrance(bp0) && cs.FrontDoorMarker().HasValue && marker0.HasValue && (cs.FrontDoorMarker().Value - marker0.Value).sqrMagnitude < 0.01f, Entrance(cs.Read()));
 		yield return Wait(1.2f);
 		SelfTest.Check("shape.public-size-info-restored", BuildingInfo.Width == lot0.Width && BuildingInfo.Height == lot0.Height);
+		CheckCameraFollowsSize("shape.camera-auto-centre-after-undo-all");
 		BuildingInfo.Changed -= onChanged;
 		EditMode.SetDraftView(DraftMode.Compare);
 		EditMode.FlushLayers();
