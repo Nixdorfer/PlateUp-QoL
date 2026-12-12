@@ -130,8 +130,9 @@ public static class UiText
 		// Pointer, reach, walk-through and camera options (PreferenceSystem menu)
 		{ "ptr.menuName", new[] { "Restaurant Free Build", "Свободная стройка ресторана", "Restaurant-Freibau", "餐厅自由建造" } },
 		{ "ptr.title", new[] { "Pointer & camera", "Указатель и камера", "Zeiger & Kamera", "指针与镜头" } },
-		{ "ptr.facing", new[] { "Face the mouse pointer", "Смотреть на указатель", "Zum Mauszeiger schauen", "面朝鼠标指针" } },
-		{ "ptr.facingInfo", new[] { "Keyboard + mouse only. The chef faces the pointer and uses the object under it; WASD movement is unchanged.", "Только клавиатура и мышь. Повар смотрит на указатель и работает с предметом под ним; движение WASD не меняется.", "Nur Tastatur und Maus. Der Koch schaut zum Zeiger und benutzt das Objekt darunter; WASD-Bewegung bleibt gleich.", "仅限键鼠。厨师面朝指针，并与指针下的物体交互；WASD 移动不变。" } },
+		{ "ptr.facing", new[] { "Face the mouse pointer (C)", "Смотреть на указатель (C)", "Zum Mauszeiger schauen (C)", "面朝鼠标指针（C 键）" } },
+		{ "ptr.facingToast", new[] { "Mouse pointer facing", "Взгляд на указатель", "Zum Mauszeiger schauen", "鼠标指向" } },
+		{ "ptr.facingInfo", new[] { "Keyboard + mouse only. The chef faces the pointer and uses the object under it; WASD movement is unchanged. C switches it on / off.", "Только клавиатура и мышь. Повар смотрит на указатель и работает с предметом под ним; движение WASD не меняется. C включает и выключает.", "Nur Tastatur und Maus. Der Koch schaut zum Zeiger und benutzt das Objekt darunter; WASD-Bewegung bleibt gleich. C schaltet es an / aus.", "仅限键鼠。厨师面朝指针，并与指针下的物体交互；WASD 移动不变。按 C 键开关。" } },
 		{ "ptr.arm", new[] { "Arm length", "Длина руки", "Armlänge", "手臂长度" } },
 		{ "ptr.armInfo", new[] { "How many tiles away the chef can reach. 1 = only the 8 tiles around the chef.", "На сколько клеток дотягивается повар. 1 = только 8 соседних клеток.", "Wie viele Felder weit der Koch greifen kann. 1 = nur die 8 Nachbarfelder.", "厨师能够到多少格之外。1 = 只能碰到身边 8 格。" } },
 		{ "ptr.obstacles", new[] { "Walls block reach", "Стены мешают дотянуться", "Wände blockieren", "墙壁阻挡交互" } },

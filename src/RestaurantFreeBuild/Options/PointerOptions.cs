@@ -65,7 +65,10 @@ public static class PointerOptions
 
 	private static PointerL10n.Lang BuiltFor;
 
-	public static bool FacingPointer => TestFacing ?? GetBool(KeyFacing, DefaultFacing);
+	/// <summary>Facing value chosen with C this session (used only when PreferenceSystem is missing).</summary>
+	private static bool? SessionFacing;
+
+	public static bool FacingPointer => TestFacing ?? GetBool(KeyFacing, SessionFacing ?? DefaultFacing);
 
 	public static bool CentredCameraFeature => TestCentred ?? GetBool(KeyCentred, DefaultCentred);
 
@@ -100,6 +103,19 @@ public static class PointerOptions
 		{
 			Debug.LogWarning("[FreeBuild] Could not set option " + key + ": " + ex.Message);
 		}
+	}
+
+	/// <summary>
+	/// C key: flips the stored "face the mouse pointer" option, the same preference the menu shows
+	/// (PreferenceSystem saves it, so it persists like a menu change). Local to this player, like the
+	/// menu option. Without PreferenceSystem the new value lasts for this session. Returns the new value.
+	/// </summary>
+	public static bool ToggleFacing()
+	{
+		bool next = !GetBool(KeyFacing, SessionFacing ?? DefaultFacing);
+		SessionFacing = next;
+		SetOption(KeyFacing, next);
+		return next;
 	}
 
 	/// <summary>

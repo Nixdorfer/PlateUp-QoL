@@ -243,6 +243,15 @@ internal static class Program
 		Check("zoom step in", Math.Abs(PointerMath.ZoomStep(1f, 1f) - 0.9f) < 1e-4f);
 		Check("zoom step out", Math.Abs(PointerMath.ZoomStep(1f, -1f) - 1.111111f) < 1e-3f);
 		Check("zoom clamps", PointerMath.ZoomStep(1f, 50f) == PointerMath.MinZoom && PointerMath.ZoomStep(1f, -50f) == PointerMath.MaxZoom);
+		// C key (pointer facing on / off): same guards as X, plus a game action rebound to C.
+		Check("C hotkey accepted in normal play", PointerMath.FacingHotkeyAccepted(editing: false, uiBlocked: false, buildMode: false, keyBoundInGame: false));
+		Check("C hotkey ignored in the F8 editor", !PointerMath.FacingHotkeyAccepted(true, false, false, false));
+		Check("C hotkey ignored while UI owns input (text field / F6 / F7 / pause)", !PointerMath.FacingHotkeyAccepted(false, true, false, false));
+		Check("C hotkey ignored in build mode", !PointerMath.FacingHotkeyAccepted(false, false, true, false));
+		Check("C hotkey ignored when the game binds C", !PointerMath.FacingHotkeyAccepted(false, false, false, true));
+		Check("vanilla keyboard map has no C", !PointerMath.BindsKeyboardKey(new[] { "<Keyboard>/P", "<Keyboard>/O", "<Keyboard>/K", "<Keyboard>/L", "<Keyboard>/w", "<Keyboard>/a", "<Keyboard>/s", "<Keyboard>/d", "<Keyboard>/space", "<Keyboard>/escape", "<Keyboard>/enter", "<Mouse>/leftButton", "", null }, "c"));
+		Check("rebound action on C detected (any case)", PointerMath.BindsKeyboardKey(new[] { "<Keyboard>/P", "<Keyboard>/C" }, "c") && PointerMath.BindsKeyboardKey(new[] { "<Keyboard>/c" }, "c"));
+		Check("other keys / devices are not C", !PointerMath.BindsKeyboardKey(new[] { "<Keyboard>/ctrl", "<Keyboard>/leftCtrl", "<Gamepad>/c", "<Keyboard>/x" }, "c") && !PointerMath.BindsKeyboardKey(null, "c"));
 		Check("zoom NaN safe", PointerMath.ZoomStep(float.NaN, 0f) == 1f);
 		Check("damp converges", Math.Abs(PointerMath.Damp(0f, 1f, 12f, 1f) - 1f) < 1e-3f && PointerMath.Damp(0f, 1f, 12f, 0f) == 0f);
 		Check("scroll normalise", PointerMath.NormaliseScroll(120f) == 1f && PointerMath.NormaliseScroll(-240f) == -2f && PointerMath.NormaliseScroll(1f) == 1f);

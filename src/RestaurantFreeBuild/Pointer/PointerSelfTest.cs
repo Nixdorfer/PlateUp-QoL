@@ -288,12 +288,14 @@ public sealed class PointerSelfTest
 		bool l10n = true;
 		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 		{
-			foreach (string key in new string[6] { "title", "facing", "arm", "obstacles", "walk", "zoom" })
+			foreach (string key in new string[7] { "title", "facing", "facingToast", "arm", "obstacles", "walk", "zoom" })
 			{
 				l10n &= !string.IsNullOrEmpty(PointerL10n.T(key, lang)) && PointerL10n.T(key, lang) != key;
 			}
 		}
 		Check("l10n_en_zh_ru_de", l10n, "current=" + PointerL10n.Current);
+		Check("facing_hotkey_gate", PointerMath.FacingHotkeyAccepted(false, false, false, false) && !PointerMath.FacingHotkeyAccepted(true, false, false, false) && !PointerMath.FacingHotkeyAccepted(false, true, false, false) && !PointerMath.FacingHotkeyAccepted(false, false, true, false) && !PointerMath.FacingHotkeyAccepted(false, false, false, true), "");
+		Write("INFO game action bound to C (controls menu; the C hotkey stays off then): " + UiBlockers.GameBindsKey(FacingHotkey.KeyName));
 		Check("auto_centre_threshold_16x12", !PointerMath.ShouldAutoCentre(16, 12) && PointerMath.ShouldAutoCentre(17, 12) && PointerMath.ShouldAutoCentre(16, 13), "");
 		Check("fallback_choice_table", PointerMath.ChooseInteraction(true, false, false, false) == InteractionChoice.PointerTarget && PointerMath.ChooseInteraction(false, false, false, false) == InteractionChoice.Vanilla && PointerMath.ChooseInteraction(false, true, true, false) == InteractionChoice.PointerLocation && PointerMath.ChooseInteraction(false, false, true, false) == InteractionChoice.Vanilla && PointerMath.ChooseInteraction(true, true, true, true) == InteractionChoice.Vanilla, "");
 		PointerFallback fb = new PointerFallback();
@@ -1086,8 +1088,148 @@ public sealed class PointerSelfTest
 		Check("real_x_key_toggles_centring", cam.PlayerCentred != centred, "player-centred " + centred + " -> " + cam.PlayerCentred);
 		yield return PressX(keyboard);
 		Check("real_x_key_toggles_back", cam.PlayerCentred == centred, "player-centred=" + cam.PlayerCentred);
+		yield return FacingHotkeyChecks(cam, keyboard, view);
 		cam.PlayerCentred = false;
 		yield return new WaitForSecondsRealtime(1f);
+	}
+
+	/// <summary>
+	/// C key (real Input System presses): pointer facing on / off through the stored option the menu
+	/// shows, with a toast; X still toggles the centred camera on its own; C is ignored while a text
+	/// field has focus and while the Cards Manager (F7) window is open (skipped when not installed).
+	/// The stored option is put back afterwards.
+	/// </summary>
+	private IEnumerator FacingHotkeyChecks(PointerCamera cam, Keyboard keyboard, PlayerView view)
+	{
+		bool stored = PointerOptions.GetOption(PointerOptions.KeyFacing, PointerOptions.DefaultFacing);
+		bool? test = PointerOptions.TestFacing;
+		PointerOptions.TestFacing = null;
+		int playerId = LocalPlayers.PlayerId(view);
+		try
+		{
+			cam.PlayerCentred = false;
+			yield return new WaitForSecondsRealtime(0.3f);
+			// 1. C flips the option; the stored (menu) value and the chef's facing follow; a toast says so.
+			bool before = PointerOptions.FacingPointer;
+			int toggles = FacingHotkey.Toggles;
+			yield return PressKey(Key.C);
+			bool after = PointerOptions.FacingPointer;
+			bool menu = PointerOptions.GetOption(PointerOptions.KeyFacing, !after);
+			Check("real_c_key_toggles_facing", after != before && FacingHotkey.Toggles == toggles + 1 && (!PointerOptions.PreferenceSystemAvailable || menu == after), "facing " + before + " -> " + after + " stored=" + menu + " toggles=" + (FacingHotkey.Toggles - toggles) + " ignored=" + FacingHotkey.LastIgnored + " uiBlockers=" + UiBlockers.Any());
+			Check("real_c_key_toast", EditHud.LastToast == FacingHotkey.ToastText(after), "toast=" + EditHud.LastToast);
+			Check("real_c_key_pointer_state_follows", LocalPointer.Instance.BuildState(playerId).Active == (after && LocalPointer.Instance.HasPointer), "active=" + LocalPointer.Instance.BuildState(playerId).Active + " facing=" + after + " hasPointer=" + LocalPointer.Instance.HasPointer);
+			yield return PressKey(Key.C);
+			Check("real_c_key_toggles_back", PointerOptions.FacingPointer == before && (!PointerOptions.PreferenceSystemAvailable || PointerOptions.GetOption(PointerOptions.KeyFacing, !before) == before) && EditHud.LastToast == FacingHotkey.ToastText(before), "facing=" + PointerOptions.FacingPointer + " toast=" + EditHud.LastToast);
+			// 2. X and C are independent.
+			bool centred = cam.PlayerCentred;
+			bool facing = PointerOptions.FacingPointer;
+			yield return PressX(keyboard);
+			bool xOk = cam.PlayerCentred != centred && PointerOptions.FacingPointer == facing;
+			yield return PressKey(Key.C);
+			bool cOk = PointerOptions.FacingPointer != facing && cam.PlayerCentred != centred;
+			Check("real_x_and_c_independent", xOk && cOk, "after X: centred " + centred + " -> " + cam.PlayerCentred + ", facing=" + facing + "; after C: facing=" + PointerOptions.FacingPointer);
+			yield return PressX(keyboard);
+			yield return PressKey(Key.C);
+			Check("real_x_and_c_back", cam.PlayerCentred == centred && PointerOptions.FacingPointer == facing, "centred=" + cam.PlayerCentred + " facing=" + PointerOptions.FacingPointer);
+			// 3. A focused text field owns the keyboard: C types, it does not toggle.
+			GameObject field = MakeTestInputField();
+			EventSystem.current?.SetSelectedGameObject(field);
+			yield return null;
+			bool typing = UiBlockers.TextInputFocused();
+			toggles = FacingHotkey.Toggles;
+			facing = PointerOptions.FacingPointer;
+			yield return PressKey(Key.C);
+			Check("real_c_key_ignored_while_typing", typing && FacingHotkey.Toggles == toggles && PointerOptions.FacingPointer == facing, "textFocused=" + typing + " toggles=" + (FacingHotkey.Toggles - toggles) + " ignored=" + FacingHotkey.LastIgnored);
+			if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == field)
+			{
+				EventSystem.current.SetSelectedGameObject(null);
+			}
+			UnityEngine.Object.Destroy(field);
+			yield return new WaitForSecondsRealtime(0.3f);
+			// 4. Cards Manager (F7) window open: C belongs to that window.
+			yield return CardsWindowC();
+		}
+		finally
+		{
+			if (PointerOptions.GetOption(PointerOptions.KeyFacing, stored) != stored)
+			{
+				PointerOptions.SetOption(PointerOptions.KeyFacing, stored);
+			}
+			PointerOptions.TestFacing = test;
+		}
+	}
+
+	private static GameObject MakeTestInputField()
+	{
+		EditHud.Ensure();
+		GameObject go = new GameObject("FreeBuild selftest input", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.InputField));
+		go.transform.SetParent(EditHud.Canvas.transform, worldPositionStays: false);
+		RectTransform rt = go.GetComponent<RectTransform>();
+		rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+		rt.anchoredPosition = new Vector2(8f, -8f);
+		rt.sizeDelta = new Vector2(160f, 24f);
+		UnityEngine.UI.Image bg = go.GetComponent<UnityEngine.UI.Image>();
+		bg.raycastTarget = false;
+		UnityEngine.UI.InputField input = go.GetComponent<UnityEngine.UI.InputField>();
+		input.textComponent = UiKit.Label(go.transform, "", 14);
+		input.targetGraphic = bg;
+		return go;
+	}
+
+	private IEnumerator CardsWindowC()
+	{
+		const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+		Type modal = AppDomain.CurrentDomain.GetAssemblies().Select(a =>
+		{
+			try
+			{
+				return a.GetType("KitchenCardsManager.CardsModal", throwOnError: false);
+			}
+			catch
+			{
+				return null;
+			}
+		}).FirstOrDefault(t => t != null);
+		System.Reflection.MethodInfo open = modal?.GetMethod("Open", flags, null, new Type[1] { typeof(string) }, null);
+		System.Reflection.MethodInfo close = modal?.GetMethod("Close", flags, null, Type.EmptyTypes, null);
+		System.Reflection.PropertyInfo isOpen = modal?.GetProperty("IsOpen", flags);
+		if (open == null || close == null || isOpen == null)
+		{
+			Write("SKIP pointer.real_c_key_ignored_while_cards_window_open — Cards Manager not installed (modal=" + (modal != null) + ")");
+			yield break;
+		}
+		bool opened = false;
+		try
+		{
+			open.Invoke(null, new object[1]);
+			opened = true;
+		}
+		catch (Exception ex)
+		{
+			Write("INFO opening the cards window failed: " + (ex.InnerException ?? ex).Message);
+		}
+		yield return new WaitForSecondsRealtime(0.5f);
+		bool windowOpen = opened && (bool)isOpen.GetValue(null, null);
+		int toggles = FacingHotkey.Toggles;
+		bool facing = PointerOptions.FacingPointer;
+		yield return PressKey(Key.C);
+		Check("real_c_key_ignored_while_cards_window_open", windowOpen && FacingHotkey.Toggles == toggles && PointerOptions.FacingPointer == facing, "open=" + windowOpen + " foreignUi=" + UiBlockers.ForeignUiOpen() + " toggles=" + (FacingHotkey.Toggles - toggles) + " ignored=" + FacingHotkey.LastIgnored);
+		try
+		{
+			close.Invoke(null, null);
+		}
+		catch (Exception ex)
+		{
+			Write("INFO closing the cards window failed: " + (ex.InnerException ?? ex).Message);
+		}
+		yield return new WaitForSecondsRealtime(0.5f);
+		yield return PressKey(Key.C);
+		bool works = PointerOptions.FacingPointer != facing;
+		Check("real_c_key_works_after_cards_window_closed", !(bool)isOpen.GetValue(null, null) && works, "open=" + isOpen.GetValue(null, null) + " facing " + facing + " -> " + PointerOptions.FacingPointer + " ignored=" + FacingHotkey.LastIgnored);
+		if (works)
+		{
+			yield return PressKey(Key.C);
+		}
 	}
 
 	private static void QueueMouse(Mouse mouse, Vector2 position, float scroll)

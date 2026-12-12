@@ -195,6 +195,37 @@ public static class PointerMath
 	}
 
 	/// <summary>
+	/// Gate of the C key (pointer facing on / off), same guards as X: not while the F8 editor is open,
+	/// not while some UI owns the input (text field, F6 / F7 / other mod windows, pause menu), not in
+	/// build mode, and not when the game itself has a (rebound) action on that key.
+	/// </summary>
+	public static bool FacingHotkeyAccepted(bool editing, bool uiBlocked, bool buildMode, bool keyBoundInGame)
+	{
+		return !editing && !uiBlocked && !buildMode && !keyBoundInGame;
+	}
+
+	/// <summary>
+	/// True when one of the Input System binding paths is the given keyboard key ("&lt;Keyboard&gt;/c",
+	/// case-insensitive; the game's own maps write e.g. "&lt;Keyboard&gt;/P").
+	/// </summary>
+	public static bool BindsKeyboardKey(IEnumerable<string> paths, string key)
+	{
+		if (paths == null || string.IsNullOrEmpty(key))
+		{
+			return false;
+		}
+		string wanted = "<Keyboard>/" + key;
+		foreach (string path in paths)
+		{
+			if (path != null && string.Equals(path.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>
 	/// Ray (origin o, direction d) against the horizontal plane y = h. Returns false when the ray
 	/// is parallel to the plane or points away from it.
 	/// </summary>

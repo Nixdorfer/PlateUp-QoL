@@ -13,6 +13,7 @@ namespace RestaurantFreeBuild.CameraControl;
 
 /// <summary>
 /// Local camera control: mouse-wheel zoom (camera distance) and player-centred framing (X).
+/// Also reads the C key (pointer facing on / off, <see cref="FacingHotkey"/>) with the same guards as X.
 /// Uses an own Cinemachine virtual camera with a higher priority than the game's (game + 50). Each frame it reads the game camera's pose, finds the
 /// point it looks at on the floor, and places itself along the same view direction at
 /// (vanilla distance x zoom) from either that point (building-centred) or the local player
@@ -319,6 +320,15 @@ public sealed class PointerCamera : MonoBehaviour
 		if (!blocked && !crane && centreFeature && XPressed())
 		{
 			PlayerCentred = !PlayerCentred;
+		}
+		try
+		{
+			// C: pointer facing on / off (same guards as X; independent of the camera).
+			FacingHotkey.Tick(editing, blocked, crane);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Facing hotkey: " + ex.Message);
 		}
 		if (!zoomFeature)
 		{

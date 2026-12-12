@@ -10,7 +10,7 @@ using UnityEngine.UI;
 namespace RestaurantFreeBuild.CameraControl;
 
 /// <summary>
-/// Decides whether the mouse wheel / X key belong to some UI instead of the camera:
+/// Decides whether the mouse wheel / X key / C key belong to some UI instead of the camera / facing hotkey:
 /// pointer over uGUI, IMGUI interaction, a focused text field, a local player's input being
 /// consumed or locked (pause menu, modals that use an input consumer), and other mods' open
 /// flags found by reflection (fail-safe when the mod or the member is absent).
@@ -35,7 +35,9 @@ public static class UiBlockers
 		("KitchenCardsManager.CardsManagerController", "IsOpen"),
 		("KitchenCardsManager.CardsManagerController", "IsBrowserOpen"),
 		("KitchenCardsManager.Main", "IsBrowserOpen"),
-		("KitchenCardsManager.Main", "IsOpen")
+		("KitchenCardsManager.Main", "IsOpen"),
+		// FriendOS (Workshop 3833117255): its in-game desktop window (F10) with text fields.
+		("FriendOS.FriendOSView", "IsOpen")
 	};
 
 	private static List<Func<bool>> Resolved;
@@ -263,6 +265,52 @@ public static class UiBlockers
 					return true;
 				}
 			}
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// True when a local player's controls (the game's keyboard map, including rebinds made in the
+	/// controls menu) put one of the game's own actions on this keyboard key. Vanilla binds nothing to
+	/// C by default. Fail-safe: false on errors.
+	/// </summary>
+	public static bool GameBindsKey(string key)
+	{
+		try
+		{
+			BaseInputSource source = InputSourceIdentifier.DefaultInputSource;
+			if (source == null)
+			{
+				return false;
+			}
+			if (PlayersField == null)
+			{
+				PlayersField = typeof(BaseInputSource).GetField("Players", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+			}
+			if (!(PlayersField?.GetValue(source) is IDictionary players))
+			{
+				return false;
+			}
+			foreach (object value in players.Values)
+			{
+				UnityEngine.InputSystem.InputActionMap map = (value as PlayerData)?.InputData?.Map;
+				if (map == null)
+				{
+					continue;
+				}
+				List<string> paths = new List<string>();
+				foreach (UnityEngine.InputSystem.InputBinding binding in map.bindings)
+				{
+					paths.Add(binding.effectivePath);
+				}
+				if (Pointer.PointerMath.BindsKeyboardKey(paths, key))
+				{
+					return true;
+				}
+			}
+		}
+		catch
+		{
 		}
 		return false;
 	}
