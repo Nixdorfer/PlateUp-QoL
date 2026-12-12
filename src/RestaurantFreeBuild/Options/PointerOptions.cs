@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using PreferenceSystem;
+using RestaurantFreeBuild.Collision;
 using RestaurantFreeBuild.Pointer;
 using UnityEngine;
 
@@ -101,6 +102,96 @@ public static class PointerOptions
 		}
 	}
 
+	/// <summary>
+	/// Called when the player changes one of the shared collision options in the menu (not when
+	/// <see cref="SetCollisionPref"/> writes it). Set by <see cref="CollisionSync"/>.
+	/// </summary>
+	public static Action<CollisionKind, bool> CollisionOptionChanged;
+
+	/// <summary>Original collision mods found at registration (info line in the given language, null = none).</summary>
+	public static Func<PointerL10n.Lang, string> CollisionOriginalsInfo;
+
+	private static bool SuppressCollisionCallback;
+
+	private static readonly CallbackDedupe CollisionDedupe = new CallbackDedupe();
+
+	/// <summary>The stored collision option, or null when PreferenceSystem is missing.</summary>
+	public static bool? GetCollisionPref(CollisionKind kind)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.GetBool(CollisionMath.OptionKeys[(int)kind], fallback: true);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>Default the collision option was registered with (self-test), or null.</summary>
+	public static bool? CollisionDefault(CollisionKind kind)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.DefaultOf(CollisionMath.OptionKeys[(int)kind]) as bool?;
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>Writes a collision option (the menu shows it next time it opens) without raising <see cref="CollisionOptionChanged"/>.</summary>
+	public static void SetCollisionPref(CollisionKind kind, bool collide)
+	{
+		if (!Available)
+		{
+			return;
+		}
+		SuppressCollisionCallback = true;
+		try
+		{
+			Backend.SetBool(CollisionMath.OptionKeys[(int)kind], collide);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Could not store collision option: " + ex.Message);
+		}
+		finally
+		{
+			SuppressCollisionCallback = false;
+		}
+	}
+
+	private static void OnCollisionOption(string key, bool collide)
+	{
+		if (SuppressCollisionCallback)
+		{
+			return;
+		}
+		int i = Array.IndexOf(CollisionMath.OptionKeys, key);
+		if (i < 0 || !CollisionDedupe.Accept(key, collide, Time.frameCount))
+		{
+			return;
+		}
+		try
+		{
+			CollisionOptionChanged?.Invoke((CollisionKind)i, collide);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogException(ex);
+		}
+	}
+
 	public static void Register()
 	{
 		if (Registered)
@@ -120,6 +211,34 @@ public static class PointerOptions
 			Available = false;
 			Debug.LogWarning("[FreeBuild] PreferenceSystem not available, pointer options use defaults: " + ex.GetType().Name + ": " + ex.Message);
 		}
+	}
+
+	/// <summary>Self-test: the text of the first label / info line registered under <paramref name="key"/>, or null.</summary>
+	public static string MenuText(string key)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.TextOf(key);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>Self-test: re-labels the menu in <paramref name="lang"/> (the next periodic refresh puts the game language back).</summary>
+	public static void TestRelabel(PointerL10n.Lang lang)
+	{
+		if (!Available)
+		{
+			return;
+		}
+		BuiltFor = lang;
+		Backend.Relabel(lang);
 	}
 
 	/// <summary>Re-labels the option menu when the game language changes (call periodically).</summary>
@@ -188,7 +307,9 @@ public static class PointerOptions
 			Label,
 			Info,
 			Toggle,
-			Arm
+			Arm,
+			Collision,
+			Originals
 		}
 
 		private struct Spec
@@ -225,6 +346,17 @@ public static class PointerOptions
 			Manager.AddSpacer();
 			Add(Kind.Toggle, Softcore.SoftcoreRules.Key, lang);
 			Add(Kind.Info, "softcoreInfo", lang);
+			Manager.AddSpacer();
+			Add(Kind.Label, "collTitle", lang);
+			foreach (string key in CollisionMath.OptionKeys)
+			{
+				Add(Kind.Collision, key, lang);
+			}
+			Add(Kind.Info, "collInfo", lang);
+			if (!string.IsNullOrEmpty(CollisionOriginalsInfo?.Invoke(lang)))
+			{
+				Add(Kind.Originals, "collOriginal", lang);
+			}
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
 		}
 
@@ -239,11 +371,20 @@ public static class PointerOptions
 			case Kind.Info:
 				Manager.AddInfo(PointerL10n.T(key, lang));
 				break;
+			case Kind.Originals:
+				Manager.AddInfo(CollisionOriginalsInfo?.Invoke(lang) ?? "");
+				break;
 			case Kind.Toggle:
 				Manager.AddOption(key, DefaultFor(key), new bool[2] { false, true }, ToggleStrings(key, lang));
 				break;
 			case Kind.Arm:
 				Manager.AddOption(key, DefaultArm, ArmValues(), ArmStrings(lang));
+				break;
+			case Kind.Collision:
+				Manager.AddOption(key, true, new bool[2] { false, true }, ToggleStrings(key, lang), (Action<bool>)delegate(bool v)
+				{
+					OnCollisionOption(key, v);
+				});
 				break;
 			}
 			if (index >= 0)
@@ -265,6 +406,16 @@ public static class PointerOptions
 			return Manager.TryGet<bool>(key, out var value) ? value : fallback;
 		}
 
+		public static object DefaultOf(string key)
+		{
+			return Manager != null && Manager.Defaults != null && Manager.Defaults.TryGetValue(key, out object v) ? v : null;
+		}
+
+		public static void SetBool(string key, bool value)
+		{
+			Manager?.Set(key, value);
+		}
+
 		public static int GetInt(string key, int fallback)
 		{
 			if (Manager == null)
@@ -272,11 +423,6 @@ public static class PointerOptions
 				return fallback;
 			}
 			return Manager.TryGet<int>(key, out var value) ? value : fallback;
-		}
-
-		public static void SetBool(string key, bool value)
-		{
-			Manager?.Set(key, value);
 		}
 
 		public static bool RegisteredDefault(string key) => DefaultFor(key);
@@ -291,6 +437,7 @@ public static class PointerOptions
 				KeyObstacles => DefaultObstacles,
 				KeyWalkThrough => DefaultWalkThrough,
 				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
+				_ when Array.IndexOf(CollisionMath.OptionKeys, key) >= 0 => true,
 				_ => false,
 			};
 		}
@@ -305,6 +452,10 @@ public static class PointerOptions
 				KeyObstacles => "obstacles",
 				KeyWalkThrough => "walk",
 				Softcore.SoftcoreRules.Key => "softcore",
+				"collisionPlayers" => "collPlayers",
+				"collisionCustomers" => "collCustomers",
+				"collisionDoors" => "collDoors",
+				"collisionBuilding" => "collBuilding",
 				_ => key,
 			};
 		}
@@ -368,7 +519,11 @@ public static class PointerOptions
 				case Kind.Info:
 					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, PointerL10n.T(spec.Key, lang));
 					break;
+				case Kind.Originals:
+					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, CollisionOriginalsInfo?.Invoke(lang) ?? "");
+					break;
 				case Kind.Toggle:
+				case Kind.Collision:
 					ReplaceStrings(data, ToggleStrings(spec.Key, lang));
 					break;
 				case Kind.Arm:
@@ -376,6 +531,25 @@ public static class PointerOptions
 					break;
 				}
 			}
+		}
+
+		public static string TextOf(string key)
+		{
+			if (TopLevel == null)
+			{
+				return null;
+			}
+			foreach ((int index, Spec spec) in Elements)
+			{
+				if (spec.Key != key || index < 0 || index >= TopLevel.Count)
+				{
+					continue;
+				}
+				object tuple = TopLevel[index];
+				object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+				return data?.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(data) as string;
+			}
+			return null;
 		}
 
 		private static void ReplaceStrings(object optionData, string[] strings)

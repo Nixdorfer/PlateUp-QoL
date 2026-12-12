@@ -142,6 +142,9 @@ public sealed class LocalPointer : MonoBehaviour
 
 	public int WallPairsIgnored => Ignored.Count;
 
+	/// <summary>True when walk-through-walls currently keeps this (chef, wall) pair ignored.</summary>
+	public bool WalkThroughOwns(Collider player, Collider wall) => WalkApplied && Ignored.Contains((player, wall));
+
 	private readonly HashSet<(Collider player, Collider wall)> Ignored = new HashSet<(Collider, Collider)>();
 
 	private float NextWalkScan;
@@ -204,7 +207,8 @@ public sealed class LocalPointer : MonoBehaviour
 
 	private void FixedUpdate()
 	{
-		if (!PointerOptions.WalkThroughWalls)
+		// Walls do not stop the chef with walk-through or with the shared building collision off.
+		if (!PointerOptions.WalkThroughWalls && !Collision.CollisionRules.BuildingOff)
 		{
 			return;
 		}
@@ -379,9 +383,11 @@ public sealed class LocalPointer : MonoBehaviour
 		{
 			if (Ignored.Count > 0)
 			{
+				Collision.CollisionRules rules = Collision.CollisionRules.Instance;
 				foreach ((Collider a, Collider b) in Ignored)
 				{
-					if (a != null && b != null)
+					// Door / building collision off keeps its pairs ignored.
+					if (a != null && b != null && (rules == null || !rules.Holds(a, b)))
 					{
 						Physics.IgnoreCollision(a, b, ignore: false);
 					}

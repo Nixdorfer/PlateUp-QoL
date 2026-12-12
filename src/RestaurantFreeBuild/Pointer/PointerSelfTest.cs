@@ -929,7 +929,7 @@ public sealed class PointerSelfTest
 		yield return Teleport(view, from);
 	}
 
-	private static IEnumerator Push(Rigidbody body, Vector3 dir, float seconds)
+	internal static IEnumerator Push(Rigidbody body, Vector3 dir, float seconds)
 	{
 		float end = Time.realtimeSinceStartup + seconds;
 		while (Time.realtimeSinceStartup < end)
@@ -1120,7 +1120,7 @@ public sealed class PointerSelfTest
 
 	// ---------------- helpers ----------------
 
-	private static HashSet<Vector2Int> InteriorTiles()
+	internal static HashSet<Vector2Int> InteriorTiles()
 	{
 		HashSet<Vector2Int> set = new HashSet<Vector2Int>();
 		foreach (LayoutView view in UnityEngine.Object.FindObjectsOfType<LayoutView>())
@@ -1140,12 +1140,12 @@ public sealed class PointerSelfTest
 		return set;
 	}
 
-	private static bool Free(TileManager tiles, Vector2Int t)
+	internal static bool Free(TileManager tiles, Vector2Int t)
 	{
 		return tiles.GetPrimaryOccupant(new IntVector3(t.x, 0, t.y)) == Entity.Null;
 	}
 
-	private static Vector2Int Tile(Vector3 p)
+	internal static Vector2Int Tile(Vector3 p)
 	{
 		return new Vector2Int(PointerMath.RoundTile(p.x), PointerMath.RoundTile(p.z));
 	}
@@ -1156,7 +1156,7 @@ public sealed class PointerSelfTest
 		LocalPointer.TestTop = LocalPointer.TestGround;
 	}
 
-	private static IEnumerator Teleport(PlayerView view, Vector2Int t)
+	internal static IEnumerator Teleport(PlayerView view, Vector2Int t)
 	{
 		Vector3 p = new Vector3(t.x, 0f, t.y);
 		PlayerMovementComponent movement = LocalPlayers.Movement(view);

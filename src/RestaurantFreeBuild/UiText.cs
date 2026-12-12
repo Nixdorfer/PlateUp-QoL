@@ -149,6 +149,13 @@ public static class UiText
 		{ "ptr.tiles", new[] { "tiles", "кл.", "Felder", "格" } },
 		{ "ptr.camPlayer", new[] { "Camera: player", "Камера: игрок", "Kamera: Spieler", "镜头：人物居中" } },
 		{ "ptr.camBuilding", new[] { "Camera: building", "Камера: здание", "Kamera: Gebäude", "镜头：建筑居中" } },
+		{ "ptr.collTitle", new[] { "Collisions (shared)", "Столкновения (общие)", "Kollisionen (gemeinsam)", "碰撞（全员共享）" } },
+		{ "ptr.collPlayers", new[] { "Player collision", "Столкновения игроков", "Spieler-Kollision", "玩家碰撞" } },
+		{ "ptr.collCustomers", new[] { "Customer collision", "Столкновения с посетителями", "Kunden-Kollision", "顾客碰撞" } },
+		{ "ptr.collDoors", new[] { "Door collision", "Столкновения с дверями", "Tür-Kollision", "房门碰撞" } },
+		{ "ptr.collBuilding", new[] { "Building collision (walls, appliances)", "Столкновения со зданием (стены, мебель)", "Gebäude-Kollision (Wände, Geräte)", "建筑碰撞（墙壁、家具设备）" } },
+		{ "ptr.collInfo", new[] { "Off = chefs walk through other chefs / customers / walls and appliances (but stay on the map); doors swing out of the way, the front door too. The host's settings apply to everyone and any player may change them.", "Выкл = повара проходят сквозь других поваров / посетителей / стены и мебель (но не покидают карту); двери, включая входную, сами открываются. Действуют настройки хоста, менять может любой игрок.", "Aus = Köche gehen durch andere Köche / Kunden / Wände und Geräte (bleiben aber auf der Karte); Türen schwingen von selbst auf, auch die Eingangstür. Es gelten die Einstellungen des Hosts, jeder Spieler darf sie ändern.", "关 = 厨师可穿过其他厨师 / 顾客 / 墙壁和家具设备（不会离开地图）；房门（包括正门）会自动让开。所有人使用房主的设置，任何玩家都可以修改。" } },
+		{ "ptr.collOriginal", new[] { "Original mod detected, it takes over the matching option on this machine: {0}", "Обнаружен оригинальный мод, на этом компьютере соответствующая настройка передана ему: {0}", "Originalmod erkannt, er übernimmt die passende Option auf diesem Rechner: {0}", "检测到原 mod，本机上对应的选项由它接管：{0}" } },
 	};
 
 	public static IEnumerable<string> Keys => Table.Keys;
