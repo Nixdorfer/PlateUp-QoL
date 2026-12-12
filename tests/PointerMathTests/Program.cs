@@ -191,8 +191,20 @@ internal static class Program
 		};
 	}
 
+	// Build mode (vanilla crane): ids on the channel, pan clamping, ready-after-build-mode queue, keyboard registry, nightly auto entry.
+	private static void CraneTests()
+	{
+		List<string> fails = RestaurantFreeBuild.Crane.CraneMath.SelfCheck();
+		foreach (string f in fails)
+		{
+			Check("crane: " + f, false);
+		}
+		Check("crane math (all)", fails.Count == 0);
+	}
+
 	private static int Main()
 	{
+		CraneTests();
 		Func<int, int, int, int, bool> open = Walls();
 		RestaurantFreeBuild.Collision.CollisionTests.Run(Check);
 		Check("chebyshev neighbours", PointerMath.Chebyshev(0, 0, 1, 1) == 1 && PointerMath.Chebyshev(0, 0, -1, 0) == 1);

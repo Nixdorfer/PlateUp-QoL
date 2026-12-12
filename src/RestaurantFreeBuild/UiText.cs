@@ -81,7 +81,7 @@ public static class UiText
 		{ "act.undoAllRefund", new[] { "Undo all · +{0}", "Отменить всё · +{0}", "Alles rückgängig · +{0}", "撤销全部 · +{0}" } },
 		{ "act.clear", new[] { "Clear layout", "Очистить план", "Grundriss leeren", "清空布局" } },
 		{ "act.clearConfirm", new[] { "Click again to clear", "Нажми ещё раз", "Zum Leeren erneut klicken", "再点一次确认" } },
-		{ "act.exit", new[] { "Exit [F8]", "Выход [F8]", "Beenden [F8]", "退出 [F8]" } },
+		{ "act.exit", new[] { "Exit", "Выход", "Beenden", "退出" } },
 		{ "layer.furniture", new[] { "Furniture", "Мебель", "Möbel", "家具" } },
 		{ "layer.rooms", new[] { "Rooms", "Комнаты", "Räume", "房间" } },
 		{ "layer.draft", new[] { "Draft", "Набросок", "Entwurf", "草稿" } },
@@ -104,14 +104,13 @@ public static class UiText
 		{ "room.kitchen", new[] { "Kitchen {0}", "Кухня {0}", "Küche {0}", "厨房 {0}" } },
 		{ "room.dining", new[] { "Dining {0}", "Зал {0}", "Speisesaal {0}", "餐厅 {0}" } },
 		{ "room.other", new[] { "Room {0}", "Комната {0}", "Raum {0}", "房间 {0}" } },
-		{ "msg.enter", new[] { "Edit mode: click or drag on the map. F8 / Esc to leave.", "Режим стройки: нажимай или веди по карте. F8 / Esc — выход.", "Bearbeitungsmodus: klicken oder ziehen. F8 / Esc beendet.", "编辑模式：在地图上点击或拖动。F8 / Esc 退出。" } },
 		{ "msg.applied", new[] { "Layout applied", "Планировка применена", "Grundriss angewendet", "布局已应用" } },
 		{ "msg.appliedCost", new[] { "Layout applied · −{0} coins", "Планировка применена · −{0} монет", "Grundriss angewendet · −{0} Münzen", "布局已应用 · −{0} 金币" } },
 		{ "msg.undoneAll", new[] { "All of tonight's changes were undone", "Все изменения этой ночи отменены", "Alle Änderungen dieser Nacht rückgängig gemacht", "已撤销今晚的全部改动" } },
 		{ "msg.undoneAllRefund", new[] { "All of tonight's changes were undone · +{0} coins", "Все изменения этой ночи отменены · +{0} монет", "Alle Änderungen dieser Nacht rückgängig · +{0} Münzen", "已撤销今晚的全部改动 · 退还 {0} 金币" } },
 		{ "msg.reverted", new[] { "Reverted to the applied layout", "Возвращено к текущей планировке", "Auf den aktuellen Grundriss zurückgesetzt", "已撤销该处改动" } },
 		{ "msg.rebased", new[] { "Another player changed the layout; your draft now sits on top of it", "Другой игрок изменил планировку; набросок перенесён на неё", "Ein anderer Spieler hat den Grundriss geändert; dein Entwurf wurde übertragen", "其他玩家修改了布局，你的草稿已叠加到新布局上" } },
-		{ "msg.closeMenus", new[] { "Close the other menu or text field first, then press F8.", "Сначала закрой другое меню или поле ввода, затем нажми F8.", "Erst das andere Menü bzw. Textfeld schließen, dann F8 drücken.", "请先关闭其他菜单或输入框，再按 F8。" } },
+		{ "msg.closeMenus", new[] { "Close the other menu or text field first.", "Сначала закрой другое меню или поле ввода.", "Erst das andere Menü bzw. Textfeld schließen.", "请先关闭其他菜单或输入框。" } },
 		{ "msg.dayOnly", new[] { "Rebuilding is only possible at night, inside the restaurant.", "Перестройка возможна только ночью, в ресторане.", "Umbauen geht nur nachts im Restaurant.", "只能在夜间（营业日之间）于餐厅内改建。" } },
 		{ "msg.noChannel", new[] { "The host does not run the same Restaurant FreeBuild version.", "У хоста нет этого мода той же версии.", "Der Host hat nicht dieselbe FreeBuild-Version.", "房主没有安装相同版本的本 mod。" } },
 		{ "msg.costsOn", new[] { "Construction costs ON: coins are charged on Apply", "Стоимость ВКЛ: монеты списываются при применении", "Baukosten AN: Münzen werden beim Anwenden abgezogen", "建造费用已开启：应用时扣除金币" } },
@@ -127,7 +126,7 @@ public static class UiText
 		{ "tip.price", new[] { "+{0} coins", "+{0} монет", "+{0} Münzen", "+{0} 金币" } },
 		{ "tip.free", new[] { "free", "бесплатно", "kostenlos", "免费" } },
 		{ "tip.skipped", new[] { "{0} skipped", "пропущено: {0}", "{0} übersprungen", "跳过 {0} 处" } },
-		{ "hud.keys", new[] { "LMB click/drag · RMB revert piece · Wheel height · WASD move · 1–9 tools · Ctrl+Z / Ctrl+Y · F8 / Esc exit", "ЛКМ: клик/тянуть · ПКМ: откатить часть · Колесо: высота · WASD: сдвиг · 1–9 · Ctrl+Z / Ctrl+Y · F8 / Esc выход", "LMT klicken/ziehen · RMT Teil zurück · Rad Höhe · WASD bewegen · 1–9 · Strg+Z / Strg+Y · F8 / Esc Ende", "左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · F8 / Esc 退出" } },
+		{ "hud.keys", new[] { "LMB click/drag · RMB revert piece · Wheel height · WASD move · 1–9 tools · Ctrl+Z / Ctrl+Y · Esc exit", "ЛКМ: клик/тянуть · ПКМ: откатить часть · Колесо: высота · WASD: сдвиг · 1–9 · Ctrl+Z / Ctrl+Y · Esc выход", "LMT klicken/ziehen · RMT Teil zurück · Rad Höhe · WASD bewegen · 1–9 · Strg+Z / Strg+Y · Esc Ende", "左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · Esc 退出" } },
 		// Pointer, reach, walk-through and camera options (PreferenceSystem menu)
 		{ "ptr.title", new[] { "Pointer & camera", "Указатель и камера", "Zeiger & Kamera", "指针与镜头" } },
 		{ "ptr.facing", new[] { "Face the mouse pointer", "Смотреть на указатель", "Zum Mauszeiger schauen", "面朝鼠标指针" } },
@@ -156,6 +155,8 @@ public static class UiText
 		{ "ptr.collBuilding", new[] { "Building collision (walls, appliances)", "Столкновения со зданием (стены, мебель)", "Gebäude-Kollision (Wände, Geräte)", "建筑碰撞（墙壁、家具设备）" } },
 		{ "ptr.collInfo", new[] { "Off = chefs walk through other chefs / customers / walls and appliances (but stay on the map); doors swing out of the way, the front door too. The host's settings apply to everyone and any player may change them.", "Выкл = повара проходят сквозь других поваров / посетителей / стены и мебель (но не покидают карту); двери, включая входную, сами открываются. Действуют настройки хоста, менять может любой игрок.", "Aus = Köche gehen durch andere Köche / Kunden / Wände und Geräte (bleiben aber auf der Karte); Türen schwingen von selbst auf, auch die Eingangstür. Es gelten die Einstellungen des Hosts, jeder Spieler darf sie ändern.", "关 = 厨师可穿过其他厨师 / 顾客 / 墙壁和家具设备（不会离开地图）；房门（包括正门）会自动让开。所有人使用房主的设置，任何玩家都可以修改。" } },
 		{ "ptr.collOriginal", new[] { "Original mod detected, it takes over the matching option on this machine: {0}", "Обнаружен оригинальный мод, на этом компьютере соответствующая настройка передана ему: {0}", "Originalmod erkannt, er übernimmt die passende Option auf diesem Rechner: {0}", "检测到原 mod，本机上对应的选项由它接管：{0}" } },
+		{ "crane.warning.name", new[] { "Players in build mode", "Игроки в режиме стройки", "Spieler im Baumodus", "有玩家处于建造模式" } },
+		{ "crane.warning.desc", new[] { "Tab switches chef / build mode. The ready key leaves build mode and readies up.", "Tab переключает повара и режим стройки. Клавиша готовности выходит из режима стройки и отмечает готовность.", "Tab wechselt zwischen Koch und Baumodus. Die Bereit-Taste verlässt den Baumodus und meldet bereit.", "Tab 切换人物/建造模式；按准备键会先退出建造模式再准备。" } },
 	};
 
 	public static IEnumerable<string> Keys => Table.Keys;
@@ -261,5 +262,19 @@ public static class UiText
 			}
 		}
 		return missing;
+	}
+
+	/// <summary>Keys of rows whose text (any language) contains <paramref name="needle"/> (self-test: no on-screen F8 hint).</summary>
+	public static List<string> RowsContaining(string needle)
+	{
+		List<string> keys = new List<string>();
+		foreach (KeyValuePair<string, string[]> row in Table)
+		{
+			if (Array.Exists(row.Value, t => t != null && t.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0))
+			{
+				keys.Add(row.Key);
+			}
+		}
+		return keys;
 	}
 }

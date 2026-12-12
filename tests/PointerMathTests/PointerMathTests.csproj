@@ -13,5 +13,6 @@
     <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionMath.cs" Link="CollisionMath.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionSession.cs" Link="CollisionSession.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Crane\CraneMath.cs" Link="CraneMath.cs" />
   </ItemGroup>
 </Project>

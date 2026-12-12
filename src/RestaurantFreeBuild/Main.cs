@@ -9,7 +9,7 @@ namespace RestaurantFreeBuild;
 
 public class Main : IModInitializer
 {
-	public const string Version = "0.7.0";
+	public const string Version = "0.9.0";
 
 	public void PreInject()
 	{
@@ -44,6 +44,14 @@ public class Main : IModInitializer
 		catch (Exception ex)
 		{
 			Debug.LogError("[FreeBuild] Collision options failed to load: " + ex);
+		}
+		try
+		{
+			Crane.CraneFeature.Initialize();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Build mode features failed to load: " + ex);
 		}
 		SelfTest.Init();
 		Debug.Log("[FreeBuild] Loaded " + Version + ". F8 toggles the in-map layout editor.");
