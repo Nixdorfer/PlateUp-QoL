@@ -670,6 +670,13 @@ public sealed class PointerSelfTest
 			LocalPointer.TestTop = LocalPointer.TestGround;
 			yield return new WaitForSecondsRealtime(0.8f);
 			PointerInteractionSystem.Decision d = Decision(playerId);
+			// One frame in RetryFrames re-judges an expired rejection (a probe, highlight stays on vanilla):
+			// sample a regular frame instead.
+			for (int i = 0; i < 5 && d.Probe; i++)
+			{
+				yield return null;
+				d = Decision(playerId);
+			}
 			Entity player = PlayerEntity(em, playerId);
 			CAttemptingInteraction attempt = em.HasComponent<CAttemptingInteraction>(player) ? em.GetComponentData<CAttemptingInteraction>(player) : default(CAttemptingInteraction);
 			bool fine = attempt.Result != InteractionResult.None || !d.Overridden || d.Target == d.VanillaTarget;
@@ -773,6 +780,13 @@ public sealed class PointerSelfTest
 			LocalPointer.TestTop = LocalPointer.TestGround;
 			yield return new WaitForSecondsRealtime(0.8f);
 			PointerInteractionSystem.Decision c = Decision(playerId);
+			// One frame in RetryFrames re-judges an expired rejection (a probe, highlight stays on vanilla):
+			// sample a regular frame instead.
+			for (int i = 0; i < 5 && c.Probe; i++)
+			{
+				yield return null;
+				c = Decision(playerId);
+			}
 			CAttemptingInteraction attempt = em.HasComponent<CAttemptingInteraction>(player) ? em.GetComponentData<CAttemptingInteraction>(player) : default(CAttemptingInteraction);
 			bool fine = attempt.Result != InteractionResult.None || !c.Overridden || c.Target == c.VanillaTarget;
 			looked++;
@@ -1213,7 +1227,7 @@ public sealed class PointerSelfTest
 
 	private static string Describe(PointerInteractionSystem.Decision d)
 	{
-		return "overridden=" + d.Overridden + " choice=" + d.Choice + " picked=" + d.Picked + " target=" + d.Target + " location=" + d.Location;
+		return "overridden=" + d.Overridden + (d.Probe ? " probe" : "") + " choice=" + d.Choice + " picked=" + d.Picked + " target=" + d.Target + " location=" + d.Location;
 	}
 
 	private static IEnumerator Shot(string name)
