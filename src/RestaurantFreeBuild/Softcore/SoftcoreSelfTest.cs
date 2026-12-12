@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Kitchen;
 using RestaurantFreeBuild.Options;
 using RestaurantFreeBuild.Pointer;
+using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -16,8 +18,8 @@ namespace RestaurantFreeBuild.Softcore;
 /// <see cref="PureChecks"/> runs in every self-test. The in-game phase runs only with
 /// <c>--freebuild-softcore-selftest</c> (add <c>--freebuild-selftest-startrun</c> to start a fresh
 /// run automatically) because it ENDS THE RUN: host / single player, restaurant at night.
-/// 1) softcore off, real early day: a loss offers vanilla's retry; accepting reloads the night.
-/// 2) softcore on, day 5: a loss offers the same retry; accepting reloads the night of day 4.
+/// 1) softcore off, real early day: a loss offers vanilla's retry (vanilla text); accepting reloads the night.
+/// 2) softcore on, day 5: a loss offers the same retry with the mod's text; accepting reloads the night of day 4.
 /// 3) softcore off, day 5: a loss is a normal game over.
 /// </summary>
 public sealed class SoftcoreSelfTest
@@ -59,12 +61,20 @@ public sealed class SoftcoreSelfTest
 		bool l10n = true;
 		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 		{
-			foreach (string key in new string[2] { "softcore", "softcoreInfo" })
+			foreach (string key in new string[4] { "softcore", "softcoreInfo", "softcoreRetryTitle", "softcoreRetryBody" })
 			{
 				l10n &= PointerL10n.Has(key) && !string.IsNullOrEmpty(PointerL10n.T(key, lang)) && PointerL10n.T(key, lang) != key;
 			}
 		}
 		Check("l10n", l10n, "current=" + PointerL10n.Current + " label=" + PointerL10n.Toggle("softcore", value: true, PointerL10n.Current));
+		bool noDays = true;
+		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		{
+			KitchenData.PopupDetails mod = RetryPopupText.ModText(lang);
+			noDays &= !(mod.Title + mod.Description).Any(char.IsDigit);
+		}
+		Check("popup-text.no-day-numbers", noDays, "zh=" + RetryPopupText.ModText(PointerL10n.Lang.Chinese).Title);
+		Check("popup-text.hook", RetryPopupText.Working, "vanilla title=" + (RetryPopupText.VanillaText?.Title ?? "<none>"));
 	}
 
 	public IEnumerator Run()
@@ -96,6 +106,7 @@ public sealed class SoftcoreSelfTest
 				{
 					yield return Lose();
 					Check("off.early-day-offers-retry", RetryOffered() && !Has<SGameOver>(), "day=" + Day());
+					yield return CheckPopupText(softcore: false, "off.early-day-popup-vanilla-text");
 					yield return AcceptRetry(night, "off-early");
 				}
 				else
@@ -118,6 +129,7 @@ public sealed class SoftcoreSelfTest
 				yield return Lose();
 				Check("on.day5-loss-offers-retry", RetryOffered() && !Has<SGameOver>(), "day=" + Day() + " gameOver=" + Has<SGameOver>());
 				Check("on.lives-refilled", Lives() > 0, "lives=" + Lives());
+				yield return CheckPopupText(softcore: true, "on.popup-mod-text");
 				yield return SelfTest.Shot("softcore-01-retry-popup");
 				yield return AcceptRetry(4, "on-day5");
 				yield return SelfTest.Shot("softcore-02-restarted");
@@ -152,6 +164,48 @@ public sealed class SoftcoreSelfTest
 	}
 
 	private static World GameWorld => PointerNet.GameWorld;
+
+	/// <summary>Texts shown by the open choice popups (the retry popup's title, description and cancel button).</summary>
+	private static List<string> PopupTexts()
+	{
+		List<string> texts = new List<string>();
+		try
+		{
+			foreach (GenericChoiceView view in UnityEngine.Object.FindObjectsOfType<GenericChoiceView>())
+			{
+				foreach (TMP_Text t in view.GetComponentsInChildren<TMP_Text>(includeInactive: false))
+				{
+					if (!string.IsNullOrEmpty(t.text))
+					{
+						texts.Add(t.text);
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO reading popup texts failed: " + ex.Message);
+		}
+		return texts;
+	}
+
+	/// <summary>Softcore on: the retry popup shows exactly the mod's title and description; off: vanilla's.</summary>
+	private static IEnumerator CheckPopupText(bool softcore, string name)
+	{
+		KitchenData.PopupDetails mod = RetryPopupText.ModText(PointerL10n.Current);
+		KitchenData.PopupDetails? vanilla = RetryPopupText.VanillaText;
+		List<string> texts = PopupTexts();
+		float until = Time.realtimeSinceStartup + 8f;
+		while (texts.Count == 0 && Time.realtimeSinceStartup < until)
+		{
+			yield return new WaitForSecondsRealtime(0.25f);
+			texts = PopupTexts();
+		}
+		bool ok = softcore
+			? texts.Contains(mod.Title) && texts.Contains(mod.Description) && (!vanilla.HasValue || !texts.Contains(vanilla.Value.Title))
+			: vanilla.HasValue && texts.Contains(vanilla.Value.Title) && !texts.Contains(mod.Title) && !texts.Contains(mod.Description);
+		Check(name, ok, "popupSoftcore=" + SoftcoreMode.PopupSoftcore + " texts=[" + string.Join(" | ", texts.Select(t => t.Replace("\n", " "))) + "]");
+	}
 
 	private static bool ReadyAtNight()
 	{

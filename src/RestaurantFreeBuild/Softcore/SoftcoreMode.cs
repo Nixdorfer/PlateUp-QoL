@@ -56,6 +56,9 @@ public static class SoftcoreMode
 	/// <summary>Host's value as last pushed, if fresh (clients); null otherwise.</summary>
 	public static bool? FreshHostValue => HostValue.HasValue && Time.realtimeSinceStartup - HostReceived < SoftcoreRules.HostValueTtl ? HostValue : null;
 
+	/// <summary>Whether the retry popup shows the softcore text: host's own value, or on a client the host's pushed value.</summary>
+	public static bool PopupSoftcore => NetChannel.IsAuthority ? Enabled : FreshHostValue ?? false;
+
 	/// <summary>Called by the patched <c>RescuedByDay</c> instead of the constant 3.</summary>
 	public static int LastRetryDay()
 	{
@@ -173,6 +176,7 @@ public static class SoftcoreMode
 			// Options are built on the first frame, after every mod (PreferenceSystem included) has activated.
 			PointerOptions.Register();
 			float now = Time.realtimeSinceStartup;
+			RetryPopupText.Update(PopupSoftcore);
 			if (NetChannel.IsAuthority)
 			{
 				bool value = Enabled;
