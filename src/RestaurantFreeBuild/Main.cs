@@ -25,6 +25,7 @@ public class Main : IModInitializer
 		new Harmony("local.restaurant.freebuild").PatchAll(Assembly.GetExecutingAssembly());
 		NetChannel.InstallAssemblyResolve();
 		FreeBuildService.Register();
+		Softcore.SoftcoreMode.Initialize();
 		try
 		{
 			Pointer.PointerFeature.Initialize();
