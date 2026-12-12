@@ -76,6 +76,23 @@ public static class UiBlockers
 		return false;
 	}
 
+	/// <summary>
+	/// Something other than FreeBuild's own editor owns the keyboard/mouse: a focused text field,
+	/// another mod's modal (F6 picker, F7 cards manager) or a locked/consumed local player (pause
+	/// menu). Used to ignore F8 then. Fail-safe: false on errors so F8 never gets stuck.
+	/// </summary>
+	public static bool OtherUiOpen()
+	{
+		try
+		{
+			return TextInputFocused() || ForeignFlagSet() || LocalInputBlocked();
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
 	public static bool ModalFlagSet()
 	{
 		foreach (Func<bool> hook in Extra)
@@ -91,6 +108,12 @@ public static class UiBlockers
 			{
 			}
 		}
+		return ForeignFlagSet();
+	}
+
+	/// <summary>Other mods' public static "open" flags (reflection, absent mods are skipped).</summary>
+	public static bool ForeignFlagSet()
+	{
 		if (Resolved == null || Time.realtimeSinceStartup >= NextResolve)
 		{
 			Resolve();

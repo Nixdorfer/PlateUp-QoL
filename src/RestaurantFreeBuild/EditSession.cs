@@ -61,6 +61,12 @@ public sealed class EditSession
 		Version++;
 	}
 
+	/// <summary>
+	/// Call after changing <see cref="Draft"/> directly (outside the session's own methods), so the
+	/// cached diff / price and the layers see the change.
+	/// </summary>
+	public void MarkChanged() => Touch();
+
 	/// <summary>Starts a stroke (mouse down). All changes until <see cref="EndStroke"/> form one undo step.</summary>
 	public void BeginStroke()
 	{
@@ -77,6 +83,27 @@ public sealed class EditSession
 	}
 
 	public bool InStroke => StrokeOpen;
+
+	/// <summary>True when the open stroke has changed the draft (it owns the last undo step).</summary>
+	public bool StrokeChanged => StrokeOpen && StrokeRemembered;
+
+	/// <summary>
+	/// Cancels the open stroke: reverts what it painted (if anything) without touching earlier
+	/// undo steps, and leaves no redo entry behind. Returns true when the draft changed.
+	/// </summary>
+	public bool CancelStroke()
+	{
+		bool changed = StrokeChanged;
+		EndStroke();
+		if (!changed || History.Count == 0)
+		{
+			return false;
+		}
+		Draft = History[History.Count - 1];
+		History.RemoveAt(History.Count - 1);
+		Touch();
+		return true;
+	}
 
 	/// <summary>Applies a tool to a target. Outside a stroke the call is its own undo step.</summary>
 	public bool ApplyTool(EditTool tool, EditTarget target)
@@ -179,21 +206,46 @@ public sealed class EditSession
 		return null;
 	}
 
-	public List<EditOp> Ops() => EditOps.Diff(Baseline, Draft);
+	private int OpsVersion = -1;
+
+	private List<EditOp> OpsCache;
+
+	private int QuoteVersion = -1;
+
+	private int QuoteCache;
+
+	/// <summary>Changes of the draft against the baseline. Cached per <see cref="Version"/>; do not modify the list.</summary>
+	public List<EditOp> Ops()
+	{
+		if (OpsCache == null || OpsVersion != Version)
+		{
+			OpsCache = EditOps.Diff(Baseline, Draft);
+			OpsVersion = Version;
+		}
+		return OpsCache;
+	}
 
 	public int Changes() => Ops().Count;
 
-	/// <summary>Construction price of the draft (independent of whether costs are enabled).</summary>
+	/// <summary>Construction price of the draft (independent of whether costs are enabled). Cached per <see cref="Version"/>.</summary>
 	public int Quote()
 	{
+		if (QuoteVersion == Version)
+		{
+			return QuoteCache;
+		}
+		int quote;
 		try
 		{
-			return ConstructionCosts.Quote(Baseline, Draft);
+			quote = ConstructionCosts.Quote(Baseline, Draft);
 		}
 		catch (InvalidOperationException)
 		{
-			return 0;
+			quote = 0;
 		}
+		QuoteCache = quote;
+		QuoteVersion = Version;
+		return quote;
 	}
 
 	/// <summary>Price change if the tool were applied to the target.</summary>

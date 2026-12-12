@@ -40,7 +40,8 @@ public static class ShapeEffects
 			if (Shape.TryEntrance(before, out LayoutPosition bi, out LayoutPosition bo) && Shape.TryEntrance(after, out LayoutPosition ai, out LayoutPosition ao) && (bi != ai || bo != ao))
 			{
 				bool plate = MoveNameplate(em, tiles, before, after);
-				Debug.Log("[FreeBuild] Entrance moved " + bi + " → " + ai + "; nameplate moved=" + plate);
+				int border = (bo.y == bi.y - 1 && ao.y == ai.y - 1) ? MoveFrontBorder(em, Shape.LotOf(after), bi.x, ai.x) : 0;
+				Debug.Log("[FreeBuild] Entrance moved " + bi + " → " + ai + "; nameplate moved=" + plate + "; front border pieces moved=" + border);
 			}
 		}
 		catch (Exception ex)
@@ -152,6 +153,40 @@ public static class ShapeEffects
 			}
 		}
 		return n;
+	}
+
+	/// <summary>
+	/// The street-front border (hedges / fence row at z = MinY − 0.7, <c>CountrysideDecorator</c>
+	/// FrontBorder) leaves a gap in front of the door. Scenery pieces standing in front of the new
+	/// door are moved into the old door's gap. Returns the number of pieces moved.
+	/// </summary>
+	private static int MoveFrontBorder(EntityManager em, Lot lot, int oldX, int newX)
+	{
+		if (lot.IsEmpty || oldX == newX)
+		{
+			return 0;
+		}
+		float z = lot.MinY - 0.7f;
+		int moved = 0;
+		using EntityQuery query = em.CreateEntityQuery(typeof(CAppliance), typeof(CPosition));
+		using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+		foreach (Entity e in entities)
+		{
+			CPosition pos = em.GetComponentData<CPosition>(e);
+			if (Mathf.Abs(pos.Position.z - z) > 0.2f || Mathf.Abs(pos.Position.x - newX) >= 0.7f)
+			{
+				continue;
+			}
+			int id = em.GetComponentData<CAppliance>(e).ID;
+			if (id == AssetReference.Nameplate || GameData.Main == null || !GameData.Main.TryGet<Appliance>(id, out Appliance appliance) || appliance == null || !appliance.IsNonInteractive)
+			{
+				continue;
+			}
+			pos.Position = new Vector3(oldX + (pos.Position.x - newX), pos.Position.y, pos.Position.z);
+			em.SetComponentData(e, pos);
+			moved++;
+		}
+		return moved;
 	}
 
 	private static bool MoveNameplate(EntityManager em, TileManager tiles, LayoutBlueprint before, LayoutBlueprint after)

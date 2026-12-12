@@ -214,7 +214,8 @@ public sealed class ShapeTool : EditTool
 		reasonKey = null;
 		if (t.Kind != TargetKind.Tile || !draft.Tiles.TryGetValue(t.A, out Room r))
 		{
-			reasonKey = "why.outsideLot";
+			// Vanilla lots have no outdoor margin (lot = indoor box): space comes from the size panel.
+			reasonKey = MakeIndoor ? "why.outsideLotGrow" : "why.outsideLot";
 			return CheckResult.Invalid;
 		}
 		bool indoor = Editing.Interior(r);

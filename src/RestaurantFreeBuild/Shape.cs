@@ -288,6 +288,16 @@ public static class Shape
 		bp.Tiles[p] = new Room(id, RoomType.NoRoom);
 	}
 
+	/// <summary>
+	/// True for tiles the draft added to the applied lot (enlarging). Whatever stands there was
+	/// outside the applied lot (exterior decoration) and moves outward with the lot edge on apply,
+	/// so editors treat these tiles as free.
+	/// </summary>
+	public static bool AddedByDraft(LayoutBlueprint baseline, LayoutBlueprint draft, LayoutPosition p)
+	{
+		return baseline != null && draft != null && !baseline.Tiles.ContainsKey(p) && draft.Tiles.ContainsKey(p);
+	}
+
 	/// <summary>Why the tile at the lot border cannot be removed (UiText key), or null.</summary>
 	public static string RemovalProblem(LayoutBlueprint bp, LayoutPosition p)
 	{
@@ -580,7 +590,7 @@ public static class Shape
 		Expect(indoor.Check(bp, EditTarget.Tile(new LayoutPosition(4, 1)), out _) == CheckResult.Valid, "indoor next to the building");
 		Expect(indoor.Check(bp, EditTarget.Tile(new LayoutPosition(5, 4)), out string why) == CheckResult.Invalid && why == "why.notAdjacent", "indoor needs an indoor neighbour");
 		Expect(indoor.Check(bp, EditTarget.Tile(new LayoutPosition(0, -1)), out why) == CheckResult.Invalid && why == "why.entranceOutside", "entrance outside tile stays outdoor");
-		Expect(indoor.Check(bp, EditTarget.Tile(new LayoutPosition(9, 9)), out why) == CheckResult.Invalid && why == "why.outsideLot", "outside the lot");
+		Expect(indoor.Check(bp, EditTarget.Tile(new LayoutPosition(9, 9)), out why) == CheckResult.Invalid && why == "why.outsideLotGrow", "outside the lot");
 		Expect(outdoor.Check(bp, EditTarget.Tile(new LayoutPosition(0, 0)), out why) == CheckResult.Invalid && why == "why.entranceTile", "entrance inside tile stays indoor");
 		EditSession s = new EditSession(bp);
 		Expect(s.ApplyTool(indoor, EditTarget.Tile(new LayoutPosition(4, 1))), "indoor apply");
@@ -611,6 +621,14 @@ public static class Shape
 		Expect(s.Resize(3, 9) != null && LotOf(s.Draft).Width == 10, "shrink through outer walls refused");
 		Expect(s.Resize(9, 7) == null && LotOf(s.Draft).Width == 9 && LotOf(s.Draft).Height == 7, "shrink outdoor columns");
 		Expect(s.Resize(8, 7) == null && LotOf(s.Draft) == new Lot(-2, -2, 5, 4), "back to the original lot");
+		// Grow then shrink back in the same draft while decorations stand around the applied lot
+		EditSession g = new EditSession(bp);
+		Lot g0 = LotOf(bp);
+		EditContext.Occupied = p => !g0.Contains(p) && !AddedByDraft(g.Baseline, g.Draft, p);
+		Expect(g.Resize(10, 8) == null && LotOf(g.Draft).Width == 10, "grow next to decorations");
+		Expect(g.Resize(8, 7) == null && LotOf(g.Draft) == g0, "shrink back in the same draft is allowed " + g.Resize(8, 7));
+		EditContext.Occupied = null;
+		Expect(PlanResize(g.Draft, 3, 7, out _) == "err.shrinkWalls", "cutting walls says walls");
 		string refuse = PlanResize(s.Draft, 8, 2, out _);
 		Expect(refuse == "err.sizeLimit", "minimum size");
 		Expect(PlanResize(s.Draft, 8, 4, out _) == "err.shrinkWalls", "height shrink through the building refused " + PlanResize(s.Draft, 8, 4, out _));
@@ -638,6 +656,20 @@ public static class Shape
 		Expect(kitchen.Check(b.Draft, EditTarget.Tile(new LayoutPosition(1, 2)), out _) == CheckResult.NoChange, "room already filled");
 		b.Undo();
 		Expect(b.Changes() == 0, "bucket undo");
+		// Esc during a stroke reverts only that stroke, never an earlier undo step
+		EditSession esc = new EditSession(bp);
+		Expect(esc.ApplyTool(kitchen, dining) && esc.UndoDepth == 1, "esc: first step");
+		esc.BeginStroke();
+		Expect(!esc.ApplyTool(kitchen, dining) && !esc.StrokeChanged, "esc: bucket on a filled room changes nothing");
+		Expect(!esc.CancelStroke() && esc.Changes() == 6 && esc.UndoDepth == 1, "esc: empty stroke keeps the previous step");
+		esc.BeginStroke();
+		Expect(esc.ApplyTool(indoor, EditTarget.Tile(new LayoutPosition(4, 1))) && esc.StrokeChanged, "esc: stroke paints");
+		Expect(esc.CancelStroke() && !Indoor(esc.Draft, new LayoutPosition(4, 1)) && esc.Changes() == 6 && esc.UndoDepth == 1 && !esc.CanRedo, "esc: painted stroke reverted, nothing else");
+		// Cached diff / price follow direct draft changes after MarkChanged
+		int cached = esc.Changes();
+		Floors.Set(esc.Draft, new LayoutPosition(0, 1), RoomType.Dining);
+		esc.MarkChanged();
+		Expect(esc.Changes() != cached, "esc: cache invalidated by MarkChanged");
 		// Lot changes are refused when they move the street side
 		LayoutBlueprint down = new LayoutBlueprint(bp);
 		SetLot(down, new Lot(-2, -3, 5, 4));

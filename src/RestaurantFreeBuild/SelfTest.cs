@@ -30,6 +30,15 @@ public static class SelfTest
 
 	public const string QuitArgument = "--freebuild-selftest-quit";
 
+	/// <summary>Leave the title screen, enter the HQ and start a random restaurant (night) before testing.</summary>
+	public const string StartRunArgument = "--freebuild-selftest-startrun";
+
+	private static SelfTestRunner Runner;
+
+	private static bool RunnerCreated;
+
+	private static float NextRunnerCheck;
+
 	/// <summary>Pointer-only sub-mode (kept from the former separate pointer self-test).</summary>
 	public const string PointerArgument = Pointer.PointerSelfTest.Argument;
 
@@ -61,9 +70,32 @@ public static class SelfTest
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
 		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : ""));
+		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
+		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
+		Application.onBeforeRender += EnsureRunner;
+	}
+
+	private static void EnsureRunner()
+	{
+		if (Runner != null || Time.realtimeSinceStartup < NextRunnerCheck)
+		{
+			return;
+		}
+		NextRunnerCheck = Time.realtimeSinceStartup + 1f;
+		if (GameInfo.CurrentScene == SceneType.Null && UnityEngine.Object.FindObjectOfType<MainMenuView>() == null)
+		{
+			return;
+		}
+		if (RunnerCreated)
+		{
+			Line("WARN runner was destroyed; not restarting");
+			Application.onBeforeRender -= EnsureRunner;
+			return;
+		}
+		RunnerCreated = true;
 		GameObject go = new GameObject("FreeBuild SelfTest");
 		UnityEngine.Object.DontDestroyOnLoad(go);
-		go.AddComponent<SelfTestRunner>();
+		Runner = go.AddComponent<SelfTestRunner>();
 	}
 
 	public static void Line(string text)
@@ -304,6 +336,123 @@ public class SelfTestRunner : MonoBehaviour
 
 	private static int InfoChanged;
 
+	/// <summary>Switches the game locale to Simplified Chinese while in edit mode: HUD rebuilds in Chinese.</summary>
+	private IEnumerator ChineseCheck()
+	{
+		KitchenData.Locale previous = KitchenData.Localisation.CurrentLocale;
+		KitchenData.Localisation.CurrentLocale = KitchenData.Locale.ChineseSimplified;
+		EditMode.SetRooms(show: true);
+		EditMode.SetDraftView(DraftMode.Compare);
+		yield return Wait(0.5f);
+		EditMode.FlushLayers();
+		yield return Wait(0.3f);
+		SelfTest.Check("l10n.zh-follows-game", L10n.IsChinese && UiText.Get("tool.wall") == UiText.GetIn("tool.wall", 3), UiText.Get("tool.wall"));
+		yield return SelfTest.Shot("18-chinese");
+		KitchenData.Localisation.CurrentLocale = previous;
+		yield return Wait(0.5f);
+		SelfTest.Check("l10n.back-to-" + previous, L10n.Language != L10n.ChineseLanguage || previous == KitchenData.Locale.ChineseSimplified || previous == KitchenData.Locale.ChineseTraditional);
+	}
+
+	/// <summary>Title screen → HQ → random restaurant (scene Kitchen, first night). See _test/HOWTO-ingame.md.</summary>
+	private IEnumerator StartRun()
+	{
+		if (Session.NetworkedPlayState != Platforms.NetworkedPlayState.NotInGame)
+		{
+			yield break;
+		}
+		float until = Time.realtimeSinceStartup + 90f;
+		while (FindObjectOfType<MainMenuView>() == null && Time.realtimeSinceStartup < until)
+		{
+			yield return Wait(1f);
+		}
+		yield return Wait(3f);
+		System.Collections.IDictionary players = null;
+		const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+		try
+		{
+			InputSource source = InputSourceIdentifier.Default;
+			players = typeof(BaseInputSource).GetField("Players", flags)?.GetValue(source) as System.Collections.IDictionary;
+			if (players != null && players.Count == 0)
+			{
+				Type inputSystem = Type.GetType("UnityEngine.InputSystem.InputSystem, Unity.InputSystem");
+				IEnumerable devices = inputSystem?.GetProperty("devices")?.GetValue(null) as IEnumerable;
+				object keyboard = devices?.Cast<object>().FirstOrDefault(d => (d.GetType().GetProperty("path")?.GetValue(d) as string) == "/Keyboard");
+				typeof(InputSource).GetMethod("AssignController", flags)?.Invoke(source, new object[1] { keyboard });
+				SelfTest.Line("INFO paired keyboard: " + (keyboard != null));
+			}
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("WARN pair keyboard failed: " + ex.Message);
+		}
+		until = Time.realtimeSinceStartup + 15f;
+		while (players != null && players.Count == 0 && Time.realtimeSinceStartup < until)
+		{
+			yield return Wait(0.5f);
+		}
+		try
+		{
+			int playerId = (int)players.Keys.Cast<object>().First();
+			ProfileIdentifier profile = default(ProfileIdentifier);
+			bool found = false;
+			foreach (ProfileIdentifier candidate in ProfileStore.Main.AvailableProfiles())
+			{
+				if (ProfileStore.Main.TryGetProfile(candidate, out var data) && !data.RequiresTutorial)
+				{
+					profile = candidate;
+					found = true;
+					break;
+				}
+			}
+			if (!found)
+			{
+				profile = ProfileAccessor.EnsureProfile(InputSourceIdentifier.Default.GetPlatformUser(playerId)).Identifier;
+			}
+			Session.RetainedPlayers.Clear();
+			Session.RetainedPlayers.Add(new RetainedPlayer
+			{
+				PlayerProfile = profile,
+				InputPlayerID = playerId
+			});
+			Session.CreateGame(allow_networking: false, retain_players: false);
+			SelfTest.Line("INFO create game: player=" + playerId + " existingProfile=" + found);
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("WARN create game failed: " + ex);
+			yield break;
+		}
+		until = Time.realtimeSinceStartup + 180f;
+		while (GameInfo.CurrentScene != SceneType.Franchise && Time.realtimeSinceStartup < until)
+		{
+			yield return Wait(1f);
+		}
+		yield return Wait(5f);
+		IEnumerator routine = null;
+		try
+		{
+			Type type = Type.GetType("Kitchen.BeginRestaurant, Kitchen.FranchiseMode");
+			object instance = type?.GetProperty("Instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)?.GetValue(null);
+			routine = instance?.GetType().GetMethod("InitialiseRandomRestaurant")?.Invoke(instance, null) as IEnumerator;
+			SelfTest.Line("INFO start run: scene=" + GameInfo.CurrentScene + " routine=" + (routine != null));
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("WARN start run failed: " + ex.Message);
+		}
+		if (routine != null)
+		{
+			StartCoroutine(routine);
+		}
+		until = Time.realtimeSinceStartup + 120f;
+		while (GameInfo.CurrentScene != SceneType.Kitchen && Time.realtimeSinceStartup < until)
+		{
+			yield return Wait(1f);
+		}
+		SelfTest.Line("INFO after start run: scene=" + GameInfo.CurrentScene);
+		yield return Wait(8f);
+	}
+
 	private static Lot NavLot(LayoutView view)
 	{
 		foreach (BoxCollider box in view.GetComponents<BoxCollider>())
@@ -354,11 +503,32 @@ public class SelfTestRunner : MonoBehaviour
 		BuildingInfo.Changed += onChanged;
 		EditMode.SetDraftView(DraftMode.Compare);
 		Shape.TryEntrance(bp0, out LayoutPosition door0, out LayoutPosition doorOut0);
-		// a) outdoor → indoor (prefer the back of the building, away from the street path)
 		EditTool indoorTool = EditTools.Find("shape.indoor");
 		EditTool outdoorTool = EditTools.Find("shape.outdoor");
 		EditTool entranceTool = EditTools.Find("shape.entrance");
-		LayoutPosition grow = bp0.Tiles.Keys.Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).FirstOrDefault();
+		// 0) building size first: vanilla lots have no outdoor margin (lot = indoor box), so the
+		// indoor tool only gets targets after enlarging.
+		SelfTest.Line("INFO lot equals indoor box (no outdoor margin): " + (lot0 == indoor0));
+		UnityEngine.UI.Button xPlus = EditHud.FindButton("Size X +");
+		UnityEngine.UI.Button yPlus = EditHud.FindButton("Size Y +");
+		SelfTest.Check("size.panel-buttons", xPlus != null && yPlus != null && EditHud.FindButton("Size X -") != null && EditHud.FindButton("Size Y -") != null);
+		xPlus?.onClick.Invoke();
+		xPlus?.onClick.Invoke();
+		yPlus?.onClick.Invoke();
+		Lot lot1 = EditMode.DraftLot;
+		SelfTest.Check("size.grow", lot1.Width == lot0.Width + 2 && lot1.Height == lot0.Height + 1 && lot1.MinY == lot0.MinY, lot1.ToString());
+		// + then − in the same draft: decorations that stood just outside the applied lot are on the
+		// new columns now; they must not block going back.
+		string back = EditMode.Resize(lot0.Width, lot0.Height);
+		SelfTest.Check("size.grow-then-shrink-same-draft", back == null && EditMode.DraftLot == lot0, back + " / " + EditHud.LastToast);
+		xPlus?.onClick.Invoke();
+		xPlus?.onClick.Invoke();
+		yPlus?.onClick.Invoke();
+		SelfTest.Check("size.regrow", EditMode.DraftLot == lot1, EditMode.DraftLot.ToString());
+		EditMode.FlushLayers();
+		yield return SelfTest.Shot("13-size-grow");
+		// a) outdoor → indoor (prefer the back of the building, away from the street path)
+		LayoutPosition grow = s.Draft.Tiles.Keys.ToList().Where(p => indoorTool.Check(s.Draft, EditTarget.Tile(p), out _) == CheckResult.Valid).OrderByDescending(p => p.y).ThenBy(p => Mathf.Abs(p.x - door0.x)).FirstOrDefault();
 		EditMode.SelectTool(indoorTool);
 		bool madeIndoor = EditMode.ApplyAt(EditTarget.Tile(grow));
 		SelfTest.Check("shape.tile-to-indoor", madeIndoor && Shape.Indoor(s.Draft, grow), grow.x + "," + grow.y);
@@ -410,20 +580,10 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("shape.entrance-moved-exactly-one", moved && Shape.Entrances(s.Draft).Count == 1 && Shape.StreetAccess(s.Draft), Entrance(s.Draft));
 		EditMode.FlushLayers();
 		yield return SelfTest.Shot("12-shape-entrance");
-		// d) building size: grow both ways, refused shrink
-		UnityEngine.UI.Button xPlus = EditHud.FindButton("Size X +");
-		UnityEngine.UI.Button yPlus = EditHud.FindButton("Size Y +");
-		SelfTest.Check("size.panel-buttons", xPlus != null && yPlus != null && EditHud.FindButton("Size X -") != null && EditHud.FindButton("Size Y -") != null);
-		xPlus?.onClick.Invoke();
-		xPlus?.onClick.Invoke();
-		yPlus?.onClick.Invoke();
-		Lot lot1 = EditMode.DraftLot;
-		SelfTest.Check("size.grow", lot1.Width == lot0.Width + 2 && lot1.Height == lot0.Height + 1 && lot1.MinY == lot0.MinY, lot1.ToString());
-		EditMode.FlushLayers();
-		yield return SelfTest.Shot("13-size-grow");
+		// d) refused shrinks (through the outer walls)
 		Lot indoorNow = Shape.IndoorLot(s.Draft);
 		string refused = EditMode.Resize(indoorNow.Width - 1, lot1.Height);
-		SelfTest.Check("size.shrink-through-walls-refused", refused != null && EditMode.DraftLot == lot1 && EditHud.LastToast == UiText.Get(refused), refused + " / " + EditHud.LastToast);
+		SelfTest.Check("size.shrink-through-walls-refused", refused == "err.shrinkWalls" && EditMode.DraftLot == lot1 && EditHud.LastToast == UiText.Get(refused), refused + " / " + EditHud.LastToast);
 		string refusedY = EditMode.Resize(lot1.Width, indoorNow.MaxY - lot1.MinY);
 		SelfTest.Check("size.shrink-height-through-walls-refused", refusedY != null && EditMode.DraftLot == lot1, refusedY);
 		EditMode.FlushLayers();
@@ -469,7 +629,13 @@ public class SelfTestRunner : MonoBehaviour
 		EditMode.SetDraftView(DraftMode.Original);
 		EditMode.FlushLayers();
 		yield return SelfTest.Shot("15-shape-applied");
-		// f) shrink back to the original size (the added columns/rows are free outdoor ground)
+		// f) shrink back to the original size: first turn the tile added outside the original lot
+		// outdoor again, then the added columns/rows are free outdoor ground
+		if (madeIndoor && !lot0.Contains(grow))
+		{
+			EditMode.SelectTool(outdoorTool);
+			SelfTest.Check("size.added-tile-outdoor-again", EditMode.ApplyAt(EditTarget.Tile(grow)), grow.x + "," + grow.y);
+		}
 		string shrunk = EditMode.Resize(lot0.Width, lot0.Height);
 		SelfTest.Check("size.shrink-back", shrunk == null && EditMode.DraftLot.Width == lot0.Width && EditMode.DraftLot.Height == lot0.Height, shrunk);
 		EditMode.Apply();
@@ -498,6 +664,7 @@ public class SelfTestRunner : MonoBehaviour
 			EditMode.SyncBaseline(force: true);
 			LayoutBlueprint target = new LayoutBlueprint(bp0);
 			EditOps.Apply(EditMode.Session.Draft, EditOps.Diff(EditMode.Session.Draft, target), strict: false);
+			EditMode.Session.MarkChanged();
 			EditMode.Apply();
 			yield return WaitReply();
 		}
@@ -518,6 +685,10 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
 		Pointer.PointerSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
+		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
+		{
+			yield return StartRun();
+		}
 		if (SelfTest.PointerOnly)
 		{
 			yield return pointerTest.Run();
@@ -577,6 +748,8 @@ public class SelfTestRunner : MonoBehaviour
 		});
 		yield return Wait(0.5f);
 		SelfTest.Check("channel.state-request-reply", stateReply);
+		// F8 is ignored while other UI owns the input; at a normal night nothing should.
+		SelfTest.Check("f8.not-blocked-by-other-ui", !CameraControl.UiBlockers.OtherUiOpen(), "text=" + CameraControl.UiBlockers.TextInputFocused() + " mods=" + CameraControl.UiBlockers.ForeignFlagSet() + " locked=" + CameraControl.UiBlockers.LocalInputBlocked());
 		EditMode.RequestEnter();
 		yield return Wait(1f);
 		SelfTest.Check("enter.active", EditMode.IsActive && EditHud.EditVisible);
@@ -661,6 +834,13 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("undo.reverts-stroke", s.Changes() == before);
 		EditMode.Redo();
 		SelfTest.Check("redo.restores-stroke", s.Changes() == before + painted);
+		// Esc during a drag that changed nothing must not undo the previous step
+		int escDepth = s.UndoDepth;
+		int escChanges = s.Changes();
+		EditMode.SelectTool(EditTools.Find("wall"));
+		bool escPainted = EditMode.BeginStrokeAt(EditTarget.None);
+		bool escReverted = EditMode.CancelStroke();
+		SelfTest.Check("esc.empty-stroke-keeps-history", !escPainted && !escReverted && s.UndoDepth == escDepth && s.Changes() == escChanges, "depth=" + s.UndoDepth + "/" + escDepth + " changes=" + s.Changes() + "/" + escChanges);
 		if (!wall.IsNone)
 		{
 			EditMode.SelectTool(EditTools.Find("passage"));
@@ -756,12 +936,14 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Line("INFO restoring original layout via apply");
 			EditMode.SyncBaseline(force: true);
 			EditOps.Apply(EditMode.Session.Draft, EditOps.Diff(EditMode.Session.Draft, original), strict: false);
+			EditMode.Session.MarkChanged();
 			EditMode.Apply();
 			yield return WaitReply();
 		}
 		EditMode.FlushLayers();
 		yield return SelfTest.Shot("08-undo-all");
 		yield return ShapePhase();
+		yield return ChineseCheck();
 		bool costs = FreeBuildService.State.Costs;
 		EditMode.ToggleCosts();
 		yield return Wait(1.5f);

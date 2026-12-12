@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
@@ -161,6 +162,11 @@ public static class EditMode
 				{
 					Exit(null);
 				}
+				else if (CameraControl.UiBlockers.OtherUiOpen())
+				{
+					// A text field, the pause menu or another mod's window owns the keyboard/mouse.
+					EditHud.Toast(UiText.Get("msg.closeMenus"), error: true);
+				}
 				else
 				{
 					RequestEnter();
@@ -259,7 +265,7 @@ public static class EditMode
 		}
 		SeenBlueprint = bp;
 		IsActive = true;
-		EditContext.Occupied = OccupiedTiles.Contains;
+		EditContext.Occupied = IsOccupiedForTools;
 		ScanOccupancy(force: true);
 		Stroking = false;
 		Hover = EditTarget.None;
@@ -338,9 +344,7 @@ public static class EditMode
 		{
 			if (Stroking)
 			{
-				Stroking = false;
-				Session.EndStroke();
-				Session.Undo();
+				CancelStroke();
 			}
 			else
 			{
@@ -363,6 +367,37 @@ public static class EditMode
 				SelectTool(EditTools.All[i]);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Esc during a drag: reverts only what this stroke painted. A stroke that changed nothing
+	/// (invalid target, no change, bucket on a room of the same floor) leaves the history alone.
+	/// </summary>
+	public static bool CancelStroke()
+	{
+		Stroking = false;
+		if (Session == null)
+		{
+			return false;
+		}
+		bool reverted = Session.CancelStroke();
+		if (reverted)
+		{
+			HoverDirty = true;
+		}
+		return reverted;
+	}
+
+	/// <summary>Self-test: the mouse-down part of a stroke (starts the stroke and applies once).</summary>
+	public static bool BeginStrokeAt(EditTarget target)
+	{
+		if (!IsActive || Session == null)
+		{
+			return false;
+		}
+		Stroking = true;
+		Session.BeginStroke();
+		return ApplyAt(target);
 	}
 
 	private static void HandleMouse()
@@ -401,6 +436,63 @@ public static class EditMode
 	}
 
 	/// <summary>
+	/// Occupancy as the shape tools see it. Tiles the draft added to the lot (by enlarging) were
+	/// outside the applied lot, so anything standing there is exterior decoration that moves outward
+	/// with the lot edge on apply (<see cref="ShapeEffects"/>): they count as free.
+	/// </summary>
+	private static bool IsOccupiedForTools(LayoutPosition p)
+	{
+		if (!OccupiedTiles.Contains(p))
+		{
+			return false;
+		}
+		EditSession s = Session;
+		return s == null || !Shape.AddedByDraft(s.Baseline, s.Draft, p);
+	}
+
+	private static AccessTools.FieldRef<ApplianceView, ApplianceView.ViewData> ViewDataRef;
+
+	private static bool ViewDataResolved;
+
+	/// <summary>
+	/// Mirrors the host's TileManager occupancy (<c>GetPrimaryOccupant</c>): scenery appliances
+	/// (<c>Appliance.IsNonInteractive</c> → <c>CDoesNotOccupy</c>: hedges, cobblestones, trees,
+	/// the ground piece, movement blockers) and held appliances do not occupy a tile.
+	/// </summary>
+	private static bool Occupies(ApplianceView av)
+	{
+		if (av.GetComponentInParent<PlayerView>() != null)
+		{
+			return false;
+		}
+		if (!ViewDataResolved)
+		{
+			ViewDataResolved = true;
+			try
+			{
+				ViewDataRef = AccessTools.FieldRefAccess<ApplianceView, ApplianceView.ViewData>("Data");
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] ApplianceView data not readable; scenery counts as occupied: " + ex.Message);
+			}
+		}
+		if (ViewDataRef == null)
+		{
+			return true;
+		}
+		try
+		{
+			int id = ViewDataRef(av).ApplianceID;
+			return !(id != 0 && KitchenData.GameData.Main != null && KitchenData.GameData.Main.TryGet<KitchenData.Appliance>(id, out var appliance) && appliance != null && appliance.IsNonInteractive);
+		}
+		catch (Exception)
+		{
+			return true;
+		}
+	}
+
+	/// <summary>
 	/// Tiles that hold an appliance (from the local appliance views, so it works on clients too).
 	/// Tools refuse to turn them outdoor or to cut them off the lot; the host re-checks with its TileManager.
 	/// </summary>
@@ -414,7 +506,7 @@ public static class EditMode
 		OccupiedTiles.Clear();
 		foreach (ApplianceView av in UnityEngine.Object.FindObjectsOfType<ApplianceView>())
 		{
-			if (av == null || !av.gameObject.activeInHierarchy)
+			if (av == null || !av.gameObject.activeInHierarchy || av.IsBeingDestroyed || !Occupies(av))
 			{
 				continue;
 			}
@@ -441,8 +533,14 @@ public static class EditMode
 	/// <summary>Tiles the hovered tool would change (whole room for the paint bucket).</summary>
 	public static IReadOnlyList<LayoutPosition> HoverTiles => HoverArea;
 
+	private static int HoverVersion = -1;
+
+	private static bool HoverCosts;
+
 	private static void RefreshHover()
 	{
+		HoverVersion = Session?.Version ?? -1;
+		HoverCosts = FreeBuildService.State.Costs;
 		HoverArea = new List<LayoutPosition>();
 		if (Hover.IsNone || Session == null)
 		{
@@ -492,6 +590,13 @@ public static class EditMode
 		if (Overlay == null)
 		{
 			return;
+		}
+		if (Session.Version != HoverVersion || FreeBuildService.State.Costs != HoverCosts)
+		{
+			// Draft changed under the mouse (undo/redo, rebase after another player's apply, costs
+			// toggled): recompute the hover result, bucket area and price, not just repaint them.
+			RefreshHover();
+			HoverDirty = true;
 		}
 		if (Session.Version != LayersVersion || DraftView != LayersDraft || ShowRooms != LayersRooms || View.Builder != LayersBuilder || L10n.Language != LayersLanguage)
 		{

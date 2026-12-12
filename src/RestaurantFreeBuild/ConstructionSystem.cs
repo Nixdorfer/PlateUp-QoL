@@ -72,6 +72,14 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	private float LastPush = -100f;
 
+	private float LastFullRead = -100f;
+
+	private int SnapshotFingerprint;
+
+	private LayoutBlueprint DigestOf;
+
+	private string DigestCache = "";
+
 	private string LastPushed;
 
 	public int? Balance => ConstructionCosts.Balance(base.EntityManager);
@@ -188,8 +196,17 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		}
 		if (UnityEngine.Time.unscaledTime - LastRead > 0.5f || Snapshot == null)
 		{
-			Snapshot = Read();
-			LastRead = UnityEngine.Time.unscaledTime;
+			// Cheap fingerprint of the layout buffers first; the full read (and the digest pushed to
+			// players) is only rebuilt when the layout actually changed, or every 10 s as a fallback.
+			float now = UnityEngine.Time.unscaledTime;
+			LastRead = now;
+			int fingerprint = Fingerprint();
+			if (Snapshot == null || fingerprint != SnapshotFingerprint || now - LastFullRead > 10f)
+			{
+				Snapshot = Read();
+				SnapshotFingerprint = fingerprint;
+				LastFullRead = now;
+			}
 		}
 		PushState(force: false);
 	}
@@ -347,8 +364,64 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			CanUndoAll = Ready && CanUndoAll,
 			UndoAllRefund = SpentTonight,
 			Busy = Busy,
-			Digest = (Ready && Snapshot != null) ? LayoutDigest.Of(Snapshot) : ""
+			Digest = Ready ? SnapshotDigest : ""
 		};
+	}
+
+	/// <summary><see cref="LayoutDigest"/> of <see cref="Snapshot"/>, recomputed only when the snapshot object changes.</summary>
+	public string SnapshotDigest
+	{
+		get
+		{
+			if (Snapshot == null)
+			{
+				return "";
+			}
+			if (!ReferenceEquals(DigestOf, Snapshot))
+			{
+				DigestOf = Snapshot;
+				DigestCache = LayoutDigest.Of(Snapshot);
+			}
+			return DigestCache;
+		}
+	}
+
+	/// <summary>Allocation-free hash of the layout entity's tile and feature buffers.</summary>
+	private int Fingerprint()
+	{
+		if (LayoutEntity == default(Entity))
+		{
+			return 0;
+		}
+		unchecked
+		{
+			int h = 17;
+			if (base.EntityManager.HasComponent<CLayoutRoomTile>(LayoutEntity))
+			{
+				DynamicBuffer<CLayoutRoomTile> tiles = base.EntityManager.GetBuffer<CLayoutRoomTile>(LayoutEntity);
+				h = h * 31 + tiles.Length;
+				for (int i = 0; i < tiles.Length; i++)
+				{
+					CLayoutRoomTile t = tiles[i];
+					h = h * 31 + t.Position.GetHashCode();
+					h = h * 31 + t.RoomID;
+					h = h * 31 + (int)t.Type;
+				}
+			}
+			if (base.EntityManager.HasComponent<CLayoutFeature>(LayoutEntity))
+			{
+				DynamicBuffer<CLayoutFeature> features = base.EntityManager.GetBuffer<CLayoutFeature>(LayoutEntity);
+				h = h * 31 + features.Length;
+				for (int i = 0; i < features.Length; i++)
+				{
+					CLayoutFeature f = features[i];
+					h = h * 31 + f.Tile1.GetHashCode();
+					h = h * 31 + f.Tile2.GetHashCode();
+					h = h * 31 + (int)f.Type;
+				}
+			}
+			return h;
+		}
 	}
 
 	private void PushState(bool force)

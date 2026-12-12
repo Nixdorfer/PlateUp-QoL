@@ -40,7 +40,7 @@ public static class PointerNet
 		HandlerRegistered = true;
 		NetChannel.RegisterHandler(Op, delegate(NetRequest request)
 		{
-			Receive(request.Payload);
+			Receive(request.Payload, request.Sender);
 		});
 	}
 
@@ -71,12 +71,38 @@ public static class PointerNet
 		(IsSimulating ? HostTransport : ClientTransport).Publish(state);
 	}
 
-	/// <summary>Host side: a pointer message arrived (from any transport).</summary>
-	public static void Receive(string payload)
+	/// <summary>Seconds of silence after which another sender may take over a player id.</summary>
+	public const float OwnerTimeout = 30f;
+
+	private static readonly Dictionary<int, (string sender, float time)> Owners = new Dictionary<int, (string, float)>();
+
+	/// <summary>
+	/// Trust on first use: the first channel sender (or the host itself) that reports a player id
+	/// owns it until it is silent for <see cref="OwnerTimeout"/>. Stops one game instance from
+	/// overwriting another player's pointer/arm settings by mistake. Sender ids are self-reported,
+	/// so this is not a defence against a modified client (see ARCHITECTURE.md, trust model).
+	/// </summary>
+	public static bool Claim(int playerId, string sender, float now)
 	{
-		if (PointerWire.TryParse(payload, out var state))
+		if (sender == null)
 		{
-			PointerRegistry.Set(state, Time.realtimeSinceStartup);
+			return true;
+		}
+		if (Owners.TryGetValue(playerId, out var owner) && owner.sender != sender && now - owner.time < OwnerTimeout)
+		{
+			return false;
+		}
+		Owners[playerId] = (sender, now);
+		return true;
+	}
+
+	/// <summary>Host side: a pointer message arrived (from any transport).</summary>
+	public static void Receive(string payload, string sender = null)
+	{
+		float now = Time.realtimeSinceStartup;
+		if (PointerWire.TryParse(payload, out var state) && Claim(state.PlayerId, sender, now))
+		{
+			PointerRegistry.Set(state, now);
 		}
 	}
 }
@@ -85,7 +111,9 @@ public sealed class LocalPointerTransport : IPointerTransport
 {
 	public void Publish(PointerState state)
 	{
-		PointerRegistry.Set(state, Time.realtimeSinceStartup);
+		float now = Time.realtimeSinceStartup;
+		PointerNet.Claim(state.PlayerId, NetChannel.LocalSender, now);
+		PointerRegistry.Set(state, now);
 	}
 }
 
