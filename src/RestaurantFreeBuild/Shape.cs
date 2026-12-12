@@ -233,7 +233,10 @@ public static class Shape
 		{
 			return "why.entranceStreet";
 		}
-		if (EditContext.IsOccupied(inside) || EditContext.IsOccupied(outside))
+		// Outside the lot (the street row) only exterior decoration stands: the nameplate and the
+		// front-border hedge, which ShapeEffects moves along with the door. Counting them would
+		// block moving the entrance back next to where the nameplate now stands (and Undo all).
+		if (EditContext.IsOccupied(inside) || (LotOf(bp).Contains(outside) && EditContext.IsOccupied(outside)))
 		{
 			return "why.occupied";
 		}
@@ -480,7 +483,10 @@ public static class Shape
 			bool wasIndoor = Editing.Interior(t.Value);
 			if (!after.Tiles.TryGetValue(t.Key, out Room now))
 			{
-				if (wasIndoor || !PlainOutdoor(t.Value))
+				// An indoor tile may leave the lot when the same draft first turned it outdoor
+				// (or Undo all returns to a smaller lot): fine if nothing stands there. The draft
+				// itself can never cut walls (PlanResize only removes outdoor tiles of the draft).
+				if (!wasIndoor && !PlainOutdoor(t.Value))
 				{
 					return "err.shrinkWalls";
 				}
@@ -632,6 +638,23 @@ public static class Shape
 		string refuse = PlanResize(s.Draft, 8, 2, out _);
 		Expect(refuse == "err.sizeLimit", "minimum size");
 		Expect(PlanResize(s.Draft, 8, 4, out _) == "err.shrinkWalls", "height shrink through the building refused " + PlanResize(s.Draft, 8, 4, out _));
+		// Applied indoor tile outside the original lot: outdoor again + shrink in one draft, and
+		// Undo all back to the smaller lot, are both valid changes
+		EditSession u = new EditSession(bp);
+		Expect(u.Resize(9, 7) == null && LotOf(u.Draft).MaxX == 6, "grow one column on the right " + LotOf(u.Draft));
+		LayoutPosition added = new LayoutPosition(6, 1);
+		Expect(u.ApplyTool(indoor, EditTarget.Tile(new LayoutPosition(4, 1))) && u.ApplyTool(indoor, EditTarget.Tile(new LayoutPosition(5, 1))) && u.ApplyTool(indoor, EditTarget.Tile(added)), "indoor up to the added column");
+		LayoutBlueprint appliedBig = new LayoutBlueprint(u.Draft);
+		EditSession v = new EditSession(appliedBig);
+		Expect(v.ApplyTool(outdoor, EditTarget.Tile(added)) && v.ApplyTool(outdoor, EditTarget.Tile(new LayoutPosition(5, 1))) && v.Resize(8, 7) == null && LotOf(v.Draft) == LotOf(bp), "outdoor again then shrink in one draft " + LotOf(v.Draft));
+		Expect(ValidateChange(v.Baseline, v.Draft) == null, "host accepts outdoor-then-shrink " + ValidateChange(v.Baseline, v.Draft));
+		LayoutBlueprint hostReplay = new LayoutBlueprint(appliedBig);
+		EditOps.Apply(hostReplay, EditOps.Decode(EditOps.Encode(v.Ops())), strict: true);
+		Expect(LayoutDigest.Of(hostReplay) == LayoutDigest.Of(v.Draft), "host replays outdoor-then-shrink ops (lot op after tile ops)");
+		Expect(ValidateChange(appliedBig, bp) == null, "undo all back to the smaller lot " + ValidateChange(appliedBig, bp));
+		EditContext.Occupied = q => q == added;
+		Expect(ValidateChange(appliedBig, bp) == "err.shrinkOccupied", "removed indoor tile under an appliance refused");
+		EditContext.Occupied = null;
 		s.Resize(11, 8);
 		Lot grown = LotOf(s.Draft);
 		// Ops round trip with every op kind

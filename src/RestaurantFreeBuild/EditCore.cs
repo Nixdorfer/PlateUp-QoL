@@ -525,8 +525,54 @@ public static class EditOps
 		return ops;
 	}
 
-	/// <summary>Applies ops that still make sense on <paramref name="bp"/>. Returns the number of ops that changed it.</summary>
+	/// <summary>
+	/// Applies ops to <paramref name="bp"/>. A lot change is split: the lot first grows to the union
+	/// of old and new lot (only adds outdoor tiles), then the tile/edge ops run, then the lot is cut
+	/// to its final size. So a diff that turns tiles outdoor and shrinks the lot over them (or grows
+	/// the lot and builds on the new tiles) applies in any op order. Returns the number of ops that changed it.
+	/// </summary>
 	public static int Apply(LayoutBlueprint bp, IEnumerable<EditOp> ops, bool strict)
+	{
+		List<EditOp> list = ops.ToList();
+		int lotIndex = list.FindLastIndex(o => o.Kind == 'S');
+		if (lotIndex < 0)
+		{
+			return ApplySequential(bp, list, strict);
+		}
+		EditOp lotOp = list[lotIndex];
+		Lot before = Shape.LotOf(bp);
+		Lot target = new Lot(lotOp.A.x, lotOp.A.y, lotOp.B.x, lotOp.B.y);
+		int changed = 0;
+		try
+		{
+			Lot union = new Lot(Math.Min(before.MinX, target.MinX), Math.Min(before.MinY, target.MinY), Math.Max(before.MaxX, target.MaxX), Math.Max(before.MaxY, target.MaxY));
+			if (before != target && union != before)
+			{
+				Shape.SetLot(bp, union);
+			}
+		}
+		catch (Exception) when (!strict)
+		{
+		}
+		changed += ApplySequential(bp, list.Where(o => o.Kind != 'S'), strict);
+		try
+		{
+			if (Shape.LotOf(bp) != target)
+			{
+				Shape.SetLot(bp, target);
+			}
+		}
+		catch (Exception) when (!strict)
+		{
+		}
+		if (Shape.LotOf(bp) != before)
+		{
+			changed++;
+		}
+		return changed;
+	}
+
+	private static int ApplySequential(LayoutBlueprint bp, IEnumerable<EditOp> ops, bool strict)
 	{
 		int changed = 0;
 		foreach (EditOp op in ops)

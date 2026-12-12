@@ -305,6 +305,37 @@ public class SelfTestRunner : MonoBehaviour
 		EditMode.Tick();
 	}
 
+	/// <summary>Diagnostics: materials/shaders on the restaurant's wall renderers (magenta = broken shader).</summary>
+	private static void LogWallMaterials(string label)
+	{
+		try
+		{
+			LayoutView view = LayoutViews.FindRestaurant();
+			if (view == null)
+			{
+				return;
+			}
+			Dictionary<string, int> seen = new Dictionary<string, int>();
+			foreach (MeshRenderer r in view.GetComponentsInChildren<MeshRenderer>())
+			{
+				if (r == null || (r.gameObject.name + "/" + (r.transform.parent != null ? r.transform.parent.name : "")).IndexOf("wall", StringComparison.OrdinalIgnoreCase) < 0)
+				{
+					continue;
+				}
+				foreach (Material m in r.sharedMaterials)
+				{
+					string key = (r.transform.parent != null ? r.transform.parent.name + "/" : "") + r.gameObject.name + ":" + (m == null ? "null" : m.name + "|" + (m.shader == null ? "noshader" : m.shader.name + (m.shader.isSupported ? "" : "(unsupported)")));
+					seen[key] = seen.TryGetValue(key, out int n) ? n + 1 : 1;
+				}
+			}
+			SelfTest.Line("INFO wall materials " + label + ": " + string.Join("; ", seen.OrderByDescending(k => k.Value).Take(12).Select(k => k.Key + " x" + k.Value)));
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO wall materials " + label + " failed: " + ex.Message);
+		}
+	}
+
 	private static IEnumerator Wait(float seconds)
 	{
 		float end = Time.realtimeSinceStartup + seconds;
@@ -638,6 +669,7 @@ public class SelfTestRunner : MonoBehaviour
 		}
 		string shrunk = EditMode.Resize(lot0.Width, lot0.Height);
 		SelfTest.Check("size.shrink-back", shrunk == null && EditMode.DraftLot.Width == lot0.Width && EditMode.DraftLot.Height == lot0.Height, shrunk);
+		SelfTest.Check("size.shrink-draft-valid", EditMode.DraftProblem == null && EditMode.CanApply, EditMode.DraftProblem);
 		EditMode.Apply();
 		yield return WaitReply();
 		SelfTest.Check("size.shrink-applied", EditMode.LastReply != null && EditMode.LastReply.Ok && Shape.LotOf(cs.Read()).Width == lot0.Width && Shape.LotOf(cs.Read()).Height == lot0.Height, EditMode.LastReply?.Error);
@@ -758,6 +790,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("hud.tool-buttons", EditHud.ToolCount == EditTools.All.Count, EditHud.ToolCount.ToString());
 		SelfTest.Check("hud.no-old-launcher", GameObject.Find("FreeBuild Canvas") == null);
 		SelfTest.Check("overlay.rooms-counted", EditMode.RoomCount == originalRooms, EditMode.RoomCount + " vs " + originalRooms);
+		LogWallMaterials("before-apply");
 		yield return SelfTest.Shot("01-enter");
 		EditSession s = EditMode.Session;
 		Camera cam = Camera.main;
@@ -922,6 +955,7 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Check("apply.draft-clean-after-rebase", EditMode.Session.Changes() == 0, EditMode.Session.Changes().ToString());
 		SelfTest.Check("apply.undo-all-offered", FreeBuildService.State.CanUndoAll);
 		EditMode.FlushLayers();
+		LogWallMaterials("after-apply");
 		yield return SelfTest.Shot("07-applied");
 		EditMode.UndoAll();
 		yield return WaitReply();

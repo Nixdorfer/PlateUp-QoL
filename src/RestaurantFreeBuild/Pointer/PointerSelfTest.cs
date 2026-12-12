@@ -58,11 +58,59 @@ public sealed class PointerSelfTest
 			WalkChecks(),
 			CameraChecks()
 		};
-		foreach (IEnumerator step in steps)
+		// A vanilla popup (e.g. the day-1 card reveal of a fresh run) captures every player's input
+		// until someone presses a key; captured players correctly keep vanilla behaviour. Let input
+		// pass through for the duration of the pointer checks (restored afterwards).
+		List<Entity> released = ReleaseInputCaptures();
+		try
 		{
-			yield return Guarded(step);
+			foreach (IEnumerator step in steps)
+			{
+				yield return Guarded(step);
+			}
+		}
+		finally
+		{
+			RestoreInputCaptures(released);
 		}
 		Restore();
+	}
+
+	private static List<Entity> ReleaseInputCaptures()
+	{
+		List<Entity> released = new List<Entity>();
+		World world = PointerNet.GameWorld;
+		if (world == null)
+		{
+			return released;
+		}
+		EntityManager em = world.EntityManager;
+		using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CCaptureInput>(), ComponentType.Exclude<CCapturePassthrough>());
+		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+		foreach (Entity e in all)
+		{
+			string types = string.Join(",", em.GetComponentTypes(e, Allocator.Temp).ToArray().Select(t => t.GetManagedType()?.Name ?? "?"));
+			Write("INFO input capture held by entity " + e.Index + " [" + types + "] -> passthrough during the pointer checks");
+			em.AddComponent<CCapturePassthrough>(e);
+			released.Add(e);
+		}
+		return released;
+	}
+
+	private static void RestoreInputCaptures(List<Entity> released)
+	{
+		World world = PointerNet.GameWorld;
+		if (world == null)
+		{
+			return;
+		}
+		foreach (Entity e in released)
+		{
+			if (world.EntityManager.Exists(e))
+			{
+				world.EntityManager.RemoveComponent<CCapturePassthrough>(e);
+			}
+		}
 	}
 
 	/// <summary>
