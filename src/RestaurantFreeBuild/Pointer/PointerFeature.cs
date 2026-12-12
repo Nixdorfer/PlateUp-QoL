@@ -30,10 +30,10 @@ public static class PointerFeature
 		}
 		Initialized = true;
 		Harmony harmony = new Harmony(HarmonyId);
-		Patch(harmony, "PlayerView.Update", AccessTools.Method(typeof(PlayerView), "Update"), postfix: Method(typeof(LocalPlayers), nameof(LocalPlayers.Postfix)));
-		Patch(harmony, "PlayerWalkingComponent.UpdateMovement", AccessTools.Method(typeof(PlayerWalkingComponent), nameof(PlayerWalkingComponent.UpdateMovement)), prefix: Method(typeof(FacingPatch), nameof(FacingPatch.Prefix)));
-		Patch(harmony, "AttemptInteraction.OnUpdate", AccessTools.Method(typeof(AttemptInteraction), "OnUpdate"), postfix: Method(typeof(PointerFeature), nameof(AttemptInteractionPostfix)));
-		Patch(harmony, "TileManager.CanReach", AccessTools.Method(typeof(TileManager), nameof(TileManager.CanReach)), prefix: Method(typeof(PointerReach), nameof(PointerReach.CanReachPrefix)));
+		Patch(harmony, "PlayerView.Update", () => AccessTools.Method(typeof(PlayerView), "Update"), postfix: Method(typeof(LocalPlayers), nameof(LocalPlayers.Postfix)));
+		Patch(harmony, "PlayerWalkingComponent.UpdateMovement", () => AccessTools.Method(typeof(PlayerWalkingComponent), nameof(PlayerWalkingComponent.UpdateMovement)), prefix: Method(typeof(FacingPatch), nameof(FacingPatch.Prefix)));
+		Patch(harmony, "AttemptInteraction.OnUpdate", () => AccessTools.Method(typeof(AttemptInteraction), "OnUpdate"), postfix: Method(typeof(PointerFeature), nameof(AttemptInteractionPostfix)));
+		Patch(harmony, "TileManager.CanReach", () => AccessTools.DeclaredMethod(typeof(TileManager), nameof(TileManager.CanReach), new Type[3] { typeof(IntVector3), typeof(IntVector3), typeof(bool) }), prefix: Method(typeof(PointerReach), nameof(PointerReach.CanReachPrefix)));
 		foreach ((string type, string method) in new (string, string)[4]
 		{
 			("Kitchen.PickUpAndDropAppliance", "PerformDrop"),
@@ -42,9 +42,11 @@ public static class PointerFeature
 			("Kitchen.ManageApplianceGhosts", "OnUpdate")
 		})
 		{
-			Type t = AccessTools.TypeByName(type);
-			MethodBase original = t != null ? AccessTools.DeclaredMethod(t, method) : null;
-			Patch(harmony, type + "." + method, original, prefix: Method(typeof(PointerReach), nameof(PointerReach.ScopePrefix)), finalizer: Method(typeof(PointerReach), nameof(PointerReach.ScopeFinalizer)));
+			Patch(harmony, type + "." + method, delegate
+			{
+				Type t = AccessTools.TypeByName(type);
+				return t != null ? AccessTools.DeclaredMethod(t, method) : null;
+			}, prefix: Method(typeof(PointerReach), nameof(PointerReach.ScopePrefix)), finalizer: Method(typeof(PointerReach), nameof(PointerReach.ScopeFinalizer)));
 		}
 		PointerNet.RegisterHandler();
 		LocalPointer.Create();
@@ -62,8 +64,19 @@ public static class PointerFeature
 		return new HarmonyMethod(AccessTools.Method(type, name));
 	}
 
-	private static void Patch(Harmony harmony, string label, MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod finalizer = null)
+	private static void Patch(Harmony harmony, string label, Func<MethodBase> target, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod finalizer = null)
 	{
+		// Resolve inside a try: an ambiguous or renamed target after a game update only disables this feature.
+		MethodBase original = null;
+		try
+		{
+			original = target();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Pointer: could not resolve " + label + ": " + ex.Message);
+			return;
+		}
 		if (original == null)
 		{
 			Debug.LogWarning("[FreeBuild] Pointer: patch target not found: " + label);

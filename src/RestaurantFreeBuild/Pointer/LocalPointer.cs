@@ -150,9 +150,33 @@ public sealed class LocalPointer : MonoBehaviour
 
 	private float NextLanguageCheck;
 
+	private static bool EnsureHooked;
+
+	private static float NextEnsure;
+
+	/// <summary>
+	/// Called from mod activation. A GameObject created there is destroyed by the boot sequence
+	/// before it ever updates, so the component is created (and re-created if it gets destroyed)
+	/// from a render callback once the title screen or a game scene exists.
+	/// </summary>
 	public static void Create()
 	{
-		if (Instance != null)
+		if (EnsureHooked)
+		{
+			return;
+		}
+		EnsureHooked = true;
+		Application.onBeforeRender += Ensure;
+	}
+
+	private static void Ensure()
+	{
+		if (Instance != null || Time.realtimeSinceStartup < NextEnsure)
+		{
+			return;
+		}
+		NextEnsure = Time.realtimeSinceStartup + 1f;
+		if (GameInfo.CurrentScene == SceneType.Null && Object.FindObjectOfType<MainMenuView>() == null)
 		{
 			return;
 		}
@@ -160,6 +184,7 @@ public sealed class LocalPointer : MonoBehaviour
 		Object.DontDestroyOnLoad(go);
 		Instance = go.AddComponent<LocalPointer>();
 		go.AddComponent<PointerCamera>();
+		Debug.Log("[FreeBuild] Pointer component created (scene " + GameInfo.CurrentScene + ")");
 	}
 
 	private void Update()

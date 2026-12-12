@@ -394,7 +394,7 @@ public static class NetChannel
 	public static void RunTests()
 	{
 		NetBatch batch = new NetBatch();
-		batch.Items.Add(new NetMessage { Kind = NetMessage.Request, Id = "a:1", Op = "x", Payload = "E,0,0,1,0,19001;F,1,1,1,1,3", Sender = "a" });
+		batch.Items.Add(new NetMessage { Kind = NetMessage.Request, Id = "a:1", Op = "x", Payload = "E,0,0,1,0,19001;F,1,1,1,1,3 \"q\\ \u4E2D\n\u0001", Sender = "a", Error = null });
 		string json = batch.ToJson();
 		NetBatch back = NetBatch.Parse(json);
 		if (back == null || back.Items.Count != 1 || back.Items[0].Payload != batch.Items[0].Payload || back.Items[0].Op != "x")
@@ -468,7 +468,39 @@ public class NetBatch
 
 	public List<NetMessage> Items = new List<NetMessage>();
 
-	public string ToJson() => JsonUtility.ToJson(this);
+	// Hand-written JSON: Unity's JsonUtility drops the nested List<NetMessage> for types from a
+	// runtime-loaded mod assembly (verified in game), so the batch is (de)serialised manually.
+	public string ToJson()
+	{
+		System.Text.StringBuilder sb = new System.Text.StringBuilder(256);
+		sb.Append("{\"V\":");
+		MiniJson.Str(sb, V);
+		sb.Append(",\"Items\":[");
+		for (int i = 0; i < Items.Count; i++)
+		{
+			NetMessage m = Items[i];
+			if (i > 0)
+			{
+				sb.Append(',');
+			}
+			sb.Append("{\"Kind\":");
+			MiniJson.Str(sb, m.Kind);
+			sb.Append(",\"Id\":");
+			MiniJson.Str(sb, m.Id);
+			sb.Append(",\"Op\":");
+			MiniJson.Str(sb, m.Op);
+			sb.Append(",\"Payload\":");
+			MiniJson.Str(sb, m.Payload);
+			sb.Append(",\"Sender\":");
+			MiniJson.Str(sb, m.Sender);
+			sb.Append(",\"Ok\":").Append(m.Ok ? "true" : "false");
+			sb.Append(",\"Error\":");
+			MiniJson.Str(sb, m.Error);
+			sb.Append('}');
+		}
+		sb.Append("]}");
+		return sb.ToString();
+	}
 
 	public static NetBatch Parse(string json)
 	{
@@ -478,12 +510,243 @@ public class NetBatch
 		}
 		try
 		{
-			NetBatch b = JsonUtility.FromJson<NetBatch>(json);
-			return (b != null && b.V == "fb1" && b.Items != null) ? b : null;
+			if (!(MiniJson.Parse(json) is Dictionary<string, object> root) || !(root.TryGetValue("V", out object v) && v as string == "fb1") || !(root.TryGetValue("Items", out object items) && items is List<object> list))
+			{
+				return null;
+			}
+			NetBatch b = new NetBatch();
+			foreach (object o in list)
+			{
+				if (o is Dictionary<string, object> d)
+				{
+					b.Items.Add(new NetMessage
+					{
+						Kind = MiniJson.Get(d, "Kind"),
+						Id = MiniJson.Get(d, "Id"),
+						Op = MiniJson.Get(d, "Op"),
+						Payload = MiniJson.Get(d, "Payload"),
+						Sender = MiniJson.Get(d, "Sender"),
+						Ok = d.TryGetValue("Ok", out object ok) && ok is bool flag && flag,
+						Error = MiniJson.Get(d, "Error")
+					});
+				}
+			}
+			return b;
 		}
 		catch (Exception)
 		{
 			return null;
+		}
+	}
+}
+
+/// <summary>Minimal JSON writer/reader (objects, arrays, strings, booleans, null, numbers as text).</summary>
+internal static class MiniJson
+{
+	public static void Str(System.Text.StringBuilder sb, string s)
+	{
+		if (s == null)
+		{
+			sb.Append("null");
+			return;
+		}
+		sb.Append('"');
+		foreach (char c in s)
+		{
+			switch (c)
+			{
+			case '"':
+				sb.Append("\\\"");
+				break;
+			case '\\':
+				sb.Append("\\\\");
+				break;
+			case '\n':
+				sb.Append("\\n");
+				break;
+			case '\r':
+				sb.Append("\\r");
+				break;
+			case '\t':
+				sb.Append("\\t");
+				break;
+			default:
+				if (c < ' ')
+				{
+					sb.Append("\\u").Append(((int)c).ToString("x4"));
+				}
+				else
+				{
+					sb.Append(c);
+				}
+				break;
+			}
+		}
+		sb.Append('"');
+	}
+
+	public static string Get(Dictionary<string, object> d, string key) => d.TryGetValue(key, out object v) ? v as string : null;
+
+	public static object Parse(string json)
+	{
+		int i = 0;
+		object v = Value(json, ref i);
+		Skip(json, ref i);
+		if (i != json.Length)
+		{
+			throw new FormatException("Trailing JSON");
+		}
+		return v;
+	}
+
+	private static void Skip(string s, ref int i)
+	{
+		while (i < s.Length && char.IsWhiteSpace(s[i]))
+		{
+			i++;
+		}
+	}
+
+	private static object Value(string s, ref int i)
+	{
+		Skip(s, ref i);
+		if (i >= s.Length)
+		{
+			throw new FormatException("Unexpected end");
+		}
+		char c = s[i];
+		if (c == '{')
+		{
+			i++;
+			Dictionary<string, object> d = new Dictionary<string, object>();
+			Skip(s, ref i);
+			if (s[i] == '}')
+			{
+				i++;
+				return d;
+			}
+			while (true)
+			{
+				Skip(s, ref i);
+				string key = String(s, ref i);
+				Skip(s, ref i);
+				Expect(s, ref i, ':');
+				d[key] = Value(s, ref i);
+				Skip(s, ref i);
+				if (s[i] == ',')
+				{
+					i++;
+					continue;
+				}
+				Expect(s, ref i, '}');
+				return d;
+			}
+		}
+		if (c == '[')
+		{
+			i++;
+			List<object> l = new List<object>();
+			Skip(s, ref i);
+			if (s[i] == ']')
+			{
+				i++;
+				return l;
+			}
+			while (true)
+			{
+				l.Add(Value(s, ref i));
+				Skip(s, ref i);
+				if (s[i] == ',')
+				{
+					i++;
+					continue;
+				}
+				Expect(s, ref i, ']');
+				return l;
+			}
+		}
+		if (c == '"')
+		{
+			return String(s, ref i);
+		}
+		if (string.CompareOrdinal(s, i, "true", 0, 4) == 0)
+		{
+			i += 4;
+			return true;
+		}
+		if (string.CompareOrdinal(s, i, "false", 0, 5) == 0)
+		{
+			i += 5;
+			return false;
+		}
+		if (string.CompareOrdinal(s, i, "null", 0, 4) == 0)
+		{
+			i += 4;
+			return null;
+		}
+		int start = i;
+		while (i < s.Length && "+-.eE0123456789".IndexOf(s[i]) >= 0)
+		{
+			i++;
+		}
+		if (i == start)
+		{
+			throw new FormatException("Bad JSON value at " + i);
+		}
+		return s.Substring(start, i - start);
+	}
+
+	private static void Expect(string s, ref int i, char c)
+	{
+		if (i >= s.Length || s[i] != c)
+		{
+			throw new FormatException("Expected " + c + " at " + i);
+		}
+		i++;
+	}
+
+	private static string String(string s, ref int i)
+	{
+		Expect(s, ref i, '"');
+		System.Text.StringBuilder sb = new System.Text.StringBuilder();
+		while (true)
+		{
+			char c = s[i++];
+			if (c == '"')
+			{
+				return sb.ToString();
+			}
+			if (c != '\\')
+			{
+				sb.Append(c);
+				continue;
+			}
+			char e = s[i++];
+			switch (e)
+			{
+			case 'n':
+				sb.Append('\n');
+				break;
+			case 'r':
+				sb.Append('\r');
+				break;
+			case 't':
+				sb.Append('\t');
+				break;
+			case 'b':
+				sb.Append('\b');
+				break;
+			case 'f':
+				sb.Append('\f');
+				break;
+			case 'u':
+				sb.Append((char)Convert.ToInt32(s.Substring(i, 4), 16));
+				i += 4;
+				break;
+			default:
+				sb.Append(e);
+				break;
+			}
 		}
 	}
 }

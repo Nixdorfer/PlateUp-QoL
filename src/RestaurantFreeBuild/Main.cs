@@ -25,7 +25,15 @@ public class Main : IModInitializer
 		new Harmony("local.restaurant.freebuild").PatchAll(Assembly.GetExecutingAssembly());
 		NetChannel.InstallAssemblyResolve();
 		FreeBuildService.Register();
-		Pointer.PointerFeature.Initialize();
+		try
+		{
+			Pointer.PointerFeature.Initialize();
+		}
+		catch (Exception ex)
+		{
+			// The layout editor and the self-test must load even if a pointer patch breaks after a game update.
+			Debug.LogError("[FreeBuild] Pointer features failed to load: " + ex);
+		}
 		SelfTest.Init();
 		Debug.Log("[FreeBuild] Loaded " + Version + ". F8 toggles the in-map layout editor.");
 	}
