@@ -775,7 +775,12 @@ internal static class EditorUxSelfTest
 		return depth < c.farClipPlane && floor < c.farClipPlane;
 	}
 
-	/// <summary>Renders the main camera offscreen and checks the pixels at the points are scene, not the clear colour.</summary>
+	/// <summary>
+	/// Renders the main camera offscreen and checks the pixels at the points are scene, not the clear
+	/// colour. A point that shows the clear colour is rendered again with a huge far plane: if it is
+	/// still empty, the setting simply has no ground there (some settings end before the back of a
+	/// 30×30 lot) - that is not a far-plane cut and counts as fine ("no scenery").
+	/// </summary>
 	private static bool SampleVisible(List<Vector3> pts, out string detail, bool skipOffScreen = false)
 	{
 		Camera cam = Camera.main;
@@ -787,18 +792,11 @@ internal static class EditorUxSelfTest
 		}
 		int w = Mathf.Max(640, Screen.width);
 		int h = Mathf.Max(360, Screen.height);
-		RenderTexture rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-		RenderTexture previous = cam.targetTexture;
 		Texture2D tex = null;
+		Texture2D far = null;
 		try
 		{
-			cam.targetTexture = rt;
-			cam.Render();
-			cam.targetTexture = previous;
-			RenderTexture.active = rt;
-			tex = new Texture2D(w, h, TextureFormat.RGB24, mipChain: false);
-			tex.ReadPixels(new Rect(0f, 0f, w, h), 0, 0);
-			tex.Apply();
+			tex = RenderMain(cam, w, h, null);
 			Color bg = cam.backgroundColor;
 			bool ok = true;
 			int sampled = 0;
@@ -815,19 +813,25 @@ internal static class EditorUxSelfTest
 					continue;
 				}
 				sampled++;
-				Color sum = Color.clear;
-				for (int dx = -2; dx <= 2; dx++)
+				Color c = Average(tex, x, y);
+				bool visible = Visible(c, bg);
+				string note = "";
+				if (!visible)
 				{
-					for (int dy = -2; dy <= 2; dy++)
+					far = far ?? RenderMain(cam, w, h, 5000f);
+					Color cf = Average(far, x, y);
+					if (!Visible(cf, bg))
 					{
-						sum += tex.GetPixel(x + dx, y + dy);
+						visible = true;
+						note = " no-scenery";
+					}
+					else
+					{
+						note = " CUT (far=5000 rgb=" + cf.r.ToString("0.00") + "/" + cf.g.ToString("0.00") + "/" + cf.b.ToString("0.00") + ")";
 					}
 				}
-				Color c = sum / 25f;
-				float diff = Mathf.Max(Mathf.Abs(c.r - bg.r), Mathf.Max(Mathf.Abs(c.g - bg.g), Mathf.Abs(c.b - bg.b)));
-				bool visible = diff > 0.1f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 0.15f;
 				ok &= visible;
-				parts.Add("(" + x + "," + y + ") rgb=" + c.r.ToString("0.00") + "/" + c.g.ToString("0.00") + "/" + c.b.ToString("0.00"));
+				parts.Add("(" + x + "," + y + ") rgb=" + c.r.ToString("0.00") + "/" + c.g.ToString("0.00") + "/" + c.b.ToString("0.00") + note);
 			}
 			if (sampled == 0 && skipOffScreen)
 			{
@@ -843,13 +847,62 @@ internal static class EditorUxSelfTest
 		}
 		finally
 		{
-			cam.targetTexture = previous;
-			RenderTexture.active = null;
-			RenderTexture.ReleaseTemporary(rt);
 			if (tex != null)
 			{
 				UnityEngine.Object.Destroy(tex);
 			}
+			if (far != null)
+			{
+				UnityEngine.Object.Destroy(far);
+			}
+		}
+	}
+
+	private static bool Visible(Color c, Color bg)
+	{
+		float diff = Mathf.Max(Mathf.Abs(c.r - bg.r), Mathf.Max(Mathf.Abs(c.g - bg.g), Mathf.Abs(c.b - bg.b)));
+		return diff > 0.1f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) > 0.15f;
+	}
+
+	private static Color Average(Texture2D tex, int x, int y)
+	{
+		Color sum = Color.clear;
+		for (int dx = -2; dx <= 2; dx++)
+		{
+			for (int dy = -2; dy <= 2; dy++)
+			{
+				sum += tex.GetPixel(x + dx, y + dy);
+			}
+		}
+		return sum / 25f;
+	}
+
+	/// <summary>One offscreen frame of <paramref name="cam"/> (optionally with another far plane, restored after).</summary>
+	private static Texture2D RenderMain(Camera cam, int w, int h, float? farClip)
+	{
+		RenderTexture rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+		RenderTexture previous = cam.targetTexture;
+		float far = cam.farClipPlane;
+		try
+		{
+			if (farClip.HasValue)
+			{
+				cam.farClipPlane = farClip.Value;
+			}
+			cam.targetTexture = rt;
+			cam.Render();
+			RenderTexture.active = rt;
+			Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, mipChain: false);
+			tex.ReadPixels(new Rect(0f, 0f, w, h), 0, 0);
+			tex.Apply();
+			return tex;
+		}
+		finally
+		{
+			cam.farClipPlane = far;
+			cam.targetTexture = previous;
+			RenderTexture.active = null;
+			RenderTexture.ReleaseTemporary(rt);
 		}
 	}
 }

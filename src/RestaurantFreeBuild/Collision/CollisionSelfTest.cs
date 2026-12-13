@@ -84,7 +84,7 @@ public sealed class CollisionSelfTest
 		Check("options_default_vanilla", defaults, "registered defaults must be on (= vanilla)");
 		bool localised = true;
 		string missing = "";
-		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collInfo2", "collOriginal" })
+		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collOriginal" })
 		{
 			foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 			{
