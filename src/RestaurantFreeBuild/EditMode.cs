@@ -274,6 +274,7 @@ public static class EditMode
 		SeenBlueprint = bp;
 		IsActive = true;
 		EditContext.Occupied = IsOccupiedForTools;
+		Buttons.Reset();
 		ScanOccupancy(force: true);
 		Stroking = false;
 		Hover = EditTarget.None;
@@ -299,6 +300,8 @@ public static class EditMode
 		IsActive = false;
 		Stroking = false;
 		Gesture = null;
+		GestureArea = null;
+		Buttons.Reset();
 		PinnedHover = null;
 		Session?.EndStroke();
 		EditContext.Occupied = null;
@@ -389,18 +392,42 @@ public static class EditMode
 	/// </summary>
 	public static bool CancelStroke()
 	{
+		bool hadGesture = Gesture != null;
 		Stroking = false;
 		Gesture = null;
+		GestureArea = null;
 		if (Session == null)
 		{
 			return false;
 		}
 		bool reverted = Session.CancelStroke();
-		if (reverted)
+		if (reverted || hadGesture)
 		{
 			HoverDirty = true;
+			RefreshHover();
 		}
 		return reverted;
+	}
+
+	/// <summary>Mouse buttons of the gestures (right press while drawing = cancel).</summary>
+	private static readonly DragButtons Buttons = new DragButtons();
+
+	/// <summary>Number of gestures cancelled with the right button (self-test).</summary>
+	public static int RightCancels { get; private set; }
+
+	/// <summary>True while the buttons of a cancelled gesture are still held (both ignored until released).</summary>
+	public static bool SwallowingButtons => Buttons.Swallowing;
+
+	/// <summary>
+	/// Right press while the left button draws: drops the open preview (wall line, rectangle or
+	/// click target). Nothing is placed and nothing becomes an undo step; the draft is local until
+	/// Apply, so nothing is sent to the host either.
+	/// </summary>
+	private static void CancelGesture()
+	{
+		CancelStroke();
+		RightCancels++;
+		EditHud.Toast(UiText.Get("msg.drawCancelled"));
 	}
 
 	/// <summary>Self-test: the mouse-down part of a stroke (starts the stroke and applies once).</summary>
@@ -454,7 +481,8 @@ public static class EditMode
 		// Clicks into another mod's window over the editor do not paint / revert under it.
 		bool overUi = EditHud.PointerOverUi(mouse) || CameraControl.UiBlockers.ForeignUiOpen();
 		EditTarget target = overUi ? EditTarget.None : EditPicker.Pick(Camera.main, mouse, View, Tool.Target, DraftView != DraftMode.Draft);
-		if (Gesture != null)
+		bool open = Gesture != null;
+		if (open)
 		{
 			// Holding the button: the preview follows the mouse (also over the HUD: last ground point).
 			if (GroundPoint(mouse, out Vector2 now))
@@ -462,26 +490,29 @@ public static class EditMode
 				Gesture.Current = now;
 			}
 			UpdateGesture();
-			if (!EditInput.MouseHeld(0))
-			{
-				FinishGesture();
-			}
 		}
 		else
 		{
 			SetHover(PinnedHover ?? target);
-			if (EditInput.MouseDown(0) && !overUi && !AwaitingReply)
-			{
-				StartGesture(Hover, GroundPoint(mouse, out Vector2 press) ? press : Hover.Centre);
-				if (!EditInput.MouseHeld(0))
-				{
-					FinishGesture();
-				}
-			}
-			else if (EditInput.MouseDown(1) && !overUi && !AwaitingReply && !Stroking)
-			{
-				RevertUnder(mouse);
-			}
+		}
+		// Right press while the left button draws cancels the gesture; both buttons are then ignored
+		// until released (no placement on the left release, no revert from that right click).
+		DragStep step = Buttons.Step(open, EditInput.MouseDown(0), EditInput.MouseHeld(0), EditInput.MouseDown(1), EditInput.MouseHeld(1), !overUi && !AwaitingReply, !overUi && !AwaitingReply && !Stroking);
+		if ((step & DragStep.Cancel) != 0)
+		{
+			CancelGesture();
+		}
+		if ((step & DragStep.Start) != 0)
+		{
+			StartGesture(Hover, GroundPoint(mouse, out Vector2 press) ? press : Hover.Centre);
+		}
+		if ((step & DragStep.Finish) != 0)
+		{
+			FinishGesture();
+		}
+		if ((step & DragStep.RightClick) != 0)
+		{
+			RevertUnder(mouse);
 		}
 		if (Stroking && Gesture == null && !EditInput.MouseHeld(0))
 		{
@@ -926,7 +957,8 @@ public static class EditMode
 
 	public static void Apply()
 	{
-		if (!CanApply)
+		// An open press-drag gesture is only a preview: never sent (it may still be cancelled).
+		if (!CanApply || Gesture != null)
 		{
 			return;
 		}

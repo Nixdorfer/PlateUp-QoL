@@ -192,8 +192,12 @@ public static class FreeBuildService
 		req.Reply(ok: true, json);
 	}
 
+	/// <summary>Apply requests this player sent (self-test: a cancelled drag never sends one).</summary>
+	public static int ApplyRequests { get; private set; }
+
 	public static string RequestApply(EditSession session, Action<NetMessage> onReply)
 	{
+		ApplyRequests++;
 		ApplyRequest r = new ApplyRequest
 		{
 			Base = session.BaselineDigest,

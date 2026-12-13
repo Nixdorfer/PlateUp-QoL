@@ -148,6 +148,86 @@ internal static class Program
 		}
 	}
 
+	// Options menu pages: every saved key once, every page fits, labels short enough for the normal font.
+	private static void OptionPageTests()
+	{
+		string uiText = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFile()), "..", "..", "src", "RestaurantFreeBuild", "UiText.cs");
+		Dictionary<string, string[]> rows = new Dictionary<string, string[]>();
+		string q = "\"((?:[^\"\\\\]|\\\\.)*)\"";
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(uiText), "\\{ \"ptr\\.(\\w+)\", new\\[\\] \\{ " + q + ", " + q + ", " + q + ", " + q + " \\} \\}"))
+		{
+			rows[m.Groups[1].Value] = new[] { m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Value };
+		}
+		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
+		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.LegacyKeys);
+		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
+		Check("options: 11 options, 4 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 11 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 5 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 4);
+		bool texts = true;
+		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)
+		{
+			texts &= rows.ContainsKey(page.ButtonKey);
+			foreach (RestaurantFreeBuild.Options.OptionItem item in page.Items)
+			{
+				texts &= item.IsOption ? rows.ContainsKey(RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(item.Key) == item.Key ? "arm" : RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(item.Key)) : rows.ContainsKey(item.Key);
+			}
+		}
+		Check("options: every page / label / description has a text", texts);
+		string[] langs = { "en", "ru", "de", "zh" };
+		string worstNames = "No Teammate Collision, No Customer Collision, Doors Get Out Of My Way";
+		for (int col = 0; col < 4; col++)
+		{
+			int c = col;
+			bool zh = c == 3;
+			Func<string, string> t = key => !rows.TryGetValue(key, out string[] r) ? key : (key == "collOriginal" ? string.Format(r[c], worstNames) : r[c]);
+			Func<string, bool, string> toggle = (key, on) => t(key) + (zh ? "\uFF1A" : ": ") + t(on ? "on" : "off");
+			Func<int, string> arm = n => t("arm") + (zh ? "\uFF1A" : ": ") + n + " " + t("tiles");
+			List<string> problems = RestaurantFreeBuild.Options.OptionLayout.Problems(t, toggle, arm, 10, originalsShown: true);
+			Check("options: pages fit, labels short [" + langs[c] + "] " + string.Join("; ", problems), problems.Count == 0);
+		}
+		// Calibration of the width estimate against what the menu showed (zh): 8 em normal, 11.85 em shrunk.
+		Check("options: em estimate calibrated", RestaurantFreeBuild.Options.OptionLayout.Em("\u5899\u58C1\u963B\u6321\u4EA4\u4E92\uFF1A\u5F00") <= RestaurantFreeBuild.Options.OptionLayout.MaxLabelEm && RestaurantFreeBuild.Options.OptionLayout.Em("\u4EBA\u7269\u5C45\u4E2D\u955C\u5934\uFF08X \u952E\uFF09\uFF1A\u5F00") > RestaurantFreeBuild.Options.OptionLayout.MaxLabelEm);
+	}
+
+	private static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+	// F8 editor: right press while the left button draws cancels; both buttons swallowed until released.
+	private static void DragButtonTests()
+	{
+		RestaurantFreeBuild.DragButtons b = new RestaurantFreeBuild.DragButtons();
+		RestaurantFreeBuild.DragStep S(bool open, bool ld, bool lh, bool rd, bool rh, bool canStart = true, bool canRight = true) => b.Step(open, ld, lh, rd, rh, canStart, canRight);
+		const RestaurantFreeBuild.DragStep None = RestaurantFreeBuild.DragStep.None;
+		// Plain draw: press, hold, release.
+		Check("drag: left press starts", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
+		Check("drag: held = nothing", S(true, false, true, false, false) == None);
+		Check("drag: release finishes", S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
+		Check("drag: click within one frame = start + finish", S(false, true, false, false, false) == (RestaurantFreeBuild.DragStep.Start | RestaurantFreeBuild.DragStep.Finish));
+		Check("drag: plain right click reverts", S(false, false, false, true, true) == RestaurantFreeBuild.DragStep.RightClick && S(false, false, false, false, false) == None);
+		Check("drag: right click refused when not allowed", S(false, false, false, true, true, canRight: false) == None && S(false, false, false, false, false) == None);
+		Check("drag: left press refused over the HUD", S(false, true, true, false, false, canStart: false) == None && S(false, false, false, false, false) == None);
+		// Cancel: right press while drawing, then release left first.
+		Check("drag: left press (cancel case)", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
+		Check("drag: right press while drawing cancels", S(true, false, true, true, true) == RestaurantFreeBuild.DragStep.Cancel && b.Swallowing);
+		Check("drag: left release after cancel places nothing", S(false, false, false, false, true) == None && b.Swallowing);
+		Check("drag: right release after cancel does nothing", S(false, false, false, false, false) == None && !b.Swallowing);
+		Check("drag: next right click reverts again", S(false, false, false, true, true) == RestaurantFreeBuild.DragStep.RightClick && S(false, false, false, false, false) == None);
+		// Cancel, then release right first while left still held: a second right press is swallowed too.
+		S(false, true, true, false, false);
+		Check("drag: cancel (right released first)", S(true, false, true, true, true) == RestaurantFreeBuild.DragStep.Cancel);
+		Check("drag: right released, left held = nothing", S(false, false, true, false, false) == None && b.Swallowing);
+		Check("drag: another right press while the cancelled left is held = nothing", S(false, false, true, true, true) == None && S(false, false, true, false, false) == None);
+		Check("drag: left release after cancel places nothing (2)", S(false, false, false, false, false) == None && !b.Swallowing);
+		Check("drag: next left press draws again", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start && S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
+		// Both pressed in the same frame: nothing at all until both are up.
+		Check("drag: left + right in one frame = nothing", S(false, true, true, true, true) == None && b.Swallowing && S(false, false, false, false, false) == None && !b.Swallowing);
+		// Right held before the left press: the draw works, releasing right does not cancel it.
+		Check("drag: right already held, left press draws", S(false, true, true, false, true) == RestaurantFreeBuild.DragStep.Start && S(true, false, true, false, false) == None && S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
+		// Editor closed while swallowing.
+		S(false, true, true, false, false);
+		S(true, false, true, true, true);
+		b.Reset();
+		Check("drag: reset forgets the swallow", !b.Swallowing && S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
+	}
+
 	private static void Check(string name, bool ok)
 	{
 		if (ok)
@@ -270,6 +350,8 @@ internal static class Program
 		Check("registry stale", !PointerRegistry.TryGetFresh(12, 13f, out _));
 		Check("registry unknown", !PointerRegistry.TryGetFresh(99, 10f, out _));
 		FramingTests();
+		OptionPageTests();
+		DragButtonTests();
 		FarAndFallbackTests();
 		Console.WriteLine($"passed={Passed} failed={Failed}");
 		return Failed == 0 ? 0 : 1;

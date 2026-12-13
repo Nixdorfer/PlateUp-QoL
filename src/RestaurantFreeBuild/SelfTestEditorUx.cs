@@ -215,6 +215,62 @@ internal static class EditorUxSelfTest
 		SelfTest.Check("ux.revert-is-undoable", type(1) == Editing.Solid, type(1).ToString());
 		yield return CtrlZ();
 		SelfTest.Check("ux.wall-tests-cleaned-up", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
+		yield return RightCancelLine(view, s, x0, y, before);
+	}
+
+	/// <summary>
+	/// Right press while the left button draws cancels the draw: nothing placed, preview gone, the
+	/// left release afterwards does nothing and the cancelling right click does not revert (the
+	/// pointer is over a drafted wall a plain right click would revert). Nothing is sent to the host.
+	/// </summary>
+	private static IEnumerator RightCancelLine(LayoutView view, EditSession s, int x0, int y, LayoutBlueprint before)
+	{
+		EditMode.SelectTool(EditTools.Find("wall"));
+		// A committed wall line x0..x0+2 (one undo step) under the later right clicks.
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 2, y), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 2, y));
+		LayoutBlueprint committed = new LayoutBlueprint(s.Draft);
+		int depth = s.UndoDepth;
+		int cancels = EditMode.RightCancels;
+		int applies = FreeBuildService.ApplyRequests;
+		Func<bool> untouched = () => EditOps.Diff(committed, s.Draft).Count == 0 && s.UndoDepth == depth && !s.CanRedo;
+		// a) door line over the walls, right press while held, left released first.
+		EditMode.SelectTool(EditTools.Find("door"));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 3, y), left: true);
+		bool drawing = EditMode.Dragging && EditMode.GestureTargets.Count == 4 && EditOps.Diff(committed, s.Draft).Count > 0;
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true, right: true);
+		bool dropped = !EditMode.Dragging && EditMode.GestureTargets.Count == 0 && !s.InStroke && untouched() && EditMode.RightCancels == cancels + 1 && EditMode.SwallowingButtons;
+		SelfTest.Check("editor.draw.rmb-cancel.preview-dropped", drawing && dropped, "drawing=" + drawing + " dragging=" + EditMode.Dragging + " targets=" + EditMode.GestureTargets.Count + " ops=" + EditOps.Diff(committed, s.Draft).Count + " depth " + depth + " -> " + s.UndoDepth + " cancels=" + (EditMode.RightCancels - cancels) + " swallowing=" + EditMode.SwallowingButtons);
+		yield return SelfTest.Shot("24-rmb-cancelled-line");
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
+		bool leftUp = untouched() && !EditMode.Dragging;
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
+		SelfTest.Check("editor.draw.rmb-cancel.left-release-places-nothing", leftUp && untouched(), "ops=" + EditOps.Diff(committed, s.Draft).Count + " depth " + depth + " -> " + s.UndoDepth);
+		SelfTest.Check("editor.draw.rmb-cancel.no-revert", Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.Solid && untouched() && !EditMode.SwallowingButtons, "edge=" + Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) + " swallowing=" + EditMode.SwallowingButtons);
+		// b) right released first while left is still held; a second right press is swallowed too.
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
+		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 2, y), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true, right: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true, right: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
+		SelfTest.Check("editor.draw.rmb-cancel.right-released-first", untouched() && !EditMode.Dragging && EditMode.RightCancels == cancels + 2, "ops=" + EditOps.Diff(committed, s.Draft).Count + " depth " + depth + " -> " + s.UndoDepth + " cancels=" + (EditMode.RightCancels - cancels));
+		// c) a plain right click afterwards reverts again (the swallow ended with the release).
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
+		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
+		bool reverted = s.UndoDepth == depth + 1 && Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.EdgeType(before, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1));
+		SelfTest.Check("editor.draw.rmb-cancel.right-click-works-after", reverted, "depth " + depth + " -> " + s.UndoDepth);
+		SelfTest.Check("editor.draw.rmb-cancel.nothing-sent", FreeBuildService.ApplyRequests == applies && !EditMode.AwaitingReply, "apply requests +" + (FreeBuildService.ApplyRequests - applies) + " awaiting=" + EditMode.AwaitingReply + " role=" + (NetChannel.IsAuthority ? "host" : "client"));
+		EditMode.SelectTool(EditTools.Find("wall"));
+		yield return CtrlZ();
+		yield return CtrlZ();
+		SelfTest.Check("editor.draw.rmb-cancel.cleaned-up", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
 	}
 
 	/// <summary>6: the outdoor tool fills the dragged rectangle on release (one step).</summary>
@@ -259,6 +315,18 @@ internal static class EditorUxSelfTest
 		SelfTest.Check("ux.box-applies-rectangle-one-step", all && s.UndoDepth == depth + 1, "all outdoor=" + all + " depth=" + s.UndoDepth);
 		yield return CtrlZ();
 		SelfTest.Check("ux.box-undo", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
+		// Right press while the rectangle is held: nothing turns outdoor, release does nothing.
+		int cancels = EditMode.RightCancels;
+		int boxDepth = s.UndoDepth;
+		yield return MouseAt(ScreenOf(view, corner.x - 0.2f, corner.y - 0.2f));
+		yield return MouseAt(ScreenOf(view, corner.x - 0.2f, corner.y - 0.2f), left: true);
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f), left: true);
+		bool boxHeld = EditMode.GestureTargets.Count == 4;
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f), left: true, right: true);
+		bool boxDropped = !EditMode.Dragging && EditMode.GestureTargets.Count == 0 && EditOps.Diff(before, s.Draft).Count == 0;
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f), right: true);
+		yield return MouseAt(ScreenOf(view, corner.x + 1.2f, corner.y + 1.2f));
+		SelfTest.Check("editor.draw.rmb-cancel.box", boxHeld && boxDropped && EditOps.Diff(before, s.Draft).Count == 0 && s.UndoDepth == boxDepth && EditMode.RightCancels == cancels + 1, "held=" + boxHeld + " dropped=" + boxDropped + " ops=" + EditOps.Diff(before, s.Draft).Count + " depth " + boxDepth + " -> " + s.UndoDepth);
 		EditMode.SelectTool(EditTools.Find("wall"));
 	}
 

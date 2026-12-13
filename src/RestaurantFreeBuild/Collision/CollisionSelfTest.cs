@@ -124,6 +124,8 @@ public sealed class CollisionSelfTest
 		Check("menu_follows_game_language", infoZh && infoEn, "current=" + current);
 		// The mod-list button itself (PreferenceSystem shows the manager's English name unless renamed).
 		SelfTest.Check("options.menu-button-follows-game-language", buttonZh == PointerL10n.T("menuName", PointerL10n.Lang.Chinese) && buttonEn == PointerL10n.T("menuName", PointerL10n.Lang.English), "zh=" + (buttonZh ?? "null") + " en=" + (buttonEn ?? "null"));
+		// Paged menu: structure, fit, every option once, stored values kept, page texts follow the language.
+		OptionsSelfTest.Run();
 		if (originalsEn == null)
 		{
 			SelfTest.Line("INFO no original mod loaded: original-mod line not in the menu");

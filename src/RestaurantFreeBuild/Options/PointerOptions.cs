@@ -22,17 +22,17 @@ public static class PointerOptions
 
 	public const string ModName = "Restaurant Free Build";
 
-	public const string KeyFacing = "pointerFacing";
+	public const string KeyFacing = OptionLayout.KeyFacing;
 
-	public const string KeyCentred = "pointerCentredCamera";
+	public const string KeyCentred = OptionLayout.KeyCentred;
 
-	public const string KeyZoom = "pointerZoom";
+	public const string KeyZoom = OptionLayout.KeyZoom;
 
-	public const string KeyArm = "pointerArmLength";
+	public const string KeyArm = OptionLayout.KeyArm;
 
-	public const string KeyObstacles = "pointerObstacles";
+	public const string KeyObstacles = OptionLayout.KeyObstacles;
 
-	public const string KeyWalkThrough = "pointerWalkThroughWalls";
+	public const string KeyWalkThrough = OptionLayout.KeyWalkThrough;
 
 	public const bool DefaultFacing = true;
 
@@ -263,6 +263,23 @@ public static class PointerOptions
 		}
 	}
 
+	/// <summary>Self-test: the pages, option keys and saved values PreferenceSystem holds (null without PreferenceSystem).</summary>
+	public static MenuReport MenuStructure()
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.Report();
+		}
+		catch (Exception ex)
+		{
+			return new MenuReport { SavedError = ex.GetType().Name + ": " + ex.Message };
+		}
+	}
+
 	/// <summary>Self-test: re-labels the menu in <paramref name="lang"/> (the next periodic refresh puts the game language back).</summary>
 	public static void TestRelabel(PointerL10n.Lang lang)
 	{
@@ -332,102 +349,102 @@ public static class PointerOptions
 	/// <summary>
 	/// Everything that touches PreferenceSystem types lives here, so a missing PreferenceSystem
 	/// only fails these calls (caught above) instead of the whole mod.
+	/// The menu is split into pages (<see cref="OptionLayout"/>) with PreferenceSystem's own
+	/// sub-menus (<c>AddSubmenu</c> … <c>SubmenuDone</c>; every page gets PreferenceSystem's Back button).
 	/// </summary>
 	private static class Backend
 	{
-		private enum Kind
+		/// <summary>One menu line: the element list it lives in (top page or a sub-page) and its index there.</summary>
+		private struct Entry
 		{
-			Label,
-			Info,
-			Toggle,
-			Arm,
-			Collision,
-			Originals
-		}
+			public IList List;
 
-		private struct Spec
-		{
-			public Kind Kind;
+			public int Index;
 
-			public string Key;
+			public OptionItem Item;
 		}
 
 		private static PreferenceSystemManager Manager;
 
-		/// <summary>The manager's top-level element list (same object the menu reads when it opens).</summary>
-		private static IList TopLevel;
+		private static readonly List<Entry> Entries = new List<Entry>();
 
-		private static readonly List<(int index, Spec spec)> Elements = new List<(int, Spec)>();
+		/// <summary>Element list of every page ("" = top page), the same lists the menus read when they open.</summary>
+		private static readonly Dictionary<string, IList> PageLists = new Dictionary<string, IList>();
 
 		public static void Build(PointerL10n.Lang lang)
 		{
 			Manager = new PreferenceSystemManager(ModGuid, ModName);
-			TopLevel = FindTopLevel(Manager);
-			Add(Kind.Label, "title", lang);
-			Add(Kind.Toggle, KeyFacing, lang);
-			Add(Kind.Info, "facingInfo", lang);
-			Add(Kind.Arm, KeyArm, lang);
-			Add(Kind.Info, "armInfo", lang);
-			Add(Kind.Toggle, KeyObstacles, lang);
-			Add(Kind.Toggle, KeyWalkThrough, lang);
-			Manager.AddSpacer();
-			Add(Kind.Toggle, KeyCentred, lang);
-			Add(Kind.Info, "centredInfo", lang);
-			Add(Kind.Toggle, KeyZoom, lang);
-			Manager.AddSpacer();
-			Add(Kind.Info, "mpInfo", lang);
-			Manager.AddSpacer();
-			Add(Kind.Toggle, Softcore.SoftcoreRules.Key, lang);
-			Add(Kind.Info, "softcoreInfo", lang);
-			Manager.AddSpacer();
-			Add(Kind.Label, "collTitle", lang);
-			foreach (string key in CollisionMath.OptionKeys)
+			PageLists[""] = CurrentList();
+			foreach (OptionItem item in OptionLayout.Top)
 			{
-				Add(Kind.Collision, key, lang);
-			}
-			Add(Kind.Info, "collInfo", lang);
-			if (!string.IsNullOrEmpty(CollisionOriginalsInfo?.Invoke(lang)))
-			{
-				Add(Kind.Originals, "collOriginal", lang);
+				if (item.Kind != OptionKind.Page)
+				{
+					Add(item, lang);
+					continue;
+				}
+				OptionPage page = OptionLayout.Page(item.Key);
+				Add(item, lang);
+				PageLists[page.Id] = CurrentList();
+				foreach (OptionItem inner in page.Items)
+				{
+					Add(inner, lang);
+				}
+				Manager.SubmenuDone();
 			}
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
 			RenameMenu(lang);
 		}
 
-		private static void Add(Kind kind, string key, PointerL10n.Lang lang)
+		private static string PageButtonText(string pageId, PointerL10n.Lang lang)
 		{
-			int index = TopLevel?.Count ?? -1;
-			switch (kind)
+			return PointerL10n.T(OptionLayout.Page(pageId)?.ButtonKey ?? pageId, lang);
+		}
+
+		private static void Add(OptionItem item, PointerL10n.Lang lang)
+		{
+			IList list = CurrentList();
+			int index = list?.Count ?? -1;
+			string key = item.Key;
+			switch (item.Kind)
 			{
-			case Kind.Label:
+			case OptionKind.Label:
 				Manager.AddLabel(PointerL10n.T(key, lang));
 				break;
-			case Kind.Info:
+			case OptionKind.Info:
 				Manager.AddInfo(PointerL10n.T(key, lang));
 				break;
-			case Kind.Originals:
-				Manager.AddInfo(CollisionOriginalsInfo?.Invoke(lang) ?? "");
+			case OptionKind.Originals:
+				if (string.IsNullOrEmpty(CollisionOriginalsInfo?.Invoke(lang)))
+				{
+					return;
+				}
+				Manager.AddInfo(CollisionOriginalsInfo(lang));
 				break;
-			case Kind.Toggle:
+			case OptionKind.Page:
+				// Opens the page's own element list; everything added until SubmenuDone goes there.
+				Manager.AddSubmenu(PageButtonText(key, lang), key);
+				break;
+			case OptionKind.Toggle:
 				Manager.AddOption(key, DefaultFor(key), new bool[2] { false, true }, ToggleStrings(key, lang));
 				break;
-			case Kind.Arm:
+			case OptionKind.Arm:
 				Manager.AddOption(key, DefaultArm, ArmValues(), ArmStrings(lang));
 				break;
-			case Kind.Collision:
+			case OptionKind.Collision:
 				Manager.AddOption(key, true, new bool[2] { false, true }, ToggleStrings(key, lang), (Action<bool>)delegate(bool v)
 				{
 					OnCollisionOption(key, v);
 				});
 				break;
 			}
-			if (index >= 0)
+			if (list != null && index >= 0)
 			{
-				Elements.Add((index, new Spec
+				Entries.Add(new Entry
 				{
-					Kind = kind,
-					Key = key
-				}));
+					List = list,
+					Index = index,
+					Item = item
+				});
 			}
 		}
 
@@ -476,27 +493,9 @@ public static class PointerOptions
 			};
 		}
 
-		private static string ToggleLabelKey(string key)
-		{
-			return key switch
-			{
-				KeyFacing => "facing",
-				KeyCentred => "centred",
-				KeyZoom => "zoom",
-				KeyObstacles => "obstacles",
-				KeyWalkThrough => "walk",
-				Softcore.SoftcoreRules.Key => "softcore",
-				"collisionPlayers" => "collPlayers",
-				"collisionCustomers" => "collCustomers",
-				"collisionDoors" => "collDoors",
-				"collisionBuilding" => "collBuilding",
-				_ => key,
-			};
-		}
-
 		private static string[] ToggleStrings(string key, PointerL10n.Lang lang)
 		{
-			string label = ToggleLabelKey(key);
+			string label = OptionLayout.ToggleLabelKey(key);
 			return new string[2]
 			{
 				PointerL10n.Toggle(label, value: false, lang),
@@ -525,71 +524,140 @@ public static class PointerOptions
 			return strings;
 		}
 
+		private static object DataOf(Entry e)
+		{
+			if (e.List == null || e.Index < 0 || e.Index >= e.List.Count)
+			{
+				return null;
+			}
+			object tuple = e.List[e.Index];
+			return tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+		}
+
+		private static FieldInfo FieldOf(object data, string name)
+		{
+			return data?.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+		}
+
 		/// <summary>
 		/// PreferenceSystem copies texts into private element structs when the menu is built. The
-		/// menu reads them again every time it opens, so updating those structs in place re-labels it.
+		/// menus read them again every time they open, so updating those structs in place re-labels
+		/// them (top page, page buttons and every sub-page).
 		/// </summary>
 		public static void Relabel(PointerL10n.Lang lang)
 		{
 			RenameMenu(lang);
-			if (TopLevel == null)
+			foreach (Entry e in Entries)
 			{
-				return;
-			}
-			foreach ((int index, Spec spec) in Elements)
-			{
-				if (index < 0 || index >= TopLevel.Count)
-				{
-					continue;
-				}
-				object tuple = TopLevel[index];
-				object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+				object data = DataOf(e);
 				if (data == null)
 				{
 					continue;
 				}
-				switch (spec.Kind)
+				switch (e.Item.Kind)
 				{
-				case Kind.Label:
-				case Kind.Info:
-					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, PointerL10n.T(spec.Key, lang));
+				case OptionKind.Label:
+				case OptionKind.Info:
+					FieldOf(data, "Text")?.SetValue(data, PointerL10n.T(e.Item.Key, lang));
 					break;
-				case Kind.Originals:
-					data.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(data, CollisionOriginalsInfo?.Invoke(lang) ?? "");
+				case OptionKind.Originals:
+					FieldOf(data, "Text")?.SetValue(data, CollisionOriginalsInfo?.Invoke(lang) ?? "");
 					break;
-				case Kind.Toggle:
-				case Kind.Collision:
-					ReplaceStrings(data, ToggleStrings(spec.Key, lang));
+				case OptionKind.Page:
+					FieldOf(data, "ButtonText")?.SetValue(data, PageButtonText(e.Item.Key, lang));
 					break;
-				case Kind.Arm:
+				case OptionKind.Toggle:
+				case OptionKind.Collision:
+					ReplaceStrings(data, ToggleStrings(e.Item.Key, lang));
+					break;
+				case OptionKind.Arm:
 					ReplaceStrings(data, ArmStrings(lang));
 					break;
 				}
 			}
 		}
 
+		/// <summary>Shown text of the first label / info line / page button registered under <paramref name="key"/>.</summary>
 		public static string TextOf(string key)
 		{
-			if (TopLevel == null)
+			foreach (Entry e in Entries)
 			{
-				return null;
-			}
-			foreach ((int index, Spec spec) in Elements)
-			{
-				if (spec.Key != key || index < 0 || index >= TopLevel.Count)
+				if (e.Item.Key != key || e.Item.IsOption)
 				{
 					continue;
 				}
-				object tuple = TopLevel[index];
-				object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
-				return data?.GetType().GetField("Text", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(data) as string;
+				object data = DataOf(e);
+				return (FieldOf(data, "Text") ?? FieldOf(data, "ButtonText"))?.GetValue(data) as string;
 			}
 			return null;
 		}
 
+		/// <summary>Self-test: what PreferenceSystem actually holds for each page.</summary>
+		public static MenuReport Report()
+		{
+			MenuReport r = new MenuReport();
+			foreach (KeyValuePair<string, IList> page in PageLists)
+			{
+				r.PageElements[page.Key] = page.Value?.Count ?? -1;
+				if (page.Value == null)
+				{
+					continue;
+				}
+				foreach (object tuple in page.Value)
+				{
+					object kind = tuple?.GetType().GetField("Item1")?.GetValue(tuple);
+					object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+					string k = FieldOf(data, "Key")?.GetValue(data) as string;
+					if (k != null && FieldOf(data, "Strings") != null)
+					{
+						r.KeyCounts[k] = (r.KeyCounts.TryGetValue(k, out int n) ? n : 0) + 1;
+						r.KeyPage[k] = page.Key;
+					}
+					if (page.Key == "" && kind != null && kind.ToString() == "SubmenuButton")
+					{
+						r.PageButtons.Add(FieldOf(data, "ButtonText")?.GetValue(data) as string);
+					}
+				}
+			}
+			try
+			{
+				object prefs = typeof(PreferenceSystemManager).GetField("_prefManager", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
+				r.SavedFile = FieldOf(prefs, "preferenceFilePath")?.GetValue(prefs) as string;
+				if (!string.IsNullOrEmpty(r.SavedFile) && System.IO.File.Exists(r.SavedFile))
+				{
+					r.Saved = ParseSaved(System.IO.File.ReadAllText(r.SavedFile));
+				}
+			}
+			catch (Exception ex)
+			{
+				r.SavedError = ex.GetType().Name + ": " + ex.Message;
+			}
+			foreach (string key in OptionLayout.LegacyKeys)
+			{
+				r.Current[key] = key == KeyArm ? GetInt(key, int.MinValue).ToString() : (Manager != null && Manager.TryGet<bool>(key, out bool b) ? b.ToString() : null);
+			}
+			return r;
+		}
+
+		/// <summary>PreferenceSystem's saved file: a JSON list of { Key, Value, Type } (values as strings).</summary>
+		private static Dictionary<string, string> ParseSaved(string json)
+		{
+			Dictionary<string, string> saved = new Dictionary<string, string>();
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(json ?? "", "\\{[^{}]*\\}"))
+			{
+				System.Text.RegularExpressions.Match k = System.Text.RegularExpressions.Regex.Match(m.Value, "\"Key\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+				System.Text.RegularExpressions.Match v = System.Text.RegularExpressions.Regex.Match(m.Value, "\"Value\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+				if (k.Success && v.Success)
+				{
+					saved[k.Groups[1].Value] = v.Groups[1].Value;
+				}
+			}
+			return saved;
+		}
+
 		private static void ReplaceStrings(object optionData, string[] strings)
 		{
-			if (optionData.GetType().GetField("Strings", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(optionData) is List<string> list && list.Count == strings.Length)
+			if (FieldOf(optionData, "Strings")?.GetValue(optionData) is List<string> list && list.Count == strings.Length)
 			{
 				for (int i = 0; i < strings.Length; i++)
 				{
@@ -661,11 +729,12 @@ public static class PointerOptions
 			return closed?.GetField("RegisteredMenus", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null) as IDictionary;
 		}
 
-		private static IList FindTopLevel(PreferenceSystemManager manager)
+		/// <summary>The element list PreferenceSystem is adding to right now (top page or the open sub-page).</summary>
+		private static IList CurrentList()
 		{
 			try
 			{
-				object stack = typeof(PreferenceSystemManager).GetField("_elements", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(manager);
+				object stack = typeof(PreferenceSystemManager).GetField("_elements", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
 				return stack?.GetType().GetMethod("Peek")?.Invoke(stack, null) as IList;
 			}
 			catch
@@ -674,4 +743,30 @@ public static class PointerOptions
 			}
 		}
 	}
+}
+
+/// <summary>Self-test view of the registered options menu (<see cref="PointerOptions.MenuStructure"/>).</summary>
+public sealed class MenuReport
+{
+	/// <summary>Elements PreferenceSystem holds per page ("" = top page; Back button not included).</summary>
+	public readonly Dictionary<string, int> PageElements = new Dictionary<string, int>();
+
+	/// <summary>How often each option key is registered across all pages.</summary>
+	public readonly Dictionary<string, int> KeyCounts = new Dictionary<string, int>();
+
+	/// <summary>Page each option key is on.</summary>
+	public readonly Dictionary<string, string> KeyPage = new Dictionary<string, string>();
+
+	/// <summary>Texts of the page buttons on the top page, in order.</summary>
+	public readonly List<string> PageButtons = new List<string>();
+
+	/// <summary>Current values of the legacy option keys (as PreferenceSystem serialises them).</summary>
+	public readonly Dictionary<string, string> Current = new Dictionary<string, string>();
+
+	/// <summary>PreferenceSystem's save file for this mod and its values (null = no file yet: defaults).</summary>
+	public string SavedFile;
+
+	public Dictionary<string, string> Saved;
+
+	public string SavedError;
 }
