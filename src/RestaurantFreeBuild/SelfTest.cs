@@ -60,23 +60,31 @@ public static class SelfTest
 	/// <summary><c>--freebuild-softcore-selftest</c>: offline checks + the softcore phase (ends the run).</summary>
 	public static bool SoftcoreOnly { get; private set; }
 
+	/// <summary>Options menu pages only (real pause menu + shots), in the HQ with <c>--freebuild-selftest-startrun</c>.</summary>
+	public const string MenuArgument = "--freebuild-menu-selftest";
+
+	/// <summary><c>--freebuild-menu-selftest</c>: offline checks + the options menu phase.</summary>
+	public static bool MenuOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
 		bool full = args.Contains(Argument);
 		bool pointer = args.Contains(PointerArgument);
 		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
-		if (!full && !pointer && !softcore)
+		bool menu = args.Contains(MenuArgument);
+		if (!full && !pointer && !softcore && !menu)
 		{
 			return;
 		}
 		Enabled = true;
 		PointerOnly = pointer && !full;
 		SoftcoreOnly = softcore && !full && !pointer;
+		MenuOnly = menu && !full && !pointer && !softcore;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -477,7 +485,7 @@ public class SelfTestRunner : MonoBehaviour
 	}
 
 	/// <summary>Title screen → HQ → random restaurant (scene Kitchen, first night). See _test/HOWTO-ingame.md.</summary>
-	private IEnumerator StartRun()
+	private IEnumerator StartRun(bool hqOnly = false)
 	{
 		if (Session.NetworkedPlayState != Platforms.NetworkedPlayState.NotInGame)
 		{
@@ -551,6 +559,11 @@ public class SelfTestRunner : MonoBehaviour
 			yield return Wait(1f);
 		}
 		yield return Wait(5f);
+		if (hqOnly)
+		{
+			SelfTest.Line("INFO staying in the HQ: scene=" + GameInfo.CurrentScene);
+			yield break;
+		}
 		if (GameInfo.CurrentScene == SceneType.Franchise)
 		{
 			yield return new Pointer.PointerSelfTest().HqChecks();
@@ -894,6 +907,17 @@ public class SelfTestRunner : MonoBehaviour
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
+		if (SelfTest.MenuOnly)
+		{
+			if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
+			{
+				yield return StartRun(hqOnly: true);
+			}
+			Options.OptionsSelfTest.Run();
+			yield return Options.OptionsMenuSelfTest.Run();
+			SelfTest.Finish();
+			yield break;
+		}
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
 			yield return StartRun();
@@ -1206,6 +1230,7 @@ public class SelfTestRunner : MonoBehaviour
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
 		yield return new Collision.CollisionSelfTest().Run();
+		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
 		SelfTest.Finish();
 	}

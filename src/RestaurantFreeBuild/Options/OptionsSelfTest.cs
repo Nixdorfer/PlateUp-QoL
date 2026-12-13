@@ -13,8 +13,8 @@ namespace RestaurantFreeBuild.Options;
 /// </summary>
 internal static class OptionsSelfTest
 {
-	/// <summary>Elements a page may hold (Back button not counted); the tallest page has 7.</summary>
-	public const int MaxElements = 8;
+	/// <summary>Elements a page may hold (Back button not counted).</summary>
+	public const int MaxElements = (int)OptionLayout.MaxRows - 1;
 
 	public static void Run()
 	{
@@ -27,12 +27,12 @@ internal static class OptionsSelfTest
 		bool originals = !string.IsNullOrEmpty(PointerOptions.CollisionOriginalsInfo?.Invoke(PointerL10n.Current));
 		// Structure: top page + one list per page, each with the layout's items.
 		int top = r.PageElements.TryGetValue("", out int t) ? t : -1;
-		bool shape = r.PageElements.Count == OptionLayout.Pages.Length + 1 && top == OptionLayout.Top.Length;
+		bool shape = r.PageElements.Count == OptionLayout.Pages.Length + 1 && top == OptionLayout.Elements(OptionLayout.Top, originals);
 		string counts = string.Join(" ", r.PageElements.Select(kv => (kv.Key == "" ? "top" : kv.Key) + "=" + kv.Value));
 		bool fitCount = true;
 		foreach (OptionPage page in OptionLayout.Pages)
 		{
-			int expected = page.Items.Count(i => i.Kind != OptionKind.Originals || originals);
+			int expected = OptionLayout.Elements(page.Items, originals);
 			shape &= r.PageElements.TryGetValue(page.Id, out int n) && n == expected;
 			fitCount &= n <= MaxElements;
 		}
@@ -85,12 +85,12 @@ internal static class OptionsSelfTest
 		{
 			PointerL10n.Lang l = lang;
 			string originalsText = PointerOptions.CollisionOriginalsInfo?.Invoke(l);
-			foreach (string p in OptionLayout.Problems(key => key == "collOriginal" ? originalsText : PointerL10n.T(key, l), (key, on) => PointerL10n.Toggle(key, on, l), arm => PointerL10n.Arm(arm, l), PointerMath.MaxArm, originalsShown: !string.IsNullOrEmpty(originalsText)))
+			foreach (string p in OptionLayout.Problems(key => key == "collOriginal" ? OptionLayout.OriginalsText(PointerL10n.T(key, l), originalsText) : PointerL10n.T(key, l), item => item.Kind == OptionKind.Arm ? Enumerable.Range(PointerMath.MinArm, PointerMath.MaxArm - PointerMath.MinArm + 1).Select(n => PointerL10n.Arm(n, l)) : new[] { PointerL10n.T("on", l), PointerL10n.T("off", l) }, originalsShown: !string.IsNullOrEmpty(originalsText)))
 			{
 				problems.Add(l + ":" + p);
 			}
 		}
-		SelfTest.Check("options.pages.fit-and-normal-font", problems.Count == 0, problems.Count == 0 ? "max rows " + OptionLayout.MaxRows + ", label " + OptionLayout.MaxLabelEm + " em" : string.Join("; ", problems));
+		SelfTest.Check("options.pages.fit-and-normal-font", problems.Count == 0, problems.Count == 0 ? "max rows " + OptionLayout.MaxRows + ", label " + OptionLayout.MaxLabelEm + " em, value " + OptionLayout.MaxValueEm + " em, info " + OptionLayout.MaxInfoLines + " lines of " + OptionLayout.MaxInfoLineEmLatin + " / " + OptionLayout.MaxInfoLineEm + " (CJK) em" : string.Join("; ", problems));
 		// Page buttons and page headings follow the game language (zh / en), then back to the current one.
 		PointerL10n.Lang current = PointerL10n.Current;
 		bool follows = true;
@@ -100,7 +100,7 @@ internal static class OptionsSelfTest
 			PointerOptions.TestRelabel(lang);
 			MenuReport rl = PointerOptions.MenuStructure();
 			List<string> want = OptionLayout.Pages.Select(p => PointerL10n.T(p.ButtonKey, lang)).ToList();
-			follows &= rl != null && rl.PageButtons.SequenceEqual(want) && PointerOptions.MenuText("camTitle") == PointerL10n.T("camTitle", lang);
+			follows &= rl != null && rl.PageButtons.SequenceEqual(want) && PointerOptions.MenuText("centredInfo") == PointerL10n.T("centredInfo", lang);
 			seen += lang + "=" + string.Join("|", rl?.PageButtons ?? new List<string>()) + " ";
 		}
 		PointerOptions.TestRelabel(current);

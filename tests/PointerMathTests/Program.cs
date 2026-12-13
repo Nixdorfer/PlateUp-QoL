@@ -161,31 +161,33 @@ internal static class Program
 		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
 		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.LegacyKeys);
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
-		Check("options: 11 options, 4 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 11 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 5 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 4);
+		Check("options: 11 options, 4 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 11 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 6 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 4);
+		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 10 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
 		bool texts = true;
 		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)
 		{
 			texts &= rows.ContainsKey(page.ButtonKey);
 			foreach (RestaurantFreeBuild.Options.OptionItem item in page.Items)
 			{
-				texts &= item.IsOption ? rows.ContainsKey(RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(item.Key) == item.Key ? "arm" : RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(item.Key)) : rows.ContainsKey(item.Key);
+				texts &= item.IsOption ? rows.ContainsKey(RestaurantFreeBuild.Options.OptionLayout.NameKey(item)) : rows.ContainsKey(item.Key);
 			}
 		}
 		Check("options: every page / label / description has a text", texts);
 		string[] langs = { "en", "ru", "de", "zh" };
-		string worstNames = "No Teammate Collision, No Customer Collision, Doors Get Out Of My Way";
 		for (int col = 0; col < 4; col++)
 		{
 			int c = col;
 			bool zh = c == 3;
-			Func<string, string> t = key => !rows.TryGetValue(key, out string[] r) ? key : (key == "collOriginal" ? string.Format(r[c], worstNames) : r[c]);
-			Func<string, bool, string> toggle = (key, on) => t(key) + (zh ? "\uFF1A" : ": ") + t(on ? "on" : "off");
-			Func<int, string> arm = n => t("arm") + (zh ? "\uFF1A" : ": ") + n + " " + t("tiles");
-			List<string> problems = RestaurantFreeBuild.Options.OptionLayout.Problems(t, toggle, arm, 10, originalsShown: true);
-			Check("options: pages fit, labels short [" + langs[c] + "] " + string.Join("; ", problems), problems.Count == 0);
+			Func<string, string> t = key => !rows.TryGetValue(key, out string[] r) ? key : r[c].Replace("\\n", "\n");
+			// Worst original-mod line: all three groups (players, customers, doors).
+			string originals = string.Join(zh ? "\u3001" : ", ", new[] { t("collPlayers"), t("collCustomers"), t("collDoors") });
+			Func<string, string> shown = key => key == "collOriginal" ? RestaurantFreeBuild.Options.OptionLayout.OriginalsText(t(key), originals) : t(key);
+			Func<RestaurantFreeBuild.Options.OptionItem, IEnumerable<string>> values = item => item.Kind == RestaurantFreeBuild.Options.OptionKind.Arm ? new[] { "1 " + t("tile"), "10 " + t("tiles") } : new[] { t("on"), t("off") };
+			List<string> problems = RestaurantFreeBuild.Options.OptionLayout.Problems(shown, values, originalsShown: true);
+			Check("options: pages fit, labels / values / info lines short [" + langs[c] + "] " + string.Join("; ", problems), problems.Count == 0);
 		}
-		// Calibration of the width estimate against what the menu showed (zh): 8 em normal, 11.85 em shrunk.
-		Check("options: em estimate calibrated", RestaurantFreeBuild.Options.OptionLayout.Em("\u5899\u58C1\u963B\u6321\u4EA4\u4E92\uFF1A\u5F00") <= RestaurantFreeBuild.Options.OptionLayout.MaxLabelEm && RestaurantFreeBuild.Options.OptionLayout.Em("\u4EBA\u7269\u5C45\u4E2D\u955C\u5934\uFF08X \u952E\uFF09\uFF1A\u5F00") > RestaurantFreeBuild.Options.OptionLayout.MaxLabelEm);
+		// Calibration against the menu in game: "Players: On" (5.3 em) kept the value box's size, "Customers: On" (6.3 em) shrank.
+		Check("options: em estimate calibrated", RestaurantFreeBuild.Options.OptionLayout.Em("Players: On") <= RestaurantFreeBuild.Options.OptionLayout.MaxValueEm && RestaurantFreeBuild.Options.OptionLayout.Em("Customers: On") > RestaurantFreeBuild.Options.OptionLayout.MaxValueEm);
 	}
 
 	private static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;

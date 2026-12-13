@@ -226,7 +226,10 @@ public sealed class CollisionRules : MonoBehaviour
 		return CollisionMath.TeammateActive(TeammateConfigActive, TeammateServiceOnly, prep);
 	}
 
-	/// <summary>Info line for the options menu, or null when no original mod is loaded.</summary>
+	/// <summary>
+	/// Options menu line under the heading "collOriginal": the groups the original mods run on this
+	/// machine, by their option names ("Players, Doors"), or null when no original mod is loaded.
+	/// </summary>
 	public static string OriginalsInfo(PointerL10n.Lang lang)
 	{
 		DetectOriginals();
@@ -235,10 +238,10 @@ public sealed class CollisionRules : MonoBehaviour
 		{
 			if (OriginalLoaded[i])
 			{
-				names.Add(OriginalNames[i]);
+				names.Add(PointerL10n.T(Options.OptionLayout.ToggleLabelKey(CollisionMath.OptionKeys[i]), lang));
 			}
 		}
-		return names.Count == 0 ? null : string.Format(PointerL10n.T("collOriginal", lang), string.Join(", ", names));
+		return names.Count == 0 ? null : string.Join(lang == PointerL10n.Lang.Chinese ? "、" : ", ", names);
 	}
 
 	private void Awake()

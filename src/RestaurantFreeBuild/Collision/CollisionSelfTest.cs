@@ -84,7 +84,7 @@ public sealed class CollisionSelfTest
 		Check("options_default_vanilla", defaults, "registered defaults must be on (= vanilla)");
 		bool localised = true;
 		string missing = "";
-		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collOriginal" })
+		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collInfo2", "collOriginal" })
 		{
 			foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 			{
@@ -114,12 +114,12 @@ public sealed class CollisionSelfTest
 		bool infoZh = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.Chinese);
 		string buttonZh = PointerOptions.MenuButtonName();
 		string originalsZh = CollisionRules.OriginalsInfo(PointerL10n.Lang.Chinese);
-		bool lineZh = originalsZh == null || PointerOptions.MenuText("collOriginal") == originalsZh;
+		bool lineZh = originalsZh == null || PointerOptions.MenuText("collOriginal") == OptionLayout.OriginalsText(PointerL10n.T("collOriginal", PointerL10n.Lang.Chinese), originalsZh);
 		PointerOptions.TestRelabel(PointerL10n.Lang.English);
 		bool infoEn = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.English);
 		string buttonEn = PointerOptions.MenuButtonName();
 		string originalsEn = CollisionRules.OriginalsInfo(PointerL10n.Lang.English);
-		bool lineEn = originalsEn == null || PointerOptions.MenuText("collOriginal") == originalsEn;
+		bool lineEn = originalsEn == null || PointerOptions.MenuText("collOriginal") == OptionLayout.OriginalsText(PointerL10n.T("collOriginal", PointerL10n.Lang.English), originalsEn);
 		PointerOptions.TestRelabel(current);
 		Check("menu_follows_game_language", infoZh && infoEn, "current=" + current);
 		// The mod-list button itself (PreferenceSystem shows the manager's English name unless renamed).

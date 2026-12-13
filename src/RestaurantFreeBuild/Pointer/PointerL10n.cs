@@ -72,8 +72,9 @@ public static class PointerL10n
 		return T(key, lang) + (lang == Lang.Chinese ? "：" : ": ") + T(value ? "on" : "off", lang);
 	}
 
+	/// <summary>Value shown in the arm length box ("1 tile", "3 tiles"); the name is the label above it.</summary>
 	public static string Arm(int arm, Lang lang)
 	{
-		return T("arm", lang) + (lang == Lang.Chinese ? "：" : ": ") + arm + " " + T("tiles", lang);
+		return arm + " " + T(arm == 1 ? "tile" : "tiles", lang);
 	}
 }

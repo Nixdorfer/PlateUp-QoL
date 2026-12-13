@@ -263,6 +263,23 @@ public static class PointerOptions
 		}
 	}
 
+	/// <summary>Self-test: PreferenceSystem's menu type key of this mod's top page (sub-pages end in "_&lt;page id&gt;"), or null.</summary>
+	public static Type TopMenuType()
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.TopMenuType();
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
 	/// <summary>Self-test: the pages, option keys and saved values PreferenceSystem holds (null without PreferenceSystem).</summary>
 	public static MenuReport MenuStructure()
 	{
@@ -403,8 +420,15 @@ public static class PointerOptions
 		private static void Add(OptionItem item, PointerL10n.Lang lang)
 		{
 			IList list = CurrentList();
-			int index = list?.Count ?? -1;
 			string key = item.Key;
+			if (item.IsOption)
+			{
+				// Vanilla style: the option's name as a label above a box that shows only the value.
+				OptionItem name = new OptionItem(OptionKind.Label, OptionLayout.NameKey(item));
+				Record(list, list?.Count ?? -1, name);
+				Manager.AddLabel(PointerL10n.T(name.Key, lang));
+			}
+			int index = list?.Count ?? -1;
 			switch (item.Kind)
 			{
 			case OptionKind.Label:
@@ -418,7 +442,7 @@ public static class PointerOptions
 				{
 					return;
 				}
-				Manager.AddInfo(CollisionOriginalsInfo(lang));
+				Manager.AddInfo(OriginalsText(key, lang));
 				break;
 			case OptionKind.Page:
 				// Opens the page's own element list; everything added until SubmenuDone goes there.
@@ -437,6 +461,11 @@ public static class PointerOptions
 				});
 				break;
 			}
+			Record(list, index, item);
+		}
+
+		private static void Record(IList list, int index, OptionItem item)
+		{
 			if (list != null && index >= 0)
 			{
 				Entries.Add(new Entry
@@ -446,6 +475,12 @@ public static class PointerOptions
 					Item = item
 				});
 			}
+		}
+
+		/// <summary>Original-mod element: heading + the groups the original mods run.</summary>
+		private static string OriginalsText(string key, PointerL10n.Lang lang)
+		{
+			return OptionLayout.OriginalsText(PointerL10n.T(key, lang), CollisionOriginalsInfo?.Invoke(lang) ?? "");
 		}
 
 		public static bool GetBool(string key, bool fallback)
@@ -493,13 +528,13 @@ public static class PointerOptions
 			};
 		}
 
+		/// <summary>Values of an on / off option (its name is the label above it).</summary>
 		private static string[] ToggleStrings(string key, PointerL10n.Lang lang)
 		{
-			string label = OptionLayout.ToggleLabelKey(key);
 			return new string[2]
 			{
-				PointerL10n.Toggle(label, value: false, lang),
-				PointerL10n.Toggle(label, value: true, lang)
+				PointerL10n.T("off", lang),
+				PointerL10n.T("on", lang)
 			};
 		}
 
@@ -561,7 +596,7 @@ public static class PointerOptions
 					FieldOf(data, "Text")?.SetValue(data, PointerL10n.T(e.Item.Key, lang));
 					break;
 				case OptionKind.Originals:
-					FieldOf(data, "Text")?.SetValue(data, CollisionOriginalsInfo?.Invoke(lang) ?? "");
+					FieldOf(data, "Text")?.SetValue(data, OriginalsText(e.Item.Key, lang));
 					break;
 				case OptionKind.Page:
 					FieldOf(data, "ButtonText")?.SetValue(data, PageButtonText(e.Item.Key, lang));
@@ -701,6 +736,11 @@ public static class PointerOptions
 			{
 				Debug.LogWarning("[FreeBuild] Could not rename the options menu button: " + ex.Message);
 			}
+		}
+
+		public static Type TopMenuType()
+		{
+			return Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager) as Type;
 		}
 
 		/// <summary>The menu button text PreferenceSystem shows for this mod (self-test), or null.</summary>
