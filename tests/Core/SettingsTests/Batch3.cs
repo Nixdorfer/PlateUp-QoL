@@ -71,7 +71,11 @@ public static partial class Program
 		Check("b3.switch per module, host, on", ModuleIds.All.All(e => QolSettings.Find(QolSettings.ModuleKeyPrefix + e.Id) is SettingDescriptor d && d.Scope == SettingScope.Host && d.Default is true && d.Page == "general/modules"));
 		Check("b3.typed handles", GeneralSettings.Sushi.Key == "general.module.sushi" && GeneralSettings.Takeout.Key == "general.module.takeout" && GeneralSettings.Extras.Value && GeneralSettings.Tables.Value && GeneralSettings.Conveyors.Value
 			&& GeneralSettings.Buffet.Key == "general.module.buffet" && GeneralSettings.Dishes.Key == "general.module.dishes" && GeneralSettings.Buffet.Value && GeneralSettings.Dishes.Value);
-		Check("b3.discovered table registered", TestSushiTable.Mode != null && QolSettings.Find("sushi.test.mode")?.Module == "sushi" && QolSettingsRegistry.DiscoveredTables().Count == 1);
+		Check("b3.discovered table registered", TestSushiTable.Mode != null && QolSettings.Find("sushi.test.mode")?.Module == "sushi" && QolSettingsRegistry.DiscoveredTables().Count(m => m.DeclaringType == typeof(TestSushiTable)) == 1);
+		// WP06: the dining tables table (feature WPs add their own discovered tables, so only this test one is counted above).
+		Check("b3.wp06 tables settings", TablesSettings.SameAxis?.D.Scope == SettingScope.Host && TablesSettings.AxisOverlay?.D.Scope == SettingScope.PerPlayer && TablesSettings.AxisOverlay.D.RequiresKey == TablesSettings.SameAxisKey
+			&& QolSettings.Find(TablesSettings.SameAxisKey)?.Module == "tables" && SettingsLayout.SectionOf(TablesSettings.SameAxis.D) == "facility/tables" && SettingsLayout.SectionOf(TablesSettings.AxisOverlay.D) == "facility/tables"
+			&& TablesSettings.SameAxis.Value && TablesSettings.AxisOverlay.Value && QolText.Has("set.tables.merge.sameAxis.info") && QolText.T("set.tables.axisOverlay", QolLang.ZhHans) == "夜间显示餐桌朝向");
 
 		// ---------------------------------------------------------------- Requires key=value
 		Check("b3.req.parse bool", SettingRequirement.TryParse("a.b", out string k1, out string[] v1, out bool n1) && k1 == "a.b" && v1 == null && !n1);
