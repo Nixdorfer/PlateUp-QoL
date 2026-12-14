@@ -62,7 +62,6 @@ public static class SettingsLayout
 		["general/net"] = "system/net",
 		["general/diagnostics"] = "system/maintenance",
 		["general/maintenance"] = "system/maintenance",
-		["builder/softcore"] = "gameplay/general",
 		["builder/dayEnd"] = "gameplay/general",
 		["builder/gameMode"] = "gameplay/general",
 		["picker/nightShop"] = "gameplay/nightShop",

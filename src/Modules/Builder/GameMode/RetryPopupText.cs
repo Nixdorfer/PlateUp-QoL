@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
 using KitchenData;
-using PlateUpQoL.Builder.Pointer;
+using PlateUpQoL.Core.L10n;
 using UnityEngine;
 
-namespace PlateUpQoL.Builder.Softcore;
+namespace PlateUpQoL.Builder.GameMode;
 
 /// <summary>
-/// Text of the "retry the day?" popup while softcore mode is on. Vanilla
+/// Text of the "retry the day?" popup in softcore game mode. Vanilla
 /// <c>GenericChoiceView.FirstUpdate</c> (runs on every player, host and clients) reads the title and
 /// description from <c>GameData.Main.GlobalLocalisation.PopupTextLocalisation.Text[PopupType.RestartRestaurantAfterFailure]</c>;
 /// that dictionary is rebuilt by <c>PopupTextLocalisation.Localise</c> on every language change.
-/// While softcore applies (host: own option; client: the host's pushed value) the entry holds the mod's
+/// While softcore applies (<see cref="GameModeRules.Current"/>: the host's setting, on clients from Core's cfg.snapshot) the entry holds the mod's
 /// text in the game language, otherwise the vanilla entry is put back. No Harmony: when the dictionary
 /// or the vanilla entry is missing (game update) this logs once and leaves the vanilla text alone.
 /// The cancel button keeps vanilla's generic "POPUP_CANCEL" text. Runs every frame (a dictionary lookup):
@@ -32,7 +32,7 @@ public static class RetryPopupText
 	private static bool LoggedMissing;
 
 	/// <summary>Mod text per language, built once (no per-frame allocations).</summary>
-	private static readonly Dictionary<PointerL10n.Lang, PopupDetails> ModCache = new Dictionary<PointerL10n.Lang, PopupDetails>();
+	private static readonly Dictionary<QolLang, PopupDetails> ModCache = new Dictionary<QolLang, PopupDetails>();
 
 	/// <summary>The vanilla text of the current language (self-test), if known.</summary>
 	public static PopupDetails? VanillaText => HasVanilla ? Vanilla : null;
@@ -40,12 +40,12 @@ public static class RetryPopupText
 	/// <summary>False after an exception or when the vanilla entry was not found.</summary>
 	public static bool Working => !Disabled && HasVanilla;
 
-	public static PopupDetails ModText(PointerL10n.Lang lang)
+	public static PopupDetails ModText(QolLang lang)
 	{
 		return new PopupDetails
 		{
-			Title = PointerL10n.T("softcoreRetryTitle", lang),
-			Description = PointerL10n.T("softcoreRetryBody", lang)
+			Title = QolText.T("gameMode.retry.title", lang),
+			Description = QolText.T("gameMode.retry.body", lang)
 		};
 	}
 
@@ -75,7 +75,7 @@ public static class RetryPopupText
 				if (!HasVanilla && !LoggedMissing)
 				{
 					LoggedMissing = true;
-					Debug.LogWarning("[FreeBuild] Softcore: no popup text for " + Type + "; the retry popup keeps the vanilla text.");
+					Debug.LogWarning("[QoL/GameMode] no popup text for " + Type + "; the retry popup keeps the vanilla text.");
 				}
 			}
 			if (!HasVanilla)
@@ -85,7 +85,7 @@ public static class RetryPopupText
 			PopupDetails want = Vanilla;
 			if (softcore)
 			{
-				PointerL10n.Lang lang = PointerL10n.Current;
+				QolLang lang = QolText.Current;
 				if (!ModCache.TryGetValue(lang, out want))
 				{
 					want = ModCache[lang] = ModText(lang);
@@ -99,7 +99,7 @@ public static class RetryPopupText
 		catch (Exception ex)
 		{
 			Disabled = true;
-			Debug.LogWarning("[FreeBuild] Softcore: retry popup text unavailable, vanilla text kept: " + ex);
+			Debug.LogWarning("[QoL/GameMode] retry popup text unavailable, vanilla text kept: " + ex);
 			try
 			{
 				if (Seen != null && HasVanilla)

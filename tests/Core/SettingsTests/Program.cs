@@ -28,6 +28,16 @@ public static partial class Program
 		Check("migrate.building on -> default, key dropped", !BuilderSettings.WalkThroughWalls.Value && !QolSettings.ExportValues().ContainsKey("builder.collision.building"));
 		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.collision.building"] = false, ["builder.pointer.walkThroughWalls"] = false });
 		Check("migrate.explicit new key wins", !BuilderSettings.WalkThroughWalls.Value);
+		// Batch 3 WP07: the softcore Bool became the game mode choice.
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.softcore.enabled"] = true });
+		Check("migrate.softcore on -> game mode softcore", BuilderSettings.GameMode.Value == "softcore" && QolSettings.IsDirty && !QolSettings.ExportValues().ContainsKey("builder.softcore.enabled") && (string)QolSettings.ExportValues()["builder.gameMode"] == "softcore");
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.softcore.enabled"] = false });
+		Check("migrate.softcore off -> vanilla (default, not stored)", BuilderSettings.GameMode.Value == "vanilla" && QolSettings.IsDirty && !QolSettings.ExportValues().ContainsKey("builder.softcore.enabled") && !QolSettings.ExportValues().ContainsKey("builder.gameMode"));
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.softcore.enabled"] = true, ["builder.gameMode"] = "longrun" });
+		Check("migrate.softcore: stored game mode wins", BuilderSettings.GameMode.Value == "longrun" && !QolSettings.ExportValues().ContainsKey("builder.softcore.enabled"));
+		Check("game mode: penalty row live only in long run", BuilderSettings.LongRunPenalty.D.Requires == "builder.gameMode=longrun" && BuilderSettings.LongRunPenalty.Applies && BuilderSettings.GameMode.Set("softcore") != SetResult.ReadOnly && !BuilderSettings.LongRunPenalty.Applies);
+		Check("game mode: penalty 0-10 step 0.25, host", BuilderSettings.LongRunPenalty.D.Min == 0 && BuilderSettings.LongRunPenalty.D.Max == 10 && Math.Abs(BuilderSettings.LongRunPenalty.D.Step - 0.25) < 1e-9 && BuilderSettings.LongRunPenalty.D.Scope == SettingScope.Host && BuilderSettings.GameMode.D.Scope == SettingScope.Host);
+		Check("game mode: old switch gone", QolSettings.Find("builder.softcore.enabled") == null && QolSettings.Find("builder.gameMode")?.Choices.SequenceEqual(new[] { "vanilla", "softcore", "longrun" }) == true);
 		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.pointer.armLength"] = 3L });
 		Check("migrate.nothing to do = clean", !QolSettings.IsDirty && BuilderSettings.ArmLength.Value == 3);
 	}
@@ -108,7 +118,7 @@ public static partial class Program
 		Check("registry.newer picker options", QolSettings.Find("picker.nightShop.mode")?.Choices.SequenceEqual(new[] { "random", "freePurchase" }) == true
 			&& QolSettings.Find("picker.spawn.doorStack") != null && QolSettings.Find("picker.loadout.enabled") != null);
 		Check("registry.defaults (old mods)", BuilderSettings.Facing.Value && BuilderSettings.ArmLength.Value == 1 && !BuilderSettings.WalkThroughWalls.Value
-			&& BuilderSettings.CentrePlay.Value == "auto" && BuilderSettings.CentreEditor.Value == "map" && BuilderSettings.ManualDayEnd.Value && !BuilderSettings.Softcore.Value
+			&& BuilderSettings.CentrePlay.Value == "auto" && BuilderSettings.CentreEditor.Value == "map" && BuilderSettings.ManualDayEnd.Value && BuilderSettings.GameMode.Value == "vanilla" && BuilderSettings.LongRunPenalty.Value == 0f
 			&& BuilderSettings.LayerFurniture.Value == "ghost" && BuilderSettings.LayerDraft.Value == "compare"
 			&& !PickerSettings.Deleter.Value && PickerSettings.DeleterRefund.Value && PickerSettings.NightShopMode.Value == "random"
 			&& CardsSettings.Mode.Value == "blacklist" && CardsSettings.DayInterval.Value == -1 && Math.Abs(CardsSettings.HoldEnableDisable.Value - 1.5f) < 1e-4 && Math.Abs(CardsSettings.HoldAddRemove.Value - 3f) < 1e-4);
@@ -274,11 +284,11 @@ public static partial class Program
 			return true;
 		});
 		// Host machine: values change, a snapshot goes out.
-		BuilderSettings.Softcore.Set(true);
+		BuilderSettings.GameMode.Set("softcore");
 		BuilderSettings.CollideDoors.Set(true);
 		Check("sync.host change schedules snapshot", SettingsSync.SnapshotPending);
 		string snapshot = SettingsSync.EncodeSnapshot();
-		Check("sync.snapshot has host+shared only", snapshot.Contains("builder.softcore.enabled") && snapshot.Contains("builder.collision.doors") && !snapshot.Contains("builder.pointer.facing") && !snapshot.Contains("general.hotkeys"));
+		Check("sync.snapshot has host+shared only", snapshot.Contains("builder.gameMode") && snapshot.Contains("builder.collision.doors") && !snapshot.Contains("builder.pointer.facing") && !snapshot.Contains("general.hotkeys"));
 		Check("sync.local per-player not in snapshot", !snapshot.Contains("builder.pointer.armLength"));
 
 		// Same process becomes the client: its own values differ from the host's.
@@ -296,12 +306,12 @@ public static partial class Program
 		List<string> changed = new List<string>();
 		QolSettings.Changed += k => changed.Add(k);
 		SettingsSync.ClientReceive(snapshot);
-		Check("sync.client applies host values", BuilderSettings.Softcore.Value && BuilderSettings.CollideDoors.Value && QolSettings.HasHostSnapshot);
-		Check("sync.client own value untouched", !(bool)QolSettings.GetLocal("builder.softcore.enabled"));
-		Check("sync.changed raised", changed.Contains("builder.softcore.enabled") && changed.Contains("builder.collision.doors"));
+		Check("sync.client applies host values", BuilderSettings.GameMode.Value == "softcore" && BuilderSettings.CollideDoors.Value && QolSettings.HasHostSnapshot);
+		Check("sync.client own value untouched", (string)QolSettings.GetLocal("builder.gameMode") == "vanilla");
+		Check("sync.changed raised", changed.Contains("builder.gameMode") && changed.Contains("builder.collision.doors"));
 		Check("sync.old rev ignored", Rev(snapshot) > 0);
 		Check("sync.shared editable", QolSettings.CanEdit("builder.collision.players"));
-		Check("sync.host editable (clientsEdit default on)", QolSettings.CanEdit("builder.softcore.enabled"));
+		Check("sync.host editable (clientsEdit default on)", QolSettings.CanEdit("builder.gameMode"));
 		Check("sync.local stays local", BuilderSettings.ArmLength.Set(4) == SetResult.Changed && sent.Count == 0);
 		Check("sync.client set → request", BuilderSettings.CollidePlayers.Set(true) == SetResult.SentToHost && sent.Count == 1 && sent[0].Contains("cfg.set") && BuilderSettings.CollidePlayers.Value);
 		string request = sent[0];
@@ -311,22 +321,22 @@ public static partial class Program
 		((Dictionary<string, object>)forbid["values"])[QolSettings.ClientsEditKey] = false;
 		forbid["rev"] = 99L;
 		SettingsSync.ClientReceive(MiniJson.Serialize(forbid));
-		Check("sync.read-only host setting", !QolSettings.CanEdit("builder.softcore.enabled") && BuilderSettings.Softcore.Set(false) == SetResult.ReadOnly);
+		Check("sync.read-only host setting", !QolSettings.CanEdit("builder.gameMode") && BuilderSettings.GameMode.Set("vanilla") == SetResult.ReadOnly);
 		Check("sync.shared still editable", QolSettings.CanEdit("cards.mode"));
 		Check("sync.replay ignored", RevApplied(snapshot));
 
 		// Leaving: own values again.
 		SettingsSync.ResetClient();
 		client = false;
-		Check("sync.leave restores own", !BuilderSettings.Softcore.Value && !BuilderSettings.CollideDoors.Value && !BuilderSettings.CollidePlayers.Value);
+		Check("sync.leave restores own", BuilderSettings.GameMode.Value == "vanilla" && !BuilderSettings.CollideDoors.Value && !BuilderSettings.CollidePlayers.Value);
 
 		// Host side of the request.
 		List<string> replies = SettingsSync.HostHandle(request);
 		Check("sync.host applies shared request", replies.Count == 0 && BuilderSettings.CollidePlayers.Value && SettingsSync.SnapshotPending);
 		GeneralSettings.ClientsEdit.Set(false);
-		string hostReq = SettingsSync.EncodeSet("builder.softcore.enabled", true);
+		string hostReq = SettingsSync.EncodeSet("builder.gameMode", "softcore");
 		replies = SettingsSync.HostHandle(hostReq);
-		Check("sync.host refuses host setting", replies.Count == 2 && replies[0].Contains("cfg.reject") && replies[1].Contains("cfg.snapshot") && !BuilderSettings.Softcore.Value);
+		Check("sync.host refuses host setting", replies.Count == 2 && replies[0].Contains("cfg.reject") && replies[1].Contains("cfg.snapshot") && BuilderSettings.GameMode.Value == "vanilla");
 		replies = SettingsSync.HostHandle(SettingsSync.EncodeSet("builder.pointer.armLength", 3L));
 		Check("sync.host refuses local setting", replies.Count == 2 && BuilderSettings.ArmLength.Value != 3);
 		replies = SettingsSync.HostHandle(SettingsSync.EncodeSet("cards.mode", "greylist"));
@@ -346,7 +356,7 @@ public static partial class Program
 	{
 		// The rev-99 snapshot is newer: replaying the old one must not turn client edits back on.
 		SettingsSync.ClientReceive(oldSnapshot);
-		return !QolSettings.CanEdit("builder.softcore.enabled");
+		return !QolSettings.CanEdit("builder.gameMode");
 	}
 
 	/// <summary>"key" → bool parent; "key=v|w" / "key!=v" → every value is a choice of a Choice parent, true/false of a Bool parent, or a number in range.</summary>
@@ -388,7 +398,7 @@ public static partial class Program
 		Check("layout.every section known", SettingsLayout.PageSections.Values.Concat(SettingsLayout.KeySections.Values).Concat(SettingsLayout.ModuleSections.Values).Concat(SettingsLayout.KeyMirrors.Values).Concat(SettingsLayout.ModuleFallback.Values).All(s => SettingsLayout.Sections.Contains(s) && SettingsLayout.Tabs.Contains(SettingsLayout.TabOf(s))));
 		Check("layout.every setting on exactly one page (+ its mirror)", QolSettings.All.Where(d => !d.Hidden).All(d => pagesOf(tree, d.Key) == (SettingsLayout.KeyMirrors.ContainsKey(d.Key) ? 2 : 1)) && QolSettings.Actions.All(a => pagesOf(tree, a.Id) == 1));
 		Check("layout.gameplay sections", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks", "gameplay/extras" }), string.Join(",", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id)));
-		Check("layout.gameplay general = softcore + day end", SettingsTree.SectionShowing(tree, "builder.softcore.enabled") == "gameplay/general" && SettingsTree.SectionShowing(tree, "builder.dayEnd.manual") == "gameplay/general");
+		Check("layout.gameplay general = game mode + long-run penalty + day end", SettingsTree.SectionShowing(tree, "builder.gameMode") == "gameplay/general" && SettingsTree.SectionShowing(tree, "builder.gameMode.longRunPenalty") == "gameplay/general" && SettingsTree.SectionShowing(tree, "builder.dayEnd.manual") == "gameplay/general");
 		Check("layout.gameplay general has the card reroll cost (still a Cards setting)", SettingsTree.SectionShowing(tree, "cards.pick.rerollCost") == "gameplay/general" && QolSettings.Find("cards.pick.rerollCost")?.Module == "cards");
 		Check("layout.start config row order", tree.SelectMany(m => m.Pages).First(p => p.Id == "gameplay/loadout").Rows.OfType<SettingDescriptor>().Select(d => d.Key).Take(3).SequenceEqual(new[] { "picker.loadout.enabled", "picker.loadout.originalFurniture", "picker.loadout.paidBlueprints" }));
 		Check("layout.start config has original furniture + original-price blueprints", SettingsTree.SectionShowing(tree, "picker.loadout.originalFurniture") == "gameplay/loadout" && SettingsTree.SectionShowing(tree, "picker.loadout.paidBlueprints") == "gameplay/loadout" && SettingsTree.SectionShowing(tree, "picker.spawn.originalPrice") == "build/picker");

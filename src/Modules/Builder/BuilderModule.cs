@@ -15,7 +15,7 @@ public static class BuilderModule
 	public static void PostActivate(Mod mod)
 	{
 		FreeBuildService.Register();
-		Softcore.SoftcoreMode.Initialize();
+		GameMode.GameModeRuntime.Initialize();
 		try
 		{
 			Pointer.PointerFeature.Initialize();

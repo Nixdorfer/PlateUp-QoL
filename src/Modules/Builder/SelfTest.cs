@@ -57,8 +57,8 @@ public static class SelfTest
 	/// <summary>Only <c>--freebuild-pointer-selftest</c> was given: offline checks + pointer phase.</summary>
 	public static bool PointerOnly { get; private set; }
 
-	/// <summary><c>--freebuild-softcore-selftest</c>: offline checks + the softcore phase (ends the run).</summary>
-	public static bool SoftcoreOnly { get; private set; }
+	/// <summary><c>--qol-gamemode-selftest</c> (old name <c>--freebuild-softcore-selftest</c>): offline checks + the game mode phase (ends the run).</summary>
+	public static bool GameModeOnly { get; private set; }
 
 	/// <summary>F1 settings checks only (registry, module gate, F1 window, Esc), in the HQ with <c>--freebuild-selftest-startrun</c>. Was the PreferenceSystem options menu phase.</summary>
 	public const string MenuArgument = "--freebuild-menu-selftest";
@@ -86,7 +86,7 @@ public static class SelfTest
 		string[] args = Environment.GetCommandLineArgs();
 		bool full = args.Contains(Argument);
 		bool pointer = args.Contains(PointerArgument);
-		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
+		bool softcore = args.Contains(GameMode.GameModeSelfTest.Argument) || args.Contains(GameMode.GameModeSelfTest.OldArgument);
 		bool menu = args.Contains(MenuArgument);
 		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
 		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
@@ -99,7 +99,7 @@ public static class SelfTest
 		}
 		Enabled = true;
 		PointerOnly = pointer && !full;
-		SoftcoreOnly = softcore && !full && !pointer;
+		GameModeOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
 		SwapOnly = swap && !full && !pointer && !softcore && !menu;
 		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
@@ -112,7 +112,7 @@ public static class SelfTest
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (GameModeOnly ? " (game mode sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -943,7 +943,7 @@ public class SelfTestRunner : MonoBehaviour
 		List<string> missingMessages = L10n.MissingTranslations();
 		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
 		Pointer.PointerSelfTest.PureChecks();
-		Softcore.SoftcoreSelfTest.PureChecks();
+		GameMode.GameModeSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
 		ItemSwap.ItemSwapSelfTest.PureChecks();
@@ -996,9 +996,9 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Finish();
 			yield break;
 		}
-		if (SelfTest.SoftcoreOnly)
+		if (SelfTest.GameModeOnly)
 		{
-			yield return new Softcore.SoftcoreSelfTest().Run();
+			yield return new GameMode.GameModeSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}

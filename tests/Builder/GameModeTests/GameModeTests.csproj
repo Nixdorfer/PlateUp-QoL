@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Offline tests for the pure softcore logic (no Unity / game references). Run: dotnet run -->
+  <!-- Offline tests for the pure game mode logic (vanilla / softcore / long run; no Unity / game references). Run: dotnet run -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -8,6 +8,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\src\Modules\Builder\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\GameMode\GameModeRules.cs" Link="GameModeRules.cs" />
   </ItemGroup>
 </Project>
