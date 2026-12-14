@@ -1,0 +1,34 @@
+SELFTEST START models 2026-12-14T22:50:13 dir=D:/Proj/PlateUp/_wt/qol-b3-wp04/models
+PASS materials.whitelist-resolves | 41/41 found
+PASS refs.GrabberRotatable | 11 renderers, bounds (-0.459, 0, -0.634)..(0.274, 0.491, 0.216)
+PASS refs.GrabberSmart | 7 renderers, bounds (-0.274, 0, -0.576)..(0.363, 0.802, 0.499)
+PASS refs.OrderingTerminal | 4 renderers, bounds (-0.5, 0.022, -0.541)..(0.5, 0.821, 0.5)
+INFO counter candidates: Countertop=-1248669347, Counter - Weak Starting=1521405905
+PASS refs.Counter | 5 renderers, bounds (-0.5, 0.03, -0.581)..(0.5, 0.493, 0.5)
+PASS refs.Customer | 2 renderers, bounds (-0.661, 0.055, -0.21)..(0.822, 1.197, 0.21)
+PASS axis.front-view-unity-plus-x-on-left | red post (Unity +X) mean x 0.285 over 639 px, materials missing 0
+PASS axis.top-view-front-nose-up | blue nose (Unity +Z) mean y 0.838 over 145 px
+PASS axis.mesh-bounds | bounds (-0.4, 0, -0.4)..(0.4, 1, 0.5)
+PASS model.smart_corner_stripe.materials-vanilla | 2 submeshes: Plastic - Yellow, Metal Dark
+PASS model.smart_corner_stripe.triangles | 288 <= 300
+PASS model.smart_corner_stripe.bounds | (-0.3, 0.365, -0.519)..(0.248, 0.559, -0.182) in (-0.32, 0.2, -0.56)..(0.32, 0.66, 0)
+PASS model.smart_corner_stripe.renders | coverage 4.528 %
+PASS model.takeout_shelf.materials-vanilla | 5 submeshes: Plastic - Black, Metal Dark, Metal, Wood - Default, Plastic - Yellow
+PASS model.takeout_shelf.triangles | 1964 <= 2000
+PASS model.takeout_shelf.bounds | (-0.5, 0, -0.25)..(0.5, 1.4, 0.25) in (-0.5, 0, -0.25)..(0.5, 1.4, 0.25)
+PASS model.takeout_shelf.renders | coverage 37.301 %
+PASS model.takeout_rider.materials-vanilla | 6 submeshes: Plastic - Black Dark, Metal- Shiny, Plastic - Black, Plastic - Yellow, Clothing Black, Clothing Hard Hat Yellow
+PASS model.takeout_rider.triangles | 2480 <= 2500
+PASS model.takeout_rider.bounds | (-0.184, 0, -0.438)..(0.184, 1.097, 0.444) in (-0.19, 0, -0.45)..(0.19, 1.15, 0.45)
+PASS model.takeout_rider.renders | coverage 18.861 %
+PASS model.sushi_console_topper.materials-vanilla | 5 submeshes: Plastic - White, Plastic - Blue, Plastic - Yellow, Plastic - Red, Plastic - Orange
+PASS model.sushi_console_topper.triangles | 792 <= 800
+PASS model.sushi_console_topper.bounds | (-0.175, 0, -0.175)..(0.175, 0.13, 0.175) in (-0.18, 0, -0.18)..(0.18, 0.25, 0.18)
+PASS model.sushi_console_topper.renders | coverage 23.314 %
+PASS fit.stripe-hugs-input-belt | stripe (-0.3, 0.365, -0.519)..(0.248, 0.559, -0.182) vs input belt (-0.22, 0.28, -0.499)..(0.226, 0.483, -0.139) (proud 0.022), corner top 0.491
+PASS fit.topper-sits-on-terminal | topperRoot (0, 0.821, 0.01), topper (-0.175, 0, -0.175)..(0.175, 0.13, 0.175) on screen box (-0.343, 0.491, -0.172)..(0.343, 0.821, 0.191)
+PASS fit.rider-height-vs-customer | rider height 1.097 / customer 1.142 = 0.961 (customer width 1.484)
+PASS fit.shelf-riders | 4 riders placed at the rider anchors
+PASS fit.shelf-riders-clear-of-shelf | rider nose z 0.462 > shelf street face 0.25
+INFO counter top 0.493, shelf slot heights 0.15, 0.15, 0.64, 0.64
+SELFTEST DONE pass=30 fail=0

@@ -28,6 +28,7 @@ public class Main : BaseMod
 		Core.Settings.Runtime.QolSettingsBindings.Install();
 		Core.UI.QolUiHost.Ensure();
 		Sushi.Geometry.Game.SushiGeoSelfTest.StartIfRequested();
+		Core.Models.QolModelAssetsSelfTest.StartIfRequested();
 	}
 
 	protected override void OnInitialise()
