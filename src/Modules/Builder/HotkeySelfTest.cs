@@ -191,7 +191,7 @@ internal static class HotkeySelfTest
 		List<string> picker = new List<string>();
 		Application.LogCallback log = delegate(string message, string trace, LogType type)
 		{
-			if (message != null && message.StartsWith("[Dory's Appliance Picker]"))
+			if (message != null && message.Contains("[Dory's Appliance Picker]"))
 			{
 				picker.Add(message);
 			}
