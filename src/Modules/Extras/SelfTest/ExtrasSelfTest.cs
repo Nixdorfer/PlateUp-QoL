@@ -63,6 +63,9 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 	/// <summary>Preferred splittable dish (Beef Wellington - Cooked); any covered one otherwise.</summary>
 	private const int PreferredSplit = 308225594;
 
+	/// <summary>Beans - Cooked: a pot vanilla merges portions back into (AllowSplitMerging).</summary>
+	private const int MergingSplit = 1286433124;
+
 	private static bool _armed;
 
 	private static bool _runnerStarted;
@@ -100,6 +103,12 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 	private readonly List<(Entity e, int kind, Vector2Int tile)> _outside = new List<(Entity, int, Vector2Int)>();
 
 	private Entity _inside;
+
+	private Entity _box;
+
+	private Vector2Int _boxSpot;
+
+	private LimitedItemSourceView _boxSource;
 
 	private Entity _tracker;
 
@@ -358,6 +367,7 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 		yield return PreparePutBack();
 		yield return StartDay();
 		YardDay();
+		yield return CounterDay();
 		yield return PutBackDay();
 		yield return EndOfDayRow();
 		yield return Cleanup();
@@ -440,11 +450,11 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 		foreach ((Entity e, int kind, Vector2Int tile) in _outside)
 		{
 			ApplianceView view = ViewAt(tile);
-			string shown = view != null ? ExtrasLabel.For(view.transform, create: false)?.Shown : null;
+			string shown = view != null ? ExtrasLabel.For(view.transform, create: false, ExtrasLabel.TagObjectName)?.Shown : null;
 			Check("yard.tag." + Name(kind), view != null && shown == YardSaleRules.TagText(_expected[kind]) && shown != "", "view=" + (view != null) + " shown=" + (shown ?? "-") + " want " + YardSaleRules.TagText(_expected[kind]));
 		}
 		ApplianceView insideView = ViewAt(inside.Value);
-		Check("yard.no-tag-inside", insideView != null && string.IsNullOrEmpty(ExtrasLabel.For(insideView.transform, create: false)?.Shown), "inside view=" + (insideView != null));
+		Check("yard.no-tag-inside", insideView != null && string.IsNullOrEmpty(ExtrasLabel.For(insideView.transform, create: false, ExtrasLabel.TagObjectName)?.Shown), "inside view=" + (insideView != null));
 		Vector3 focus = new Vector3((float)_outside.Average(o => o.tile.x), 0f, (float)_outside.Average(o => o.tile.y));
 		yield return Capture("extras_yard_tags", focus, 4f, _outside.Select(o => o.tile).ToArray(), YardSaleTags.TagOffset, IsTagColour);
 		// Hot switches: the module gate, then F1 "yard sale".
@@ -472,7 +482,7 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 	private string TagShown(Vector2Int tile)
 	{
 		ApplianceView v = ViewAt(tile);
-		return v != null ? ExtrasLabel.For(v.transform, create: false)?.Shown : null;
+		return v != null ? ExtrasLabel.For(v.transform, create: false, ExtrasLabel.TagObjectName)?.Shown : null;
 	}
 
 	/// <summary>A blueprint of <paramref name="kind"/> at <paramref name="price"/> seen by the tracker (the real query, minus the view requirement), then removed.</summary>
@@ -574,13 +584,31 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 			Skip("cu.provider-label", "the Breadstick Box view has no LimitedItemSourceView (box view " + (boxView != null) + ")");
 			yield break;
 		}
-		CItemProvider provider = _em.HasComponent<CItemProvider>(box) ? _em.GetComponentData<CItemProvider>(box) : default(CItemProvider);
+		// Vanilla sends Amount 0 at night (boxes drawn empty): no count at night, the real count by day (CounterDay).
 		ExtrasOverlay.Tick();
 		yield return null;
+		string night = ExtrasLabel.For(LabelParentOf(source), create: false)?.Shown;
+		Check("cu.provider-night-hidden", CountUpViews.TracksProvider(source) && string.IsNullOrEmpty(night), "tracked " + CountUpViews.TracksProvider(source) + " shown " + (night ?? "-"));
+		_box = box;
+		_boxSpot = spot.Value;
+		_boxSource = source;
+	}
+
+	/// <summary>Day: the supply box placed at night shows its real count (and switches with the gate).</summary>
+	private IEnumerator CounterDay()
+	{
+		if (_box == Entity.Null || _boxSource == null)
+		{
+			yield break; // skipped at night (no tile / no view)
+		}
+		LimitedItemSourceView source = _boxSource;
+		ExtrasOverlay.Tick();
+		yield return Frames(3);
+		CItemProvider provider = _em.Exists(_box) && _em.HasComponent<CItemProvider>(_box) ? _em.GetComponentData<CItemProvider>(_box) : default(CItemProvider);
 		string label = ExtrasLabel.For(LabelParentOf(source), create: false)?.Shown;
 		string expect = CountUpRules.ShowProvider(provider.Available, provider.Maximum, CountUpViews.HasColourblindLabel(source), colourblindAllowed: false) ? provider.Available.ToString(CultureInfo.InvariantCulture) : null;
-		Check("cu.provider-label", CountUpViews.TracksProvider(source) && label == expect && expect != null, "shown " + (label ?? "-") + " want " + (expect ?? "-") + " (available " + provider.Available + "/" + provider.Maximum + ", colour-blind label " + CountUpViews.HasColourblindLabel(source) + ")");
-		yield return Capture("extras_counts_night", new Vector3(spot.Value.x, 0f, spot.Value.y), 3f, new[] { spot.Value }, CountUpViews.ApplianceOffset, null);
+		Check("cu.provider-label", CountUpViews.TracksProvider(source) && label == expect && expect != null, "shown " + (label ?? "-") + " want " + (expect ?? "-") + " (available " + provider.Available + "/" + provider.Maximum + ", colour-blind label " + CountUpViews.HasColourblindLabel(source) + ", daytime " + (Count(typeof(SIsDayTime)) > 0) + ")");
+		yield return Capture("extras_counts_day", new Vector3(_boxSpot.x, 0f, _boxSpot.y), 3f, new[] { _boxSpot }, CountUpViews.ApplianceOffset, null);
 		QolGate.Extras = false;
 		ExtrasOverlay.Tick();
 		yield return null;
@@ -761,18 +789,23 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 		ExtrasSettings.PutBack?.Set(false);
 		yield return Case("pb.setting-off", counter, source, portion, expectBack: false, null);
 		ExtrasSettings.PutBack?.Set(true);
+		// A portion being processed (vanilla CItemUndergoingProcess, cleared only at night) is refused.
+		yield return Case("pb.refuse.processing", counter, source, portion, expectBack: false, "portion changed",
+			hand => _em.AddComponentData(hand, new CItemUndergoingProcess { Process = 1, Progress = 0.5f }));
+		yield return MergingCase(counter);
 		ClearHand();
 		ItemSwapSettings.TestEnabled = null;
 		RestorePointerHooks();
 	}
 
 	/// <summary>One grab press with <paramref name="handItem"/> in the hand at the counter holding <paramref name="source"/>.</summary>
-	private IEnumerator Case(string name, Entity counter, Entity source, int handItem, bool expectBack, string reason)
+	private IEnumerator Case(string name, Entity counter, Entity source, int handItem, bool expectBack, string reason, Action<Entity> prepareHand = null)
 	{
 		ClearHand();
 		EntityContext ctx = new EntityContext(_em);
 		Entity hand = ctx.CreateItem(handItem);
 		ctx.UpdateHolder(hand, _chef);
+		prepareHand?.Invoke(hand);
 		yield return Frames(3);
 		int before = Remaining(source);
 		int items = ItemCount();
@@ -792,6 +825,39 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 		{
 			Check(name, after == before && inHand == hand && inSlot == source && PutBackInteraction.PutBackCount == count && (reason == null || PutBackInteraction.LastRefusal == reason), detail);
 		}
+	}
+
+	/// <summary>
+	/// A pot that vanilla can merge portions back into (AllowSplitMerging, Beans preferred): with put back on, one grab with a portion
+	/// must give exactly one outcome (+1, hand empty, one item fewer), whichever system takes it - never both.
+	/// </summary>
+	private IEnumerator MergingCase(Entity counter)
+	{
+		Item pot = GameData.Main.Get<Item>().Where(i => i != null && i.AllowSplitMerging && !i.SplitByComponents && i.SplitSubItem != null && i.SplitCount > 1 && i.SplitCount < PutBackRules.EndlessTotal)
+			.OrderBy(i => i.ID == MergingSplit ? 0 : 1).FirstOrDefault();
+		if (pot == null)
+		{
+			Check("pb.merging-dish-single", ok: false, "no item with AllowSplitMerging and a portion");
+			yield break;
+		}
+		Entity source = PutInto(counter, pot.ID);
+		int total = _em.GetComponentData<CSplittableItem>(source).TotalCount;
+		SetRemaining(source, Math.Max(1, total - 2));
+		ClearHand();
+		EntityContext ctx = new EntityContext(_em);
+		Entity hand = ctx.CreateItem(pot.SplitSubItem.ID);
+		ctx.UpdateHolder(hand, _chef);
+		yield return Frames(3);
+		int before = Remaining(source);
+		int items = ItemCount();
+		int count = PutBackInteraction.PutBackCount;
+		yield return PressGrab();
+		yield return Frames(2);
+		int after = Remaining(source);
+		Entity inHand = Held(_chef);
+		Entity inSlot = Held(counter);
+		Check("pb.merging-dish-single", after == before + 1 && inHand == Entity.Null && !_em.Exists(hand) && inSlot == source && ItemCount() == items - 1,
+			pot.name + ": remaining " + before + "->" + after + " items " + items + "->" + ItemCount() + " hand " + ItemName(inHand) + " slot " + ItemName(inSlot) + " put backs +" + (PutBackInteraction.PutBackCount - count) + " refusal " + (PutBackInteraction.LastRefusal ?? "-"));
 	}
 
 	private IEnumerator PortionLabel(Entity source, Item dish, Vector2Int spot)

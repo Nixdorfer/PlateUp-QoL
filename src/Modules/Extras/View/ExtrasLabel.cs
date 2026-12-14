@@ -11,7 +11,11 @@ namespace PlateUpQoL.Extras.View;
 /// </summary>
 public sealed class ExtrasLabel : MonoBehaviour
 {
+	/// <summary>Child object of a counter (supply left, bin space).</summary>
 	public const string ObjectName = "PlateUpQoL count";
+
+	/// <summary>Child object of a yard sale price tag: its own object, so the 4 Hz tag scan never touches a counter.</summary>
+	public const string TagObjectName = "PlateUpQoL tag";
 
 	private TextMeshPro _text;
 
@@ -55,14 +59,14 @@ public sealed class ExtrasLabel : MonoBehaviour
 		return _font;
 	}
 
-	/// <summary>The label under <paramref name="parent"/> (made on first use when <paramref name="create"/>).</summary>
-	public static ExtrasLabel For(Transform parent, bool create)
+	/// <summary>The label <paramref name="name"/> under <paramref name="parent"/> (made on first use when <paramref name="create"/>).</summary>
+	public static ExtrasLabel For(Transform parent, bool create, string name = ObjectName)
 	{
 		if (parent == null)
 		{
 			return null;
 		}
-		Transform t = parent.Find(ObjectName);
+		Transform t = parent.Find(name);
 		if (t != null)
 		{
 			return t.GetComponent<ExtrasLabel>();
@@ -71,7 +75,7 @@ public sealed class ExtrasLabel : MonoBehaviour
 		{
 			return null;
 		}
-		GameObject go = new GameObject(ObjectName);
+		GameObject go = new GameObject(name);
 		go.transform.SetParent(parent, worldPositionStays: false);
 		ExtrasLabel label = go.AddComponent<ExtrasLabel>();
 		label._text = go.AddComponent<TextMeshPro>();

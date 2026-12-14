@@ -53,6 +53,11 @@ public static class CountUpViews
 
 	private static bool _loggedError;
 
+	/// <summary>Portion records written since the last sweep of destroyed item views.</summary>
+	private static int _splitWrites;
+
+	private const int SplitSweepEvery = 256;
+
 	public static readonly Color CountColour = new Color(1f, 1f, 1f, 1f);
 
 	/// <summary>Offset of a supply / bin number above the appliance (world).</summary>
@@ -129,6 +134,11 @@ public static class CountUpViews
 			}
 			// Remembered while switched off too, so switching on shows the counts at once (nothing is drawn while off).
 			Splits[item] = new SplitState { Remaining = data.Remaining, Total = data.Total, SubItem = data.ItemType };
+			if (++_splitWrites >= SplitSweepEvery)
+			{
+				_splitWrites = 0;
+				SweepSplits();
+			}
 			if (gateOpen)
 			{
 				DrawItem(item);
@@ -154,6 +164,26 @@ public static class CountUpViews
 				DrawItem(view);
 			}
 		});
+	}
+
+	/// <summary>Forgets destroyed item views (pots, pies... come and go all day; Unity fake-null keys).</summary>
+	internal static void SweepSplits()
+	{
+		List<ItemView> dead = null;
+		foreach (ItemView v in Splits.Keys)
+		{
+			if (v == null)
+			{
+				(dead ??= new List<ItemView>()).Add(v);
+			}
+		}
+		if (dead != null)
+		{
+			foreach (ItemView v in dead)
+			{
+				Splits.Remove(v);
+			}
+		}
 	}
 
 	/// <summary>The count shown for an item view now ("" = none), from the remembered portions and the item data.</summary>
@@ -308,6 +338,10 @@ public static class CountUpViews
 		if (!QolGate.Extras || !ExtrasSettings.CountProvidersOn || view == null || !Providers.TryGetValue(view, out int amount))
 		{
 			return "";
+		}
+		if (GameInfo.IsPreparationTime)
+		{
+			return ""; // vanilla sends Amount 0 at night (the box is drawn empty): no real count to show
 		}
 		bool colourblind = HasColourblindLabel(view);
 		if (!CountUpRules.ShowProvider(amount, MaximumOf(ApplianceIdOf(view)), colourblind, ExtrasSettings.ColorblindProvidersOn))

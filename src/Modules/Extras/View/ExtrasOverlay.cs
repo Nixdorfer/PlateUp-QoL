@@ -1,4 +1,5 @@
 using System;
+using Kitchen;
 using PlateUpQoL.Core;
 using PlateUpQoL.Core.Settings.Registry;
 using PlateUpQoL.Core.UI;
@@ -59,7 +60,7 @@ public sealed class ExtrasOverlay : MonoBehaviour
 	public static string Signature()
 	{
 		return (QolGate.Extras ? "1" : "0") + (ExtrasSettings.CountSplitsOn ? "1" : "0") + (ExtrasSettings.CountProvidersOn ? "1" : "0") + (ExtrasSettings.CountBinsOn ? "1" : "0")
-			+ (ExtrasSettings.HideInfiniteOn ? "1" : "0") + (ExtrasSettings.ColorblindProvidersOn ? "1" : "0");
+			+ (ExtrasSettings.HideInfiniteOn ? "1" : "0") + (ExtrasSettings.ColorblindProvidersOn ? "1" : "0") + (GameInfo.IsPreparationTime ? "n" : "d");
 	}
 
 	private void Update()

@@ -120,7 +120,7 @@ public static class YardSaleTags
 		foreach (ApplianceView view in UnityEngine.Object.FindObjectsOfType<ApplianceView>())
 		{
 			string tag = TagFor(view);
-			ExtrasLabel label = ExtrasLabel.For(view.transform, tag.Length > 0);
+			ExtrasLabel label = ExtrasLabel.For(view.transform, tag.Length > 0, ExtrasLabel.TagObjectName);
 			if (label == null)
 			{
 				continue;
@@ -135,7 +135,7 @@ public static class YardSaleTags
 		{
 			if (v != null && !now.Contains(v))
 			{
-				ExtrasLabel.For(v.transform, create: false)?.Hide();
+				ExtrasLabel.For(v.transform, create: false, ExtrasLabel.TagObjectName)?.Hide();
 			}
 		}
 		Tagged.Clear();
@@ -148,7 +148,7 @@ public static class YardSaleTags
 		{
 			if (v != null)
 			{
-				ExtrasLabel.For(v.transform, create: false)?.Hide();
+				ExtrasLabel.For(v.transform, create: false, ExtrasLabel.TagObjectName)?.Hide();
 			}
 		}
 		Tagged.Clear();
