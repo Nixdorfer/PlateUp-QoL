@@ -10,6 +10,7 @@ internal static class BeginRestaurant_Patch
 	[HarmonyPostfix]
 	private static void OnUpdate_Postfix()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		BeginRestaurantPatchController.ApplyAutoAddCards();
 	}
 }

@@ -11,6 +11,11 @@ internal static class CreateCardSetsFromSetting_Patch
 	[HarmonyPrefix]
 	public static bool OnUpdate_Prefix(ref CardsManagerStartingCardController.StartingUnlockData __state)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards)
+		{
+			__state = null;
+			return true;
+		}
 		CardsManagerStartingCardController.StartingUnlockData output = CardsManagerStartingCardController.Output;
 		__state = null;
 		if (output != null)
@@ -44,6 +49,7 @@ internal static class CreateCardSetsFromSetting_Patch
 	[HarmonyPostfix]
 	public static void OnUpdate_Postfix(ref CardsManagerStartingCardController.StartingUnlockData __state)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		if (__state != null)
 		{
 			__state.RestaurantSetting.StartingUnlock = __state.StartingUnlock;

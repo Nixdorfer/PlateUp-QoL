@@ -10,6 +10,11 @@ internal static class UnlockConditionRegular_Patch
 	[HarmonyPrefix]
 	private static bool ShouldProvide_Prefix(ref int __state, ref int ___DayInterval)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards)
+		{
+			__state = -1;
+			return true;
+		}
 		int num = CardsModule.PrefManager.Get<int>("CardDayInterval");
 		__state = -1;
 		if (num < 0)
@@ -29,6 +34,7 @@ internal static class UnlockConditionRegular_Patch
 	[HarmonyPostfix]
 	private static void ShouldProvide_Postfix(ref int __state, ref int ___DayInterval)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		if (__state != -1)
 		{
 			___DayInterval = __state;

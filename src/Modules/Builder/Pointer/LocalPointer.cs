@@ -31,6 +31,7 @@ public static class LocalPlayers
 
 	public static void Postfix(PlayerView __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		Views.Add(__instance);
 	}
 

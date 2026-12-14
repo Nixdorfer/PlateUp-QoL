@@ -65,6 +65,7 @@ public static class FacingPatch
 
 	public static bool Prefix(PlayerWalkingComponent __instance, bool __0, int __1, CInputData __2, float __3, float __4)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		bool isMyPlayer = __0;
 		int playerId = __1;
 		if (Broken || !isMyPlayer || __2.IsCaptured || !LocalPointer.TryGetFacingTarget(playerId, out var target))

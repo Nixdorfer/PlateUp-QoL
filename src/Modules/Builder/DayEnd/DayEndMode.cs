@@ -75,6 +75,7 @@ public static class DayEndMode
 	/// <summary>Host's <c>AdvanceTime</c>: false = skipped this frame (the day is closed).</summary>
 	public static bool AdvanceTimePrefix(AdvanceTime __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		try
 		{
 			DayEndHoldSystem hold = __instance.World.GetExistingSystem<DayEndHoldSystem>();

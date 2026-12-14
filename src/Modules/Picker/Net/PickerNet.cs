@@ -31,20 +31,14 @@ public struct SPickerChannel : IComponentData, IModComponent
 
 public static class PickerNet
 {
-	public const string Key = "PlateUpQoL.Picker.Channel.v1";
+	public const string Key = global::PlateUpQoL.Core.Net.QolChannels.PickerKey;
 
-	public static readonly ViewType ChannelViewType = (ViewType)StableId(Key);
+	public static readonly ViewType ChannelViewType = (ViewType)global::PlateUpQoL.Core.Net.QolChannels.Picker;
 
-	/// <summary>FNV-1a, forced into a high range so it can't collide with vanilla ViewType values.</summary>
+	/// <summary>See <see cref="global::PlateUpQoL.Core.Net.QolChannels.StableId" />.</summary>
 	public static int StableId(string s)
 	{
-		uint hash = 2166136261u;
-		foreach (char c in s)
-		{
-			hash ^= c;
-			hash *= 16777619;
-		}
-		return (int)(hash | 0x40000000u);
+		return global::PlateUpQoL.Core.Net.QolChannels.StableId(s);
 	}
 
 	/// <summary>Only server-mode worlds (host or single player) run the simulation and have a PlayerManager.</summary>
@@ -105,6 +99,7 @@ internal static class PickerChannelPrefabPatch
 	private static GameObject _prefab;
 
 	[HarmonyPrefix]
+	[global::PlateUpQoL.Core.QolGateExempt("Network compat: only supplies the prefab for this mod's own channel ViewType (vanilla has none for it); no-op for every vanilla ViewType.")]
 	private static bool Prefix(ViewType view_type, ref GameObject __result)
 	{
 		if (view_type != PickerNet.ChannelViewType)

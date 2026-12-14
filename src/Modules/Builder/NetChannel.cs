@@ -26,11 +26,11 @@ namespace PlateUpQoL.Builder;
 /// </summary>
 public static class NetChannel
 {
-	public const string Key = "PlateUpQoL.Builder.Channel.v1";
+	public const string Key = global::PlateUpQoL.Core.Net.QolChannels.BuilderKey;
 
 	public const float ReplyTimeout = 15f;
 
-	public static readonly ViewType ViewType = (ViewType)StableId(Key);
+	public static readonly ViewType ViewType = (ViewType)global::PlateUpQoL.Core.Net.QolChannels.Builder;
 
 	/// <summary>Random per process; identifies this game instance as the sender of requests.</summary>
 	public static readonly string LocalSender = Guid.NewGuid().ToString("N").Substring(0, 12);
@@ -55,20 +55,6 @@ public static class NetChannel
 
 	/// <summary>True when requests can be delivered (authority, or the host's channel view exists).</summary>
 	public static bool Connected => IsAuthority || ChannelView.Current != null;
-
-	private static int StableId(string s)
-	{
-		unchecked
-		{
-			uint h = 2166136261u;
-			foreach (char c in s)
-			{
-				h ^= c;
-				h *= 16777619u;
-			}
-			return (int)((h & 0x3FFFFFFFu) | 0x40000000u);
-		}
-	}
 
 	/// <summary>
 	/// Mod assemblies are loaded from bytes; make sure the HandleType's assembly-qualified name
@@ -962,6 +948,7 @@ public static class ChannelPrefabPatch
 {
 	private static GameObject Template;
 
+	[global::PlateUpQoL.Core.QolGateExempt("Save/network compat: only supplies the prefab for this mod's own channel ViewType (vanilla has none for it); no-op for every vanilla ViewType.")]
 	public static bool Prefix(ViewType view_type, ref GameObject __result)
 	{
 		if (view_type != NetChannel.ViewType)

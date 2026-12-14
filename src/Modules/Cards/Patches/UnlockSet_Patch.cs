@@ -30,6 +30,7 @@ internal class UnlockSet_Patch
 	[HarmonyPostfix]
 	private static void UnlockSet_GetCardSet_Postfix(ref IEnumerable<Unlock> __result, UnlockRequest request)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		RunGetCardSet(ref __result, request);
 	}
 

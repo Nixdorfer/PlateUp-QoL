@@ -45,6 +45,7 @@ internal sealed class ItemSwapSelfTest
 
 		private static void Postfix(ComponentSystemBase __instance)
 		{
+			if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 			if (!ForceItemsMode)
 			{
 				return;

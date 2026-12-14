@@ -515,6 +515,7 @@ public static class DoorSpringPatch
 {
 	public static void Postfix(DoorController __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		DoorSwing.OnVanillaSpring(__instance);
 	}
 }
