@@ -26,6 +26,7 @@ public static class QolSettingsBindings
 		Push();
 		QolSettings.Changed += _ => Push();
 		Windows();
+		Openers();
 		Actions();
 	}
 
@@ -91,6 +92,15 @@ public static class QolSettingsBindings
 			// The window that just closed blocks game input for a few frames: the editor would refuse with "close menus".
 			() => !global::PlateUpQoL.Builder.CameraControl.UiBlockers.OtherUiOpen());
 		QolExclusiveWindows.RegisterBlocker("nightShop", () => global::PlateUpQoL.Picker.FreeBuy.FreeBuyWindow.IsOpen);
+	}
+
+	/// <summary>"Open" buttons of the module rows (F1 → System → Modules): the same routines the hotkeys call.</summary>
+	private static void Openers()
+	{
+		QolModuleWindows.Register("builder", QolAction.Editor, () => global::PlateUpQoL.Builder.EditMode.RequestEnter(), () => global::PlateUpQoL.Builder.EditMode.IsActive, () => (BuilderSettings.Editor?.On ?? true) && Kitchen.GameInfo.CurrentScene == Kitchen.SceneType.Kitchen);
+		QolModuleWindows.Register("picker", QolAction.Picker, () => global::PlateUpQoL.Picker.ApplianceGUI.Instance.SetOpen(true), () => global::PlateUpQoL.Picker.ApplianceGUI.IsOpen, () => (PickerSettings.Window?.On ?? true) && global::PlateUpQoL.Picker.ApplianceGUI.Instance != null);
+		QolModuleWindows.Register("cards", QolAction.Cards, () => global::PlateUpQoL.Cards.CardsModal.Open(null), () => global::PlateUpQoL.Cards.CardsModal.IsOpen, () => CardsSettings.Window?.On ?? true);
+		QolModuleWindows.Register("desks", QolAction.Desks, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance.Open(), () => global::PlateUpQoL.Desks.UI.DeskWindow.IsOpen, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance != null && global::PlateUpQoL.Desks.DesksModule.Active);
 	}
 
 	private static void Actions()

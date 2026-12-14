@@ -94,7 +94,7 @@ internal static class HotkeySelfTest
 	}
 
 	/// <summary>Real press: key down for a few frames, then all keys up.</summary>
-	private static IEnumerator Press(Key key)
+	internal static IEnumerator Press(Key key)
 	{
 		Keyboard kb = Keyboard.current;
 		if (kb == null)
@@ -331,7 +331,7 @@ internal static class HotkeySelfTest
 		yield return F1("kitchen-night-after-host-loss");
 	}
 
-	private static void ForceClose(string name)
+	internal static void ForceClose(string name)
 	{
 		try
 		{
@@ -357,7 +357,7 @@ internal static class HotkeySelfTest
 		}
 	}
 
-	private static IEnumerator StartRestaurant(SelfTestRunner runner)
+	internal static IEnumerator StartRestaurant(SelfTestRunner runner)
 	{
 		IEnumerator routine = null;
 		try
@@ -384,7 +384,7 @@ internal static class HotkeySelfTest
 	}
 
 	/// <summary>Renders the main camera with the sheet's canvas on it and without; fraction of pixels the sheet changed. Saves the PNG.</summary>
-	private static float Render(Canvas canvas, string path)
+	internal static float Render(Canvas canvas, string path)
 	{
 		Camera cam = Camera.main ?? Camera.allCameras.OrderByDescending(c => c.depth).FirstOrDefault();
 		if (cam == null)

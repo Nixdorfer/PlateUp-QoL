@@ -412,12 +412,45 @@ public static class QolSettings
 
 	// ------------------------------------------------------------------ persistence (pure part of SettingsStore)
 
+	/// <summary>
+	/// Keys of older settings.json files that were removed or renamed: old key → (new key, new value from the old
+	/// value; null = nothing to carry over). Applied on load when the new key is not stored yet; the old key is
+	/// dropped (and the file rewritten), so a later reset of the new key stays reset.
+	/// </summary>
+	public static readonly Dictionary<string, (string newKey, Func<object, object> convert)> Migrations = new Dictionary<string, (string, Func<object, object>)>(StringComparer.Ordinal)
+	{
+		// 2026-12-14: the shared "walls & appliances collide" toggle overlapped with walk through walls and was removed;
+		// someone who had switched building collision off walks through walls now.
+		["builder.collision.building"] = ("builder.pointer.walkThroughWalls", old => old is bool b && !b ? (object)true : null)
+	};
+
 	/// <summary>Replaces the local table with a file's "values" object. Known keys are coerced (bad ones dropped), unknown ones kept.</summary>
 	public static void LoadValues(IDictionary<string, object> values)
 	{
 		Dictionary<string, object> before = Ordered.ToDictionary(d => d.Key, d => Get(d.Key));
 		Local.Clear();
 		Unknown.Clear();
+		bool migrated = false;
+		if (values != null && values.Keys.Any(Migrations.ContainsKey))
+		{
+			Dictionary<string, object> copy = new Dictionary<string, object>(values, StringComparer.Ordinal);
+			foreach (KeyValuePair<string, (string newKey, Func<object, object> convert)> m in Migrations)
+			{
+				if (!copy.TryGetValue(m.Key, out object old) || Find(m.Key) != null)
+				{
+					continue;
+				}
+				copy.Remove(m.Key);
+				migrated = true;
+				object now = m.Value.convert(old);
+				if (now != null && !copy.ContainsKey(m.Value.newKey))
+				{
+					copy[m.Value.newKey] = now;
+				}
+				Log?.Invoke("settings.json: migrated " + m.Key + " -> " + m.Value.newKey + (now != null ? " = " + now : " (default)"));
+			}
+			values = copy;
+		}
 		if (values != null)
 		{
 			foreach (KeyValuePair<string, object> kv in values)
@@ -437,7 +470,7 @@ public static class QolSettings
 				}
 			}
 		}
-		IsDirty = false;
+		IsDirty = migrated;
 		RaiseDiff(before);
 	}
 

@@ -711,6 +711,9 @@ public static class CraneHost
 
 	public static int AutoEntered;
 
+	/// <summary>Preparation phases a player started as the chef because its own setting is off (self-test).</summary>
+	public static int AutoSkipped;
+
 	public static int ToggledByRequest;
 
 	public static int LeftByReady;
@@ -836,11 +839,20 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 			Entity e = entities[i];
 			int id = players[i].ID;
 			bool crane = Has<CIsCraneMode>(e);
-			if (CraneHost.Auto.ShouldEnter(id, prep, day) && !crane && (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BuildModeAutoEnter?.On ?? true))
+			// Per player (user 2026-12-14): the player's own "start preparation in build mode", reported by its game
+			// instance (CraneAutoPref); decided once per phase, after its value arrived (or a short grace: default on).
+			if (CraneHost.Auto.Pending(id, prep, day) && CraneAutoPref.Decide(id) is bool wants && CraneHost.Auto.ShouldEnter(id, prep, day))
 			{
-				Set<CIsCraneMode>(e);
-				crane = true;
-				CraneHost.AutoEntered++;
+				if (wants && !crane)
+				{
+					Set<CIsCraneMode>(e);
+					crane = true;
+					CraneHost.AutoEntered++;
+				}
+				else if (!wants)
+				{
+					CraneHost.AutoSkipped++;
+				}
 			}
 			foreach (int t in toggles)
 			{

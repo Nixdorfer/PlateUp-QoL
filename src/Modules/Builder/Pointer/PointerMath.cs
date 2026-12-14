@@ -16,9 +16,10 @@ public static class PointerMath
 
 	public const int MaxArm = 10;
 
-	public const float MinZoom = 0.4f;
+	/// <summary>Default wheel zoom range (user 2026-12-14: closest 0.5×, farthest 2×; was 0.4–2.2).</summary>
+	public const float MinZoom = 0.5f;
 
-	public const float MaxZoom = 2.2f;
+	public const float MaxZoom = 2f;
 
 	/// <summary>Zoom range of the mouse wheel in play (F1 → Builder → Camera; set by the settings binding).</summary>
 	public static float WheelMinZoom = MinZoom;

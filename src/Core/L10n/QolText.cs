@@ -150,7 +150,7 @@ public static partial class QolText
 		Add("page.picker/deleter", "Deleter", "删除区");
 		Add("page.picker/loadout", "Starting loadout", "开局配置");
 		Add("page.picker/nightShop", "Night shop", "夜间商店");
-		Add("page.cards", "Cards", "卡片");
+		Add("page.cards", "Cards", "卡片设置");
 		Add("page.cards/rules", "Mode & rules", "模式与规则");
 		Add("page.cards/window", "Cards window (F7)", "卡片窗口（F7）");
 		Add("page.cards/hold", "Hold times", "按住时长");
@@ -160,5 +160,28 @@ public static partial class QolText
 		Add("page.desks/upgrade", "Upgrade choice", "升级选择");
 		Add("page.desks/types", "Desk types", "桌子种类");
 		Add("page.desks/net", "Multiplayer", "联机");
+		Add("ui.openWindow", "Open", "打开界面");
+
+		// F1 layout (SettingsLayout, user 2026-12-14): tabs and their sections.
+		Add("page.system", "System", "系统设置");
+		Add("page.gameplay", "Gameplay", "游戏玩法");
+		Add("page.character", "Character", "人物设置");
+		Add("page.build", "Building", "建造设置");
+		Add("page.system/modules", "Modules", "模块");
+		Add("page.system/hotkeys", "Hotkeys", "热键");
+		Add("page.system/ui", "Interface", "界面");
+		Add("page.system/net", "Multiplayer", "联机");
+		Add("page.system/maintenance", "Maintenance", "维护");
+		Add("page.gameplay/general", "General", "通用");
+		Add("page.gameplay/nightShop", "Night shop", "夜间商店");
+		Add("page.gameplay/loadout", "Start configuration", "开局配置");
+		Add("page.gameplay/desks", "Desks", "桌子");
+		Add("page.character/pointer", "Pointer & interaction", "指针与交互");
+		Add("page.character/collision", "Collisions", "碰撞");
+		Add("page.character/camera", "Camera", "镜头");
+		Add("page.build/buildMode", "Build mode", "建造模式");
+		Add("page.build/editor", "Layout editor (F8)", "布局编辑器（F8）");
+		Add("page.build/picker", "Appliance picker (F6)", "家具选择器（F6）");
+		Add("page.build/deleter", "Deleter", "删除区");
 	}
 }

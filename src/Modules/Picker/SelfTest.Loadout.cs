@@ -33,7 +33,8 @@ public partial class SelfTest
 		HashSet<int> generic = TrimOriginalFurniture.GenericFurniture();
 		_loadoutTable = ApplianceRegistry.Entries.FirstOrDefault((PickerEntry e) => e.Appliance != null && !generic.Contains(e.Id) && e.Appliance.GetProperty<CApplianceTable>(out var t) && !t.IsWaitingTable && t.MaxSeats >= 2);
 		Info("loadout modes: generic furniture = " + string.Join(", ", generic.Select(TrimOriginalFurniture.Name).ToArray()) + "; test table = " + ((_loadoutTable == null) ? "none" : ApplianceRegistry.AssetName(_loadoutTable.Appliance)));
-		Check("loadout modes: defaults (original furniture on, blueprint mode off)", StartingLoadout.OriginalFurniture && !StartingLoadout.IsBlueprint(hob.Id) && !StartingLoadout.IsBlueprint(belt.Id), StartingLoadout.Current.Encode());
+		// Default since 2026-12-14 (user): no original furniture; the switch is also F1 picker.loadout.originalFurniture.
+		Check("loadout modes: defaults (original furniture off, blueprint mode off)", !StartingLoadout.OriginalFurniture && !global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && !StartingLoadout.IsBlueprint(hob.Id) && !StartingLoadout.IsBlueprint(belt.Id), StartingLoadout.Current.Encode());
 		if (_gui != null && ApplianceGUI.IsOpen)
 		{
 			_gui.TestSelect(PickerCategories.StartLoadout);
@@ -43,13 +44,13 @@ public partial class SelfTest
 			Rect clear = _gui.ClearButtonRect;
 			Check("window: \"Original furniture\" button in the Starting loadout header (top right)", _gui.OriginalFurnitureButton != null && _gui.OriginalFurnitureButton.gameObject.activeSelf && original.y < 64f && original.x > 600f, original.ToString());
 			Check("window: header controls do not overlap (search | original furniture | clear | close)", search.xMax < original.xMin && original.xMax < clear.xMin && clear.xMax < 1160f - 60f, search + " " + original + " " + clear);
-			Check("window: \"Original furniture\" shows its state", _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On"), _gui.OriginalFurnitureLabel);
+			Check("window: \"Original furniture\" shows its state", _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off"), _gui.OriginalFurnitureLabel);
 			_gui.OriginalFurnitureButton.onClick.Invoke();
 			_gui.TestUpdateLoadoutHeader();
-			bool offOk = !StartingLoadout.OriginalFurniture && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off") && StartingLoadout.SavedText.Contains("orig:0");
+			bool onOk = StartingLoadout.OriginalFurniture && global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On") && !StartingLoadout.SavedText.Contains("orig:0");
 			_gui.OriginalFurnitureButton.onClick.Invoke();
 			_gui.TestUpdateLoadoutHeader();
-			Check("window: clicking \"Original furniture\" toggles off / on (saved)", offOk && StartingLoadout.OriginalFurniture && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On") && !StartingLoadout.SavedText.Contains("orig:0"), StartingLoadout.SavedText);
+			Check("window: clicking \"Original furniture\" toggles on / off (saved, F1 setting follows)", onOk && !StartingLoadout.OriginalFurniture && !global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off") && StartingLoadout.SavedText.Contains("orig:0"), StartingLoadout.SavedText);
 			ApplianceGUI.Card hobCard = _gui.Cards.FirstOrDefault((ApplianceGUI.Card c) => c.Entry == hob);
 			ApplianceGUI.Card wallCard = (wallpaper == null) ? null : _gui.Cards.FirstOrDefault((ApplianceGUI.Card c) => c.Entry == wallpaper);
 			Check("window: appliance cards in Starting loadout have a blueprint-mode switch, wallpapers / floors none", hobCard != null && hobCard.BlueprintButton != null && hobCard.BlueprintButton.gameObject.activeSelf && hobCard.BlueprintText.text == LoadoutText.T("Blueprint mode: Off") && (wallCard == null || wallCard.BlueprintButton == null));
@@ -315,6 +316,9 @@ public partial class SelfTest
 			Check("original furniture off: generic pieces taken out of the layout before creation", bufferLength == report.Items.Count - removed && removed > 0, bufferLength + " left of " + report.Items.Count + ", " + removed + " removed");
 			Check("original furniture off: no generic counter / sink / table / cabinet created", present.Count == 0, string.Join(" ", present.ToArray()) + ((storageThere.Count > 0) ? (" (HQ storage item opened on a removed piece's tile: " + string.Join(" ", storageThere.ToArray()) + ")") : ""));
 			Check("original furniture off: dish needs and scenery created where the game put them", missing.Count == 0, string.Join(" ", missing.ToArray()));
+			int replaceable = report.Items.Count((FurnitureReport.Item i) => i.Verdict == OriginalFurnitureRules.Verdict.Removed);
+			int handedOut = ProvideStartingLoadout.LastReplacements.Values.Sum();
+			Check("original furniture off: the removed pieces come as " + (ProvideStartingLoadout.Paid ? "original-price" : "free") + " blueprints at the door", handedOut == replaceable && ProvideStartingLoadout.LastReplacements.All((KeyValuePair<int, int> p) => FreeLetters(em, p.Key).Count((ValueTuple<Vector3, int> l) => l.Item2 == (ProvideStartingLoadout.Paid ? GameData.Main.Get<Appliance>(p.Key).PurchaseCost : 0)) >= p.Value), handedOut + "/" + replaceable + ": " + string.Join(", ", ProvideStartingLoadout.LastReplacements.Select((KeyValuePair<int, int> p) => TrimOriginalFurniture.Name(p.Key) + "x" + p.Value + " letters " + FreeLetters(em, p.Key).Count).ToArray()));
 			List<string> tables = report.Items.Where((FurnitureReport.Item i) => i.Verdict == OriginalFurnitureRules.Verdict.Removed && SpawnPlacer.IsTable(i.Appliance)).Select((FurnitureReport.Item i) => Key(i.Position)).ToList();
 			Info("original furniture off: removed tables at " + string.Join(" ", tables.ToArray()));
 		}
@@ -376,7 +380,10 @@ public partial class SelfTest
 			if (StartingLoadout.Local.IsBlueprint(item.Key))
 			{
 				List<(Vector3 position, int price)> letters = FreeLetters(em, item.Key);
-				Check("blueprint mode: " + name + " ×" + item.Value + " as blueprint letters, cost 0", letters.Count == item.Value && letters.All(((Vector3 position, int price) l) => l.price == 0), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position) + "$" + l.price).ToArray()));
+				// Removed original furniture of the same appliance also comes as letters (original furniture off).
+				ProvideStartingLoadout.LastReplacements.TryGetValue(item.Key, out var replaced);
+				int price = ProvideStartingLoadout.Paid ? entry.Appliance.PurchaseCost : 0;
+				Check("blueprint mode: " + name + " ×" + item.Value + (replaced > 0 ? (" (+" + replaced + " replacing original furniture)") : "") + " as blueprint letters, cost " + price, letters.Count == item.Value + replaced && letters.All(((Vector3 position, int price) l) => l.price == price), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position) + "$" + l.price).ToArray()));
 				Check("blueprint mode: " + name + " letters on the game's post tiles (where its own deliveries go)", letters.Count > 0 && letters.All(((Vector3 position, int price) l) => post.Contains(PlacementPlanner.Key(l.position.x, l.position.z))), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position)).ToArray()));
 				Check("blueprint mode: " + name + " not placed in the restaurant", StartingLoadout.LastPlaced.All(((int id, Vector3 position) p) => p.id != item.Key));
 			}

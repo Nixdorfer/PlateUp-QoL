@@ -22,7 +22,8 @@ public static class BuilderSettings
 	/// <summary>PointerOptions.Obstacles; sent with each pointer request.</summary>
 	public static BoolSetting WallsBlockReach;
 
-	/// <summary>PointerOptions.WalkThroughWalls (movement is computed locally).</summary>
+	/// <summary>PointerOptions.WalkThroughWalls (movement is computed locally). F1: Character → Collision (SettingsLayout).
+	/// Took over from the removed shared "builder.collision.building" (a stored false there migrates to true here, QolSettings.Migrations).</summary>
 	public static BoolSetting WalkThroughWalls;
 
 	// ---- builder/itemSwap (ItemSwap/ItemSwapSettings.LocalEnabled)
@@ -51,7 +52,7 @@ public static class BuilderSettings
 	/// <summary>PointerOptions.CameraZoom (mouse wheel).</summary>
 	public static BoolSetting WheelZoom;
 
-	/// <summary>NEW: zoom range of the wheel in play (hard-coded 0.4–2.2×; the editor keeps its own 0.25–2×).</summary>
+	/// <summary>NEW: zoom range of the wheel in play and build mode (user 2026-12-14: 0.5–2×; was 0.4–2.2×; the F8 editor keeps its own 0.25–2× of the fitted height).</summary>
 	public static FloatSetting ZoomMin;
 
 	public static FloatSetting ZoomMax;
@@ -63,7 +64,9 @@ public static class BuilderSettings
 
 	public static BoolSetting CollideDoors;
 
-	public static BoolSetting CollideBuilding;
+	// builder.collision.building ("walls & appliances collide", shared) was removed (user 2026-12-14): it overlapped
+	// with walk through walls. The Building group of CollisionFlags stays on (vanilla) for good.
+	public const string RemovedCollideBuildingKey = "builder.collision.building";
 
 
 	// ---- builder/softcore
@@ -96,7 +99,8 @@ public static class BuilderSettings
 
 	// ---- builder/buildMode (Crane/CraneFeature). Other crane parts (K readies, WASD pan, L ping, no excavator)
 	// stay always on for now: they have no single switch point yet.
-	/// <summary>NEW: every player starts each preparation phase in build mode (CraneModeSystem).</summary>
+	/// <summary>NEW: start each preparation phase in build mode. Per player (user 2026-12-14): every player reports its own
+	/// value to the host (CraneAutoPref, op crane.auto), which applies it to that player in CraneModeSystem.</summary>
 	public static BoolSetting BuildModeAutoEnter;
 
 	/// <summary>NEW: Tab toggles chef / build mode.</summary>
@@ -123,13 +127,12 @@ public static class BuilderSettings
 		AutoCentreHeight = Def.Int("builder.camera.autoCentreHeight", 12, 6, 30, "builder/camera", Local, "builder.camera.playerCentredFeature", "const:12", unit: "unit.tiles");
 		TransitionMs = Def.Int("builder.camera.transitionMs", 100, 0, 500, "builder/camera", Local, legacy: "const:QuickTween.Seconds", step: 25, unit: "unit.ms");
 		WheelZoom = Def.Bool("builder.camera.wheelZoom", true, "builder/camera", Local, legacy: "PS:pointerZoom");
-		ZoomMin = Def.Float("builder.camera.zoomMin", 0.4f, 0.2f, 1f, 0.05f, "builder/camera", Local, "builder.camera.wheelZoom", "const:0.4", "unit.times");
-		ZoomMax = Def.Float("builder.camera.zoomMax", 2.2f, 1f, 4f, 0.1f, "builder/camera", Local, "builder.camera.wheelZoom", "const:2.2", "unit.times");
+		ZoomMin = Def.Float("builder.camera.zoomMin", 0.5f, 0.2f, 1f, 0.05f, "builder/camera", Local, "builder.camera.wheelZoom", "const:0.4", "unit.times");
+		ZoomMax = Def.Float("builder.camera.zoomMax", 2f, 1f, 4f, 0.1f, "builder/camera", Local, "builder.camera.wheelZoom", "const:2.2", "unit.times");
 
 		CollidePlayers = Def.Bool("builder.collision.players", false, "builder/collision", Shared, legacy: "PS:collisionPlayers+PP:FreeBuild.CollisionOwn");
 		CollideCustomers = Def.Bool("builder.collision.customers", false, "builder/collision", Shared, legacy: "PS:collisionCustomers+PP:FreeBuild.CollisionOwn");
 		CollideDoors = Def.Bool("builder.collision.doors", false, "builder/collision", Shared, legacy: "PS:collisionDoors+PP:FreeBuild.CollisionOwn");
-		CollideBuilding = Def.Bool("builder.collision.building", true, "builder/collision", Shared, legacy: "PS:collisionBuilding+PP:FreeBuild.CollisionOwn");
 
 		Softcore = Def.Bool("builder.softcore.enabled", false, "builder/softcore", Host, legacy: "PS:softcoreMode");
 
@@ -142,7 +145,7 @@ public static class BuilderSettings
 		LayerDraft = Def.Choice("builder.editor.layer.draft", "compare", new[] { "original", "compare", "draft" }, "builder/editor", Local, "builder.editor.enabled", "PP:FreeBuild.Layer.Draft(int)");
 		BackupsKeep = Def.Int("builder.editor.backups.keep", 0, 0, 500, "builder/editor", Host, "builder.editor.enabled", step: 10);
 
-		BuildModeAutoEnter = Def.Bool("builder.buildMode.autoEnter", true, "builder/buildMode", Host);
+		BuildModeAutoEnter = Def.Bool("builder.buildMode.autoEnter", true, "builder/buildMode", PerPlayer);
 		BuildModeTab = Def.Bool("builder.buildMode.tabToggle", true, "builder/buildMode", Local);
 
 	}
