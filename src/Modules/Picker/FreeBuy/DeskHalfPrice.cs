@@ -12,15 +12,14 @@ namespace PlateUpQoL.Picker.FreeBuy;
 /// <summary>
 /// Batch 3 C2 (user U6): the blueprint desk (Blueprint Desk: CApplianceDeskIterate + CGrantsExtraBlueprint) keeps its
 /// vanilla day (rotating, Act locks it, locked at night); the letter it hands out at night costs half (rounded up,
-/// duplicator copies too, the random prices card's price too; a free grant stays free) on nights the shop window
-/// replaces the roll (free purchase, the renovation shop's night) with the host setting
-/// <c>picker.nightShop.deskHalfPrice</c> on.
+/// duplicator copies too, the random prices card's price too; a free grant stays free) every night, in any night shop
+/// mode, with the host setting <c>picker.nightShop.deskHalfPrice</c> on.
 /// <para>Hooks: HandleNewShop.OnUpdate Prefix collects tonight's desk grants into a <see cref="DeskHalfPriceLedger" />
 /// (the desks' CGrantsExtraBlueprint with an ID, × (1 + duplicators) when it can be duplicated); while that update runs,
 /// a Prefix on PostHelpers.CreateBlueprintLetter(EntityManager, Vector3, int, float, int, bool) halves the price
 /// multiplier of the ledger's letters. HandleNewShop runs the CGrantsExtraBlueprint loop before any shop request, so the
 /// desks' letters are the first of their appliance in that update. A Finalizer clears the ledger (early return on
-/// blockers, exceptions). Module off / setting off / a roll night: nothing changes (exact vanilla).</para>
+/// blockers, exceptions). Module off / setting off: nothing changes (exact vanilla).</para>
 /// </summary>
 public static class DeskHalfPrice
 {
@@ -42,11 +41,11 @@ public static class DeskHalfPrice
 
 	private static EntityQuery _duplicators;
 
-	/// <summary>Host setting and tonight's rule.</summary>
-	internal static bool Applies(int day)
+	/// <summary>The host setting (user U6: every night, any night shop mode).</summary>
+	internal static bool Applies()
 	{
 		bool setting = Core.Settings.Registry.PickerSettings.NightShopDeskHalfPrice == null || Core.Settings.Registry.PickerSettings.NightShopDeskHalfPrice.On;
-		return FreeBuyRules.DeskHalfPriceApplies(setting, FreeBuyShop.Mode, day, FreeBuyShop.RenovationShop);
+		return FreeBuyRules.DeskHalfPriceApplies(setting);
 	}
 
 	/// <summary>HandleNewShop.OnUpdate is about to run: the ledger of tonight's desk letters (null: none / rule off).</summary>
@@ -74,8 +73,8 @@ public static class DeskHalfPrice
 				}
 				if (ledger == null)
 				{
-					// Only now: a desk has a letter to hand out (the day / rule checks run once per such update).
-					if (!Applies(FreeBuyShop.DayOf(em)))
+					// Only now: a desk has a letter to hand out (the rule check runs once per such update).
+					if (!Applies())
 					{
 						return null;
 					}

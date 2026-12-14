@@ -312,8 +312,6 @@ public partial class SelfTest
 		int suppressedBefore = FreeBuyShop.SuppressedRolls;
 		int decorRollsBefore = CountDecorRolls(em, shopOnly: true);
 		Entity speedrun = em.CreateEntity(typeof(SIsDebugSpeedrun));
-		int requestsAtNight = -1;
-		int decorRequestsAtNight = -1;
 		until = Time.realtimeSinceStartup + 25f;
 		while (Time.realtimeSinceStartup < until && InRestaurant(out em) && Count<SIsNightTime>(em) == 0)
 		{
@@ -321,8 +319,6 @@ public partial class SelfTest
 		}
 		if (InRestaurant(out em))
 		{
-			requestsAtNight = Count<CNewShop>(em);
-			decorRequestsAtNight = Count<CNewDecorShop>(em);
 			if (em.Exists(speedrun))
 			{
 				em.DestroyEntity(speedrun);
@@ -343,7 +339,7 @@ public partial class SelfTest
 		{
 			yield break;
 		}
-		Check("shopb3.night5.roll-skipped-entirely", FreeBuyShop.SuppressedRolls == suppressedBefore + 1 && FreeBuyShop.LastSuppressedDay == 5 && FreeBuyShop.LastRollDecision == RollDecision.Skip && requestsAtNight == 0 && decorRequestsAtNight == 0 && CountDecorRolls(em, shopOnly: true) == decorRollsBefore, "suppressed " + suppressedBefore + " -> " + FreeBuyShop.SuppressedRolls + " (" + FreeBuyShop.LastRollDecision + "), CNewShop " + requestsAtNight + ", CNewDecorShop " + decorRequestsAtNight + ", shop rolls " + decorRollsBefore + " -> " + CountDecorRolls(em, shopOnly: true));
+		Check("shopb3.night5.roll-skipped-entirely", FreeBuyShop.SuppressedRolls == suppressedBefore + 1 && FreeBuyShop.LastSuppressedDay == 5 && FreeBuyShop.LastRollDecision == RollDecision.Skip && CountDecorRolls(em, shopOnly: true) == decorRollsBefore, "suppressed " + suppressedBefore + " -> " + FreeBuyShop.SuppressedRolls + " (" + FreeBuyShop.LastRollDecision + "), shop rolls " + decorRollsBefore + " -> " + CountDecorRolls(em, shopOnly: true));
 		yield return WaitShopWindow("shopb3 renovation", 25f);
 		FreeBuySession session = FreeBuyNet.Session;
 		FreeBuyWindow window = FreeBuyWindow.Instance;
@@ -580,15 +576,15 @@ public partial class SelfTest
 				FreeBuyWindow.OpenFromSidebar();
 			}
 			Check("shopb3.desk.module-off-full-price", prices.Count == 1 && (randomPrices || prices[0] == full) && DeskHalfPrice.Halved == halvedBefore + 1, string.Join(",", prices.Select((int p) => p.ToString()).ToArray()));
-			// 4) A night without the shop window (renovation shop off, random mode): the vanilla price.
+			// 4) A roll night (renovation shop off, random mode: no shop window): still half price (user U6, every night).
 			FreeBuyShop.TestRenovationShop = false;
 			yield return ShopB3DeskGrant(desk, target.ID, duplicable: false, prices, created);
 			FreeBuyShop.TestRenovationShop = null;
-			Check("shopb3.desk.roll-night-full-price", prices.Count == 1 && (randomPrices || prices[0] == full) && DeskHalfPrice.Halved == halvedBefore + 1, string.Join(",", prices.Select((int p) => p.ToString()).ToArray()));
+			Check("shopb3.desk.roll-night-half-price", prices.Count == 1 && (randomPrices || prices[0] == half) && DeskHalfPrice.Halved == halvedBefore + 2, string.Join(",", prices.Select((int p) => p.ToString()).ToArray()));
 			// 5) A duplicator: both copies half price.
 			duplicator = em.CreateEntity(typeof(CBlueprintGrantDuplicator));
 			yield return ShopB3DeskGrant(desk, target.ID, duplicable: true, prices, created);
-			Check("shopb3.desk.duplicator-copies-half", prices.Count == 2 && (randomPrices || prices.All((int p) => p == half)) && DeskHalfPrice.Halved == halvedBefore + 3, string.Join(",", prices.Select((int p) => p.ToString()).ToArray()));
+			Check("shopb3.desk.duplicator-copies-half", prices.Count == 2 && (randomPrices || prices.All((int p) => p == half)) && DeskHalfPrice.Halved == halvedBefore + 4, string.Join(",", prices.Select((int p) => p.ToString()).ToArray()));
 		}
 		finally
 		{

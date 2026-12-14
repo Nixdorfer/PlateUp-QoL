@@ -189,7 +189,8 @@ public static class FreeBuyRules
 
 	/// <summary>
 	/// The catalog test of one option for a session kind. Renovation: the vanilla renovation roll's requests (Decoration,
-	/// SpecialEvent). Normal with the renovation shop on: staples + default tags, nothing with the Decoration bit (the
+	/// SpecialEvent), plus a staple that carries the Decoration bit (the normal nights leave it out, so it is sold here,
+	/// not lost). Normal with the renovation shop on: staples + default tags, nothing with the Decoration bit (the
 	/// decorations moved to the renovation shop). Normal without the renovation shop: the full night roll (the earlier
 	/// catalog, decorations every night).
 	/// </summary>
@@ -201,7 +202,7 @@ public static class FreeBuyRules
 		}
 		if (kind == FreeBuyKind.Renovation)
 		{
-			return MatchesRequest(option, TagDecoration) || MatchesRequest(option, TagSpecialEvent);
+			return MatchesRequest(option, TagDecoration) || MatchesRequest(option, TagSpecialEvent) || (option.Staple != 0 && (option.Tags & TagDecoration) != 0);
 		}
 		if (!renovationShop)
 		{
@@ -274,12 +275,12 @@ public static class FreeBuyRules
 	}
 
 	/// <summary>
-	/// The blueprint desk's night letter is half price when tonight's roll is replaced by the shop window (free purchase,
-	/// or the renovation shop's night) and the host's setting is on.
+	/// The blueprint desk's night letter is half price whenever the host's setting is on (user U6: every night, any night
+	/// shop mode; the unconfirmed Q7 "free purchase only" limit is dropped).
 	/// </summary>
-	public static bool DeskHalfPriceApplies(bool settingOn, NightShopMode mode, int day, bool renovationShop)
+	public static bool DeskHalfPriceApplies(bool settingOn)
 	{
-		return settingOn && ShopOpens(mode, day, renovationShop);
+		return settingOn;
 	}
 
 	/// <summary>Letters the desk's grant makes in HandleNewShop: 1, plus one per CBlueprintGrantDuplicator when it can be duplicated.</summary>
@@ -354,7 +355,7 @@ public sealed class DeskHalfPriceLedger
 
 /// <summary>
 /// The night shop's right column under the cart (user batch 3 C1): who is not ready, the restaurant's coins, what the
-/// cart's blueprints cost (red when more than the coins). Pure; <c>t</c> translates the English texts (FreeBuyText.T).
+/// cart costs, blueprints and rolls (red when more than the coins). Pure; <c>t</c> translates the English texts (FreeBuyText.T).
 /// </summary>
 public static class FreeBuyPanel
 {
@@ -362,9 +363,12 @@ public static class FreeBuyPanel
 
 	public const string MoneyText = "Coins: {0}";
 
-	public const string CostText = "Blueprint cost: {0}";
+	public const string CostText = "Cart cost: {0}";
 
-	public const string CostRandomText = "Blueprint cost: {0} (random prices tonight)";
+	public const string CostRandomText = "Cart cost: {0} (random prices tonight)";
+
+	/// <summary>Over budget with paid wallpaper / floor rolls in the cart: the rolls the coins do not cover are not delivered.</summary>
+	public const string CostRollsText = "Cart cost: {0} (rolls the coins do not cover are not delivered)";
 
 	/// <summary>The coins as "$N" ("$0" too: a price of 0 reads "Free", coins do not).</summary>
 	public static string CoinsText(int coins)
@@ -385,16 +389,29 @@ public static class FreeBuyPanel
 		return state != null && state.Money >= 0 && state.TotalPrice > state.Money;
 	}
 
-	/// <summary>The three lines: not ready, coins ("?" when unknown), cost. <paramref name="coinsText" /> formats the coins (null: "$N").</summary>
-	public static string[] Lines(FreeBuyState state, Func<int, string> name, Func<string, string> t, Func<int, string> price, Func<int, string> coinsText = null)
+	/// <summary>
+	/// Over budget with a paid wallpaper / floor roll (<paramref name="isRoll" />, price &gt; 0) in the cart: the rolls are
+	/// charged on delivery while the coins last, the rest are not delivered (the cost line says so).
+	/// </summary>
+	public static bool PaidRollsAtRisk(FreeBuyState state, Func<int, bool> isRoll)
+	{
+		return isRoll != null && OverBudget(state) && state.Cart.Any((KeyValuePair<int, int> p) => p.Value > 0 && isRoll(p.Key) && state.Price(p.Key) > 0);
+	}
+
+	/// <summary>
+	/// The three lines: not ready, coins ("?" when unknown), cost (blueprints and rolls). <paramref name="coinsText" />
+	/// formats the coins (null: "$N"); <paramref name="isRoll" /> tells wallpaper / floor rolls (null: none).
+	/// </summary>
+	public static string[] Lines(FreeBuyState state, Func<int, string> name, Func<string, string> t, Func<int, string> price, Func<int, string> coinsText = null, Func<int, bool> isRoll = null)
 	{
 		string coins = (state == null || state.Money < 0) ? "?" : (coinsText ?? CoinsText)(state.Money);
 		string cost = price(state?.TotalPrice ?? 0);
+		string costText = PaidRollsAtRisk(state, isRoll) ? CostRollsText : ((state != null && state.RandomPrices) ? CostRandomText : CostText);
 		return new string[3]
 		{
 			string.Format(t(NotReadyText), NotReadyNames(state, name)),
 			string.Format(t(MoneyText), coins),
-			string.Format(t((state != null && state.RandomPrices) ? CostRandomText : CostText), cost)
+			string.Format(t(costText), cost)
 		};
 	}
 }

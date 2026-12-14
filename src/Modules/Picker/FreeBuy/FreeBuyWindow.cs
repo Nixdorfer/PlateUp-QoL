@@ -802,7 +802,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 			_clearButton.gameObject.SetActive(state.CartTotal > 0);
 			_cartEmpty.gameObject.SetActive(state.CartTotal == 0);
 		}
-		string[] lines = FreeBuyPanel.Lines(state, MachineName, FreeBuyText.T, PriceText);
+		string[] lines = FreeBuyPanel.Lines(state, MachineName, FreeBuyText.T, PriceText, null, (int id) => FreeBuyShop.DecorOf(id) != null);
 		if (_money.text != lines[1])
 		{
 			_money.text = lines[1];

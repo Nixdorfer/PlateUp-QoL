@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 862;
+	public const int HantSourceCount = 863;
 
-	public const string HantSourceHash = "e7e72f404cc9ea1cf6ab2903674598d0ec9b0963bfde95e5f63e800011c14b6c";
+	public const string HantSourceHash = "7bbbc693040982a81a8d2de4759cd0390ed3e82d48463a153b20f3f030f7ecec";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(708, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(709, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -425,7 +425,6 @@ public static partial class QolText
 		["暂时无法连接房主的卡片管理器，请稍后重试。"] = "暫時無法連接房主的卡片管理器，請稍後重試。",
 		["最近缩放"] = "最近縮放",
 		["最远缩放"] = "最遠縮放",
-		["有夜间商店窗口的夜晚，蓝图桌发出的那封\n蓝图信件半价（向上取整）。"] = "有夜間商店視窗的夜晚，藍圖桌發出的那封\n藍圖信件半價（向上取整）。",
 		["有房间与入口不连通，请添加门或通道。"] = "有房間與入口不連通，請添加門或通道。",
 		["有玩家处于建造模式"] = "有玩家處於建造模式",
 		["服务"] = "服務",
@@ -475,6 +474,7 @@ public static partial class QolText
 		["此菜品缺少食材或菜单数据。"] = "此菜品缺少食材或菜單資料。",
 		["每 N 天发卡"] = "每 N 天發卡",
 		["每位玩家使用自己的设置，\n碰撞和软核模式以房主为准。"] = "每位玩家使用自己的設定，\n碰撞和軟核模式以房主為準。",
+		["每天夜里，蓝图桌发出的那封蓝图信件\n半价（向上取整）。"] = "每天夜裡，藍圖桌發出的那封藍圖信件\n半價（向上取整）。",
 		["每局开始时送这些蓝图。\n在 F6 里编辑列表。"] = "每局開始時送這些藍圖。\n在 F6 裡編輯列表。",
 		["每晚只能改进一次：只指定了升级结果时，附魔桌会跳过此柜（只指定附魔结果时，研究桌会跳过）。"] = "每晚只能改進一次：只指定了升級結果時，附魔桌會跳過此櫃（只指定附魔結果時，研究桌會跳過）。",
 		["每种上限"] = "每種上限",
@@ -588,8 +588,6 @@ public static partial class QolText
 		["蓝图桌：夜间半价"] = "藍圖桌：夜間半價",
 		["蓝图模式：关"] = "藍圖模式：關",
 		["蓝图模式：开"] = "藍圖模式：開",
-		["蓝图花费：{0}"] = "藍圖花費：{0}",
-		["蓝图花费：{0}（今晚价格随机）"] = "藍圖花費：{0}（今晚價格隨機）",
 		["蓝色地毯"] = "藍色地毯",
 		["蓝色大马士革纹"] = "藍色大馬士革紋",
 		["蓝色油毡"] = "藍色油氈",
@@ -621,6 +619,9 @@ public static partial class QolText
 		["购物车是空的。\n点击蓝图的 + 加入，再点可多买几张。\n今晚不需要蓝图？直接点「跳过」。"] = "購物車是空的。\n點擊藍圖的 + 加入，再點可多買幾張。\n今晚不需要藍圖？直接點「跳過」。",
 		["购物车有变动：请确认后再次点击就绪。"] = "購物車有變動：請確認後再次點擊就緒。",
 		["购物车有变动：请确认后再次点击跳过。"] = "購物車有變動：請確認後再次點擊跳過。",
+		["购物车花费：{0}"] = "購物車花費：{0}",
+		["购物车花费：{0}（今晚价格随机）"] = "購物車花費：{0}（今晚價格隨機）",
+		["购物车花费：{0}（金币不够付的墙纸 / 地板卷不会送达）"] = "購物車花費：{0}（金幣不夠付的牆紙 / 地板卷不會送達）",
 		["购物车：总上限"] = "購物車：總上限",
 		["购物车：每项上限"] = "購物車：每項上限",
 		["贴满整个房间的墙纸。"] = "貼滿整個房間的牆紙。",
@@ -725,7 +726,7 @@ public static partial class QolText
 	};
 
 	/// <summary>Per-character fallback for texts composed at run time (characters that are valid Traditional too are left out).</summary>
-	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(253)
+	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(254)
 	{
 		['万'] = '萬',
 		['与'] = '與',
@@ -784,6 +785,7 @@ public static partial class QolText
 		['处'] = '處',
 		['备'] = '備',
 		['复'] = '復',
+		['够'] = '夠',
 		['头'] = '頭',
 		['夹'] = '夾',
 		['奖'] = '獎',

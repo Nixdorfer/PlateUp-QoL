@@ -1,7 +1,7 @@
 namespace PlateUpQoL.Core.L10n;
 
 /// <summary>
-/// Batch 3 WP08 texts: night shop right column (not ready / coins / blueprint cost), blueprint desk half price, renovation
+/// Batch 3 WP08 texts: night shop right column (not ready / coins / cart cost), blueprint desk half price, renovation
 /// shop (window, categories, settings). Contract shape <c>Def(key, en, zhHans, de)</c> (WP02; zh-Hant generated from zh-Hans).
 /// </summary>
 public static partial class QolText
@@ -11,8 +11,9 @@ public static partial class QolText
 		// ---- night shop window ("fs:" + English, FreeBuyText.T)
 		Fs("Not ready: {0}", "未就绪：{0}", "Nicht bereit: {0}");
 		Fs("Coins: {0}", "当前金币：{0}", "Münzen: {0}");
-		Fs("Blueprint cost: {0}", "蓝图花费：{0}", "Baupläne kosten: {0}");
-		Fs("Blueprint cost: {0} (random prices tonight)", "蓝图花费：{0}（今晚价格随机）", "Baupläne kosten: {0} (heute Zufallspreise)");
+		Fs("Cart cost: {0}", "购物车花费：{0}", "Warenkorb kostet: {0}");
+		Fs("Cart cost: {0} (random prices tonight)", "购物车花费：{0}（今晚价格随机）", "Warenkorb kostet: {0} (heute Zufallspreise)");
+		Fs("Cart cost: {0} (rolls the coins do not cover are not delivered)", "购物车花费：{0}（金币不够付的墙纸 / 地板卷不会送达）", "Warenkorb kostet: {0} (nicht bezahlbare Rollen werden nicht geliefert)");
 		Fs("Renovation shop · day {0}", "装修商店 · 第 {0} 天", "Renovierungsladen · Tag {0}");
 		Fs("Renovation night: wallpapers, floors and decorations. The letters and rolls arrive at the door when everyone is ready.",
 			"装修日：墙纸、地板和装饰。所有人就绪后，蓝图信件和墙纸 / 地板卷会出现在门口。",
@@ -25,9 +26,9 @@ public static partial class QolText
 		// ---- F1
 		Def("page.picker/renovation", "Renovation shop", "装修商店", "Renovierungsladen");
 		Def("set.picker.nightShop.deskHalfPrice", "Blueprint desk: half price at night", "蓝图桌：夜间半价", "Bauplan-Schreibtisch: nachts halber Preis");
-		Def("set.picker.nightShop.deskHalfPrice.info", "On nights with the shop window, the blueprint letter\nthe desk hands out costs half (rounded up).",
-			"有夜间商店窗口的夜晚，蓝图桌发出的那封\n蓝图信件半价（向上取整）。",
-			"In Nächten mit Ladenfenster kostet der Bauplanbrief\ndes Schreibtischs die Hälfte (aufgerundet).");
+		Def("set.picker.nightShop.deskHalfPrice.info", "Every night, the blueprint letter the desk\nhands out costs half (rounded up).",
+			"每天夜里，蓝图桌发出的那封蓝图信件\n半价（向上取整）。",
+			"Jede Nacht kostet der Bauplanbrief des\nSchreibtischs die Hälfte (aufgerundet).");
 		Def("set.picker.renovation.mode", "Renovation night", "装修日", "Renovierungsnacht");
 		Def("set.picker.renovation.mode.vanilla", "Vanilla", "原版", "Original");
 		Def("set.picker.renovation.mode.shop", "Renovation shop", "装修商店", "Renovierungsladen");

@@ -64,11 +64,13 @@ public static class FreeBuyTests
 		List<int> normalOn = FreeBuyRules.Catalog(options, FreeBuyKind.Normal, true, null);
 		List<int> normalOff = FreeBuyRules.Catalog(options, FreeBuyKind.Normal, false, null);
 		List<int> renovation = FreeBuyRules.Catalog(options, FreeBuyKind.Renovation, true, null);
-		// Option 8 (a staple that also carries the Decoration tag) goes with the decorations when the renovation shop is on.
+		// Option 8 (a staple that also carries the Decoration tag) goes with the decorations when the renovation shop is on:
+		// not on the normal nights, sold on the renovation night (never lost).
 		Check("b3 catalog normal (renovation shop on): staples + default, nothing with the Decoration bit", normalOn.SequenceEqual(new int[2] { 1, 2 }), string.Join(",", normalOn));
 		Check("b3 catalog normal (renovation shop off) = the earlier night roll catalog", normalOff.SequenceEqual(FreeBuyRules.Catalog(options, null)) && normalOff.SequenceEqual(new int[6] { 1, 2, 3, 4, 5, 8 }), string.Join(",", normalOff));
-		Check("b3 catalog renovation: decoration + special event non-staples, no removed / upgraded", renovation.SequenceEqual(new int[3] { 3, 4, 5 }), string.Join(",", renovation));
-		Check("b3 catalog: pool and allowed filters still apply", FreeBuyRules.Catalog(options, FreeBuyKind.Renovation, true, (int id) => id != 3, (int id) => id != 4).SequenceEqual(new int[1] { 5 }));
+		Check("b3 catalog renovation: decoration + special event non-staples + decoration staples, no removed / upgraded", renovation.SequenceEqual(new int[4] { 3, 4, 5, 8 }), string.Join(",", renovation));
+		Check("b3 catalog: every option the earlier night roll sold is still sold on some night with the renovation shop on", normalOff.All((int id) => normalOn.Contains(id) || renovation.Contains(id)), string.Join(",", normalOff.Where((int id) => !normalOn.Contains(id) && !renovation.Contains(id))));
+		Check("b3 catalog: pool and allowed filters still apply", FreeBuyRules.Catalog(options, FreeBuyKind.Renovation, true, (int id) => id != 3, (int id) => id != 4).SequenceEqual(new int[2] { 5, 8 }));
 		Check("b3 cosmetics: allowed on the renovation night and without the renovation shop, not on its normal nights", FreeBuyRules.AllowsHiddenReason("cosmetic", FreeBuyKind.Renovation, true) && FreeBuyRules.AllowsHiddenReason("cosmetic", FreeBuyKind.Normal, false) && !FreeBuyRules.AllowsHiddenReason("cosmetic", FreeBuyKind.Normal, true) && FreeBuyRules.AllowsHiddenReason(null, FreeBuyKind.Normal, true) && !FreeBuyRules.AllowsHiddenReason("junk", FreeBuyKind.Renovation, true));
 		// Wallpaper / floor prices.
 		Check("b3 decor price: free = 0, paid = 30 with the discounts (rounded up)", FreeBuyRules.DecorPrice(true, 1f) == 0 && FreeBuyRules.DecorPrice(false, 1f) == 30 && FreeBuyRules.DecorPrice(false, 0.75f) == 23 && FreeBuyRules.DecorPrice(false, 0.4f) == 12);
@@ -76,7 +78,7 @@ public static class FreeBuyTests
 		Check("b3 paid rolls: in cart order while the coins last", paid.SequenceEqual(new int[3] { 0, 1, 3 }) && spent == 60, string.Join(",", paid) + " spent " + spent);
 		Check("b3 paid rolls: no coins / negative coins / empty", FreeBuyRules.AffordableDecors(new int[1] { 30 }, 0, out var s0).Count == 0 && s0 == 0 && FreeBuyRules.AffordableDecors(new int[1] { 30 }, -5, out _).Count == 0 && FreeBuyRules.AffordableDecors(null, 100, out _).Count == 0);
 		// Desk half price.
-		Check("b3 desk: applies only with the setting on and a shop-window night", FreeBuyRules.DeskHalfPriceApplies(true, NightShopMode.FreePurchase, 2, false) && FreeBuyRules.DeskHalfPriceApplies(true, NightShopMode.Random, 5, true) && !FreeBuyRules.DeskHalfPriceApplies(false, NightShopMode.FreePurchase, 2, true) && !FreeBuyRules.DeskHalfPriceApplies(true, NightShopMode.Random, 2, true) && !FreeBuyRules.DeskHalfPriceApplies(true, NightShopMode.FreePurchase, 0, true));
+		Check("b3 desk: applies with the setting on, every night and mode (U6)", FreeBuyRules.DeskHalfPriceApplies(true) && !FreeBuyRules.DeskHalfPriceApplies(false));
 		Check("b3 desk: letters = 1 (+ duplicators when it can be duplicated)", FreeBuyRules.DeskLetterCount(false, 3) == 1 && FreeBuyRules.DeskLetterCount(true, 0) == 1 && FreeBuyRules.DeskLetterCount(true, 2) == 3 && FreeBuyRules.DeskLetterCount(true, -1) == 1);
 		DeskHalfPriceLedger ledger = new DeskHalfPriceLedger();
 		ledger.Add(10, 2);
@@ -118,8 +120,12 @@ public static class FreeBuyTests
 		Func<int, string> price = (int p) => "$" + p;
 		string[] lines = FreeBuyPanel.Lines(state, name, t, price);
 		Check("b3 panel: not ready = present, neither ready nor lost", lines[0] == "Not ready: P1", lines[0]);
-		Check("b3 panel: coins and cost", lines[1] == "Coins: $80" && lines[2] == "Blueprint cost: $90", lines[1] + " | " + lines[2]);
+		Check("b3 panel: coins and cost", lines[1] == "Coins: $80" && lines[2] == "Cart cost: $90", lines[1] + " | " + lines[2]);
 		Check("b3 panel: cost more than the coins is red", FreeBuyPanel.OverBudget(state));
+		// Paid rolls (id 100 priced here) over budget: the cost line warns that uncovered rolls are not delivered.
+		FreeBuyState paidRolls = new FreeBuyState { Money = 40, Catalog = new List<int> { 100, 200 }, Prices = new List<int> { 30, 45 }, Cart = new List<KeyValuePair<int, int>> { new KeyValuePair<int, int>(100, 3) } };
+		Check("b3 panel: paid rolls over budget warn on the cost line", FreeBuyPanel.PaidRollsAtRisk(paidRolls, (int id) => id == 100) && FreeBuyPanel.Lines(paidRolls, name, t, price, null, (int id) => id == 100)[2] == "Cart cost: $90 (rolls the coins do not cover are not delivered)");
+		Check("b3 panel: no warning for free rolls, blueprints only, within budget or unknown rolls", !FreeBuyPanel.PaidRollsAtRisk(state, (int id) => id == 100) && !FreeBuyPanel.PaidRollsAtRisk(paidRolls, (int id) => id == 200) && !FreeBuyPanel.PaidRollsAtRisk(paidRolls, null) && !FreeBuyPanel.PaidRollsAtRisk(new FreeBuyState { Money = 90, Catalog = paidRolls.Catalog, Prices = paidRolls.Prices, Cart = paidRolls.Cart }, (int id) => id == 100) && !FreeBuyPanel.PaidRollsAtRisk(null, (int id) => true));
 		r.SetMoney(90);
 		Check("b3 panel: cost equal to the coins is not red", !FreeBuyPanel.OverBudget(r.Snapshot(0)));
 		r.SetMoney(-1);
@@ -133,7 +139,7 @@ public static class FreeBuyTests
 		lost.WindowLost(2);
 		Check("b3 panel: a lost window (counts as ready) is not listed", FreeBuyPanel.Lines(lost.Snapshot(0), name, t, price)[0] == "Not ready: P1");
 		FreeBuyState random = new FreeBuyState { RandomPrices = true, Money = 0 };
-		Check("b3 panel: random prices note, coins 0 shows $0 (not Free)", FreeBuyPanel.Lines(random, name, t, (int p) => p == 0 ? "Free" : "$" + p)[2] == "Blueprint cost: Free (random prices tonight)" && FreeBuyPanel.Lines(random, name, t, (int p) => p == 0 ? "Free" : "$" + p)[1] == "Coins: $0");
+		Check("b3 panel: random prices note, coins 0 shows $0 (not Free)", FreeBuyPanel.Lines(random, name, t, (int p) => p == 0 ? "Free" : "$" + p)[2] == "Cart cost: Free (random prices tonight)" && FreeBuyPanel.Lines(random, name, t, (int p) => p == 0 ? "Free" : "$" + p)[1] == "Coins: $0");
 		Check("b3 panel: null state", FreeBuyPanel.Lines(null, name, t, price)[0] == "Not ready: –" && !FreeBuyPanel.OverBudget(null));
 		// The opener takes "the shop opens tonight" (renovation shop in random mode included).
 		LoadedNightOpener opener = new LoadedNightOpener();

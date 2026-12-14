@@ -84,8 +84,8 @@ public static class PickerSettings
 	public static IntSetting NightShopMaxTotal;
 
 	/// <summary>
-	/// Batch 3 C2: the blueprint desk's night letter costs half (rounded up; duplicator copies too) on nights the shop
-	/// window replaces the roll (free purchase, renovation shop). Host.
+	/// Batch 3 C2 (user U6): the blueprint desk's night letter costs half (rounded up; duplicator copies too) every
+	/// night, any night shop mode. Host.
 	/// </summary>
 	public static BoolSetting NightShopDeskHalfPrice;
 
