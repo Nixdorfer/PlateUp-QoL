@@ -1132,7 +1132,7 @@ public sealed class PointerCamera : MonoBehaviour
 		{
 			return;
 		}
-		Vector2 axis = EditInput.PanAxis();
+		Vector2 axis = UiBlockers.CardChoiceKeys() ? Vector2.zero : EditInput.PanAxis();
 		if (axis.sqrMagnitude > 0f)
 		{
 			Vector3 right = topDown * Vector3.right;
@@ -1159,7 +1159,7 @@ public sealed class PointerCamera : MonoBehaviour
 		if (!UiBlockers.OtherUiOpen())
 		{
 			bool keys = CraneActive();
-			Vector2 k = keys ? EditInput.PanAxis() : Vector2.zero;
+			Vector2 k = (keys && !UiBlockers.CardChoiceKeys()) ? EditInput.PanAxis() : Vector2.zero;
 			Vector2 stick = EditInput.StickPanAxis();
 			(float ax, float ay) = Crane.CraneMath.PanInput(k.x, k.y, keys, stick.x, stick.y);
 			axis = new Vector2(ax, ay);

@@ -51,8 +51,11 @@ internal static class CardPickScreen
 	/// <summary>The card choice screen is up and QoL handles it.</summary>
 	internal static bool IsOpen => QolGate.Cards && Current != null && Current.Shown;
 
-	/// <summary>Camera / pointer code: WASD and arrows belong to the card choice screen now (see Builder UiBlockers.QolWindowsOpen).</summary>
-	internal static bool BlocksCamera => IsOpen;
+	/// <summary>Camera / pointer code: WASD and arrows belong to the card choice screen now (see Builder UiBlockers.CardChoiceKeys: the pan keys only).</summary>
+	internal static bool BlocksCamera => IsOpen && !TestAllowCameraKeys;
+
+	/// <summary>Self-tests of the camera (F1 build-mode speed) that run while a card choice happens to be up.</summary>
+	internal static bool TestAllowCameraKeys;
 
 	private static FieldInfo _playersField;
 

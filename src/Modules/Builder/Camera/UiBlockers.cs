@@ -38,9 +38,23 @@ public static class UiBlockers
 	public static bool QolWindowsOpen()
 	{
 		return global::PlateUpQoL.Core.UI.QolWindowStack.AnyOpen || global::PlateUpQoL.Core.UI.QolInputBlocker.IsBlocking
-			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking
-			// The game's card choice screen: WASD / arrows must not pan the build-mode / editor camera under it.
-			|| global::PlateUpQoL.Cards.Pick.CardPickScreen.BlocksCamera;
+			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking;
+	}
+
+	/// <summary>
+	/// The game's card choice screen is up: WASD / arrows must not pan the build-mode / editor camera under it (user
+	/// 2026-12-14). Only the pan keys: the wheel, X / C and F8 are not card-choice keys and keep working.
+	/// </summary>
+	public static bool CardChoiceKeys()
+	{
+		try
+		{
+			return global::PlateUpQoL.Cards.Pick.CardPickScreen.BlocksCamera;
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	private static List<Func<bool>> Resolved;

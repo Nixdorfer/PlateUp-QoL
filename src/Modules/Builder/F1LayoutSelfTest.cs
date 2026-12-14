@@ -118,7 +118,7 @@ internal static class F1LayoutSelfTest
 			&& Page(where, "picker.loadout.originalFurniture") == "gameplay/loadout" && Page(where, "picker.loadout.paidBlueprints") == "gameplay/loadout" && Page(where, "picker.spawn.originalPrice") == "build/picker"
 			&& Page(where, "picker.nightShop.mode") == "gameplay/nightShop" && Page(where, "general.module.picker") == "system/modules" && Page(where, "builder.buildMode.autoEnter") == "build/buildMode"
 			&& !where.ContainsKey("builder.collision.building"), "walk=" + Page(where, "builder.pointer.walkThroughWalls") + " swap=" + Page(where, "builder.itemSwap.enabled") + " originalFurniture=" + Page(where, "picker.loadout.originalFurniture"));
-		Check(scene + ".start-defaults", !PickerSettings.OriginalFurniture.Value && PickerSettings.OriginalPrice.Value, "original furniture=" + PickerSettings.OriginalFurniture.Value + " original price=" + PickerSettings.OriginalPrice.Value);
+		Check(scene + ".start-defaults", !PickerSettings.OriginalFurniture.Value && PickerSettings.LoadoutPaid.Value && !PickerSettings.OriginalPrice.Value, "original furniture=" + PickerSettings.OriginalFurniture.Value + " original-price blueprints=" + PickerSettings.LoadoutPaid.Value + " F6 original price=" + PickerSettings.OriginalPrice.Value);
 		// Sidebar by click: a tab head opens its first section, a section button opens it.
 		yield return Click(sheet.SideButtons.TryGetValue("character", out Button tabHead) ? tabHead : null, scene + ".click-tab-character");
 		Check(scene + ".tab-click-opens-first-section", sheet.SelectedPage == "character/pointer", sheet.SelectedPage);
@@ -288,6 +288,10 @@ internal static class F1LayoutSelfTest
 				yield return null;
 			}
 		}
+		// A random setting can put a card choice up at night 0: it holds WASD (user 2026-12-14); this measures the pan speed.
+		bool cardChoice = global::PlateUpQoL.Cards.Pick.CardPickScreen.IsOpen;
+		SelfTest.Line("INFO card choice on screen during the speed test: " + cardChoice + " (its WASD hold is lifted for the measurement)");
+		global::PlateUpQoL.Cards.Pick.CardPickScreen.TestAllowCameraKeys = true;
 		yield return Mouse(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 0f);
 		cam.SetZoomTarget(1f);
 		yield return Wait(1.5f);
@@ -320,6 +324,7 @@ internal static class F1LayoutSelfTest
 		// Reference: the shipped speed before the change, written out (not derived from CraneMath): max(4, 0.7 d).
 		float old = Math.Max(4f, distance * 0.7f);
 		float expected = old * 0.5f;
+		global::PlateUpQoL.Cards.Pick.CardPickScreen.TestAllowCameraKeys = false;
 		Check("build.wasd-speed-half", speeds.Count >= 5 && distance > 6f && Math.Abs(median - expected) < expected * 0.12f && median < old * 0.75f, "median=" + median.ToString("0.00") + " m/s over " + speeds.Count + " frames, camera distance=" + distance.ToString("0.0") + ", expected 0.35×d=" + expected.ToString("0.00") + ", old 0.7×d=" + old.ToString("0.00"));
 		cam.CranePan = Vector3.zero;
 		// Real mouse wheel: 40 notches out, then 40 in.
