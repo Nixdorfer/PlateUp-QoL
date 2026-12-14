@@ -5,7 +5,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class LayoutGeometry
 {

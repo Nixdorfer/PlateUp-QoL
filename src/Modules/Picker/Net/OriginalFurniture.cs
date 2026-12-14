@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using KitchenData;
 using KitchenMods;
@@ -9,7 +9,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>What the last new restaurant's starting layout contained and what became of it (log and self-test).</summary>
 public sealed class FurnitureReport
@@ -80,6 +80,7 @@ public class TrimOriginalFurniture : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!PickerNet.Simulates(base.World) || GetSingleton<SCreateScene>().Type != SceneType.Kitchen || !TryGetSingletonEntity<SSceneData>(out var scene))
 		{
 			return;

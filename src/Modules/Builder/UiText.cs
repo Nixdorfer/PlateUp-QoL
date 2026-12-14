@@ -4,7 +4,7 @@ using System.Globalization;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Texts of the in-map editor, keyed. Language follows the game (see <see cref="L10n.Language"/>):

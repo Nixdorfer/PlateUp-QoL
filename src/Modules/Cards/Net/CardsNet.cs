@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Kitchen;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using KitchenMods;
 using Platforms;
@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace KitchenCardsManager.Net;
+namespace PlateUpQoL.Cards.Net;
 
 /// <summary>
 /// Client → host request channel, so every player can edit the cards (the same "carrier channel" as
@@ -33,7 +33,7 @@ public struct SCardsManagerChannel : IComponentData, IModComponent
 
 internal static class CardsNet
 {
-	internal const string Key = "PlateUpCardsManager.Channel.v1";
+	internal const string Key = "PlateUpQoL.Cards.Channel.v1";
 
 	internal const float ReplyTimeout = 15f;
 
@@ -52,8 +52,6 @@ internal static class CardsNet
 	private static readonly Queue<string> SeenDoneOrder = new Queue<string>();
 
 	private static int _counter;
-
-	private static bool _resolverInstalled;
 
 	private static bool _wasClient;
 
@@ -116,14 +114,7 @@ internal static class CardsNet
 	/// <summary>Lets Type.GetType resolve this mod's types by assembly-qualified name (the mod assembly is loaded from bytes).</summary>
 	internal static void InstallAssemblyResolve()
 	{
-		if (_resolverInstalled)
-		{
-			return;
-		}
-		_resolverInstalled = true;
-		Assembly me = typeof(CardsNet).Assembly;
-		string name = me.GetName().Name;
-		AppDomain.CurrentDomain.AssemblyResolve += (object sender, ResolveEventArgs e) => (new AssemblyName(e.Name).Name == name) ? me : null;
+		global::PlateUpQoL.Core.Net.AssemblyResolve.Install();
 	}
 
 	/// <summary>
@@ -150,7 +141,7 @@ internal static class CardsNet
 		if (IsClient && Mirror.Valid && request.Op != CardsRequest.OpSync)
 		{
 			Mirror.ApplyOptimistic(request);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		return true;
 	}
@@ -183,7 +174,7 @@ internal static class CardsNet
 			// Left someone else's game: forget their state and the operations still waiting there.
 			Mirror.Clear();
 			OperationLog.PendingIds.Clear();
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		_wasClient = client;
 		int role = Role;
@@ -191,7 +182,7 @@ internal static class CardsNet
 		{
 			// e.g. the grace period for a new client ended: buttons and status follow.
 			_lastRole = role;
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		if (Pending.Count == 0)
 		{
@@ -286,7 +277,7 @@ internal static class CardsNet
 				// Shared settings (card groups, mode…) can change what the catalog presents.
 				UnlockHelpers.InvalidateCatalog();
 			}
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 			break;
 		}
 		}
@@ -301,7 +292,7 @@ internal static class CardsNet
 			{
 				Mirror.ApplyOptimistic(pending.request);
 			}
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		if (callback == null)
 		{
@@ -313,7 +304,7 @@ internal static class CardsNet
 		}
 		catch (Exception ex)
 		{
-			Main.LogError("Cards request callback failed: " + ex);
+			CardsModule.LogError("Cards request callback failed: " + ex);
 		}
 	}
 
@@ -359,13 +350,13 @@ internal static class CardsNet
 				state.AutoAdd.Add(unlock.ID);
 			}
 		}
-		if (Main.PrefManager != null)
+		if (CardsModule.PrefManager != null)
 		{
-			state.Prefs[SharedPrefs.Mode] = SharedPrefs.Format(Main.PrefManager.Get<int>(SharedPrefs.Mode));
-			state.Prefs[SharedPrefs.ResetMode] = SharedPrefs.Format(Main.PrefManager.Get<int>(SharedPrefs.ResetMode));
-			state.Prefs[SharedPrefs.CardGroups] = SharedPrefs.Format(Main.PrefManager.Get<string>(SharedPrefs.CardGroups));
-			state.Prefs[SharedPrefs.DayInterval] = SharedPrefs.Format(Main.PrefManager.Get<int>(SharedPrefs.DayInterval));
-			state.Prefs[SharedPrefs.ValidityCheck] = SharedPrefs.Format(Main.PrefManager.Get<bool>(SharedPrefs.ValidityCheck));
+			state.Prefs[SharedPrefs.Mode] = SharedPrefs.Format(CardsModule.PrefManager.Get<int>(SharedPrefs.Mode));
+			state.Prefs[SharedPrefs.ResetMode] = SharedPrefs.Format(CardsModule.PrefManager.Get<int>(SharedPrefs.ResetMode));
+			state.Prefs[SharedPrefs.CardGroups] = SharedPrefs.Format(CardsModule.PrefManager.Get<string>(SharedPrefs.CardGroups));
+			state.Prefs[SharedPrefs.DayInterval] = SharedPrefs.Format(CardsModule.PrefManager.Get<int>(SharedPrefs.DayInterval));
+			state.Prefs[SharedPrefs.ValidityCheck] = SharedPrefs.Format(CardsModule.PrefManager.Get<bool>(SharedPrefs.ValidityCheck));
 		}
 		return state;
 	}
@@ -484,7 +475,7 @@ public class CardsChannelView : ResponsiveObjectView<AchievementDistributionView
 			}
 			catch (Exception ex)
 			{
-				Main.LogError("Cards channel message failed: " + ex);
+				CardsModule.LogError("Cards channel message failed: " + ex);
 			}
 		}
 	}
@@ -537,6 +528,7 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 
 	public void HandleStateUpdate(ViewIdentifier view_source, IResponseData status)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		// Called while the router updates: only queue here.
 		if (status is NameplateView.ResponseData data && !string.IsNullOrEmpty(data.NewName) && _inbox.Count < 256)
 		{
@@ -582,6 +574,7 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		if (!CardsNet.Simulates(base.World))
 		{
 			return;
@@ -654,7 +647,7 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("Could not build the shared cards state: " + ex.Message);
+			CardsModule.LogWarning("Could not build the shared cards state: " + ex.Message);
 			return;
 		}
 		if (!forced && text == _lastState)
@@ -700,7 +693,7 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 				result.Ok = false;
 				result.ErrorKey = (ex is AggregateException) ? "save.failed.restore" : "";
 				result.Message = ex.Message;
-				Main.LogWarning("Request " + request.Op + " from " + request.Sender + " failed: " + CMText.Resolve(ex.Message));
+				CardsModule.LogWarning("Request " + request.Op + " from " + request.Sender + " failed: " + CMText.Resolve(ex.Message));
 			}
 		}
 		if (request.Op != CardsRequest.OpSync || !result.Ok)
@@ -731,14 +724,14 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 				return;
 			}
 			result.Changed = CardPreferenceBatch.Set(cards, request.Op == CardsRequest.OpAutoAdd, request.Value);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 			result.Ok = true;
 			return;
 		}
 		case CardsRequest.OpPref:
 		{
 			SharedPrefs.TryNormalise(request.Key, request.Text, out var value);
-			if (Main.PrefManager == null)
+			if (CardsModule.PrefManager == null)
 			{
 				result.ErrorKey = "net.failed";
 				return;
@@ -746,24 +739,24 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 			if (request.Key == SharedPrefs.CardGroups)
 			{
 				SharedPrefs.TryConvert(value, out string s);
-				Main.PrefManager.Set(request.Key, s);
+				CardsModule.PrefManager.Set(request.Key, s);
 			}
 			else if (request.Key == SharedPrefs.ValidityCheck)
 			{
 				SharedPrefs.TryConvert(value, out bool b);
-				Main.PrefManager.Set(request.Key, b);
+				CardsModule.PrefManager.Set(request.Key, b);
 			}
 			else
 			{
 				SharedPrefs.TryConvert(value, out int i);
-				Main.PrefManager.Set(request.Key, i);
+				CardsModule.PrefManager.Set(request.Key, i);
 			}
-			Main.NotifyPreferencesChanged();
+			CardsModule.NotifyPreferencesChanged();
 			result.Ok = true;
 			return;
 		}
 		case CardsRequest.OpReset:
-			Main.ResetCardSettings();
+			CardsModule.ResetCardSettings();
 			result.Ok = true;
 			return;
 		case CardsRequest.OpRunAdd:

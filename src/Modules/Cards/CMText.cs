@@ -5,7 +5,7 @@ using KitchenData;
 using TMPro;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal static class CMText
 {
@@ -316,7 +316,7 @@ internal static class CMText
 			text = key;
 			if (MissingKeys.Add(key))
 			{
-				Main.LogWarning("Missing UI translation: " + key);
+				CardsModule.LogWarning("Missing UI translation: " + key);
 			}
 		}
 		if (args == null || args.Length == 0)
@@ -329,7 +329,7 @@ internal static class CMText
 		}
 		catch (FormatException)
 		{
-			Main.LogWarning("Invalid UI translation format: " + key);
+			CardsModule.LogWarning("Invalid UI translation format: " + key);
 			return text;
 		}
 	}
@@ -383,7 +383,7 @@ internal static class CMText
 		if (tMP_FontAsset == null && locale == Locale.ChineseSimplified && !FontWarningLogged)
 		{
 			FontWarningLogged = true;
-			Main.LogWarning("The game's Chinese font is unavailable; Chinese UI glyphs may be missing.");
+			CardsModule.LogWarning("The game's Chinese font is unavailable; Chinese UI glyphs may be missing.");
 		}
 		return tMP_FontAsset;
 	}

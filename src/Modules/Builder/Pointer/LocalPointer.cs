@@ -3,12 +3,12 @@ using Controllers;
 using HarmonyLib;
 using Kitchen;
 using Platforms;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Options;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>Tracks PlayerView instances (the local ones drive facing, camera and pointer messages).</summary>
 public static class LocalPlayers

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using KitchenCardsManager;
-using KitchenCardsManager.Helpers;
-using KitchenCardsManager.Net;
+using PlateUpQoL.Cards;
+using PlateUpQoL.Cards.Helpers;
+using PlateUpQoL.Cards.Net;
 
 internal static class Program
 {
@@ -272,12 +272,12 @@ internal static class Program
 	private static void ChannelChecks()
 	{
 		// Channel id: high range, positive, distinct from AppliancePicker's and RestaurantFreeBuild's.
-		int id = CardsChannelCodec.StableId("PlateUpCardsManager.Channel.v1");
+		int id = CardsChannelCodec.StableId("PlateUpQoL.Cards.Channel.v1");
 		int[] siblings = CardsChannelCodec.SiblingChannelIds();
 		Check(id > 0 && (id & 0x40000000) != 0, "channel id in the high range (" + id + ")");
 		Check(!siblings.Contains(id) && siblings[0] != siblings[1], "channel id differs from sibling mods (" + string.Join(",", siblings) + ")");
 		Check(CardsChannelCodec.Fnv1a("a") == 0xE40C292Cu, "FNV-1a reference value");
-		Check(CardsChannelCodec.StableId("PlateUpCardsManager.Channel.v1") == id, "channel id is stable");
+		Check(CardsChannelCodec.StableId("PlateUpQoL.Cards.Channel.v1") == id, "channel id is stable");
 
 		// Request round trip with characters the format uses.
 		CardsRequest request = new CardsRequest

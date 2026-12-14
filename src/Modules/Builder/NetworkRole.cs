@@ -1,4 +1,4 @@
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class NetworkRole
 {

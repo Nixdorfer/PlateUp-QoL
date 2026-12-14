@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace KitchenCardsManager.Net;
+namespace PlateUpQoL.Cards.Net;
 
 /// <summary>What a player asks the host's Cards Manager to do.</summary>
 internal sealed class CardsRequest
@@ -498,9 +498,9 @@ internal static class CardsChannelCodec
 	}
 
 	/// <summary>Channel keys of the sibling mods; their view ids must differ from ours.</summary>
-	internal const string AppliancePickerKey = "DorysAppliancePicker.Channel.v1";
+	internal const string AppliancePickerKey = "PlateUpQoL.Picker.Channel.v1";
 
-	internal const string FreeBuildKey = "RestaurantFreeBuild.Channel.v1";
+	internal const string FreeBuildKey = "PlateUpQoL.Builder.Channel.v1";
 
 	/// <summary>AppliancePicker's id formula (no mask) and RestaurantFreeBuild's (same as <see cref="StableId" />).</summary>
 	internal static int[] SiblingChannelIds()

@@ -4,7 +4,7 @@ using HarmonyLib;
 using Kitchen;
 using KitchenData;
 
-namespace KitchenCardsManager.Patches;
+namespace PlateUpQoL.Cards.Patches;
 
 [HarmonyPatch]
 internal static class HandleNewParameterChange_Patch
@@ -17,17 +17,17 @@ internal static class HandleNewParameterChange_Patch
 	[HarmonyPrefix]
 	private static void OriginalLambdaBody_Prefix(CNewParameterChange change)
 	{
-		Main.LogInfo("HandleNewParameterChange Patch");
+		CardsModule.LogInfo("HandleNewParameterChange Patch");
 		if (GameData.Main.TryGet<UnlockCard>(change.ID, out var output) && output.Effects.Count > change.Index && output.Effects[change.Index] is ParameterEffect parameterEffect)
 		{
-			Main.LogInfo("Handling Parameter Effect for " + output.Name + ":");
+			CardsModule.LogInfo("Handling Parameter Effect for " + output.Name + ":");
 			if (parameterEffect.Parameters.MinimumGroupSize != 0)
 			{
-				Main.LogInfo($"\tMinimum Group Size = {parameterEffect.Parameters.MinimumGroupSize}");
+				CardsModule.LogInfo($"\tMinimum Group Size = {parameterEffect.Parameters.MinimumGroupSize}");
 			}
 			if (parameterEffect.Parameters.MaximumGroupSize != 0)
 			{
-				Main.LogInfo($"\tMaximum Group Size = {parameterEffect.Parameters.MaximumGroupSize}");
+				CardsModule.LogInfo($"\tMaximum Group Size = {parameterEffect.Parameters.MaximumGroupSize}");
 			}
 		}
 	}

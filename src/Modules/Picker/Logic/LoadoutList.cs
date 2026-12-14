@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// The starting loadout: how many free copies of each blueprint (appliance or decor ID) a new run starts with.

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using KitchenData;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Softcore;
+namespace PlateUpQoL.Builder.Softcore;
 
 /// <summary>
 /// Text of the "retry the day?" popup while softcore mode is on. Vanilla

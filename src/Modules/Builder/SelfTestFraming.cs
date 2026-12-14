@@ -1,9 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
-using RestaurantFreeBuild.CameraControl;
+using PlateUpQoL.Builder.CameraControl;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Self-test part for the editor framing: the lot must never be covered by the editor HUD.

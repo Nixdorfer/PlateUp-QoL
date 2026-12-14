@@ -8,6 +8,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\RestaurantFreeBuild\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
   </ItemGroup>
 </Project>

@@ -8,7 +8,7 @@ using Kitchen.Layouts.Features;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class RoomTests
 {

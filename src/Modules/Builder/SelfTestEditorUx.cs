@@ -5,13 +5,13 @@ using System.Linq;
 using Kitchen;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Self-test of the editor's input and camera behaviour, driven through the real input path
@@ -402,7 +402,7 @@ internal static class EditorUxSelfTest
 		{
 			try
 			{
-				return a.GetType("KitchenCardsManager.CardsModal", throwOnError: false);
+				return a.GetType("PlateUpQoL.Cards.CardsModal", throwOnError: false);
 			}
 			catch
 			{

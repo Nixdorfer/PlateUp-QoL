@@ -4,7 +4,7 @@ using HarmonyLib;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutBlueprint), "GetFeatures", new Type[]
 {

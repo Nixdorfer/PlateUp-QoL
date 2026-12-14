@@ -1,6 +1,6 @@
 using System;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// Picture of a disabled card: greyscale, except the colour that tells the card's kind. On a game

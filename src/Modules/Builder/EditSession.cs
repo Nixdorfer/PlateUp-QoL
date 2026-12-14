@@ -5,7 +5,7 @@ using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Draft state of the layout editor: baseline (currently applied layout), draft, undo/redo

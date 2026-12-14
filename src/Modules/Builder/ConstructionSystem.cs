@@ -7,7 +7,7 @@ using KitchenMods;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>A layout change waiting to be applied by the host.</summary>
 public sealed class ConstructionJob
@@ -153,6 +153,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		Current = this;
 		bool night = HasSingleton<SIsNightTime>();
 		Ready = NetworkRole.IsHost && night && RequireEntity<SLayout>(out LayoutEntity) && PlayersQuery.CalculateEntityCount() > 0;

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>
 /// The starting loadout ("Add to start"): free blueprints every new run begins with.

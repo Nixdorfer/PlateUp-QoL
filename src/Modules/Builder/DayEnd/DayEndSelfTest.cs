@@ -7,9 +7,9 @@ using System.Text;
 using Kitchen;
 using Kitchen.Modules;
 using KitchenData;
-using RestaurantFreeBuild.Crane;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Crane;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using TMPro;
 using Unity.Collections;
 using Unity.Entities;
@@ -17,7 +17,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.DayEnd;
+namespace PlateUpQoL.Builder.DayEnd;
 
 /// <summary>
 /// "End the day manually" part of the FreeBuild self-test (results in <see cref="SelfTest"/>'s result.txt).

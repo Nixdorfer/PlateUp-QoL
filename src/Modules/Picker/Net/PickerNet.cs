@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using AppliancePicker.FreeBuy;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.FreeBuy;
+using PlateUpQoL.Picker.Logic;
 using Controllers;
 using HarmonyLib;
 using Kitchen;
@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>
 /// Client -> host request channel (see the README). A singleton entity on the host gets a view on every player's
@@ -31,7 +31,7 @@ public struct SPickerChannel : IComponentData, IModComponent
 
 public static class PickerNet
 {
-	public const string Key = "DorysAppliancePicker.Channel.v1";
+	public const string Key = "PlateUpQoL.Picker.Channel.v1";
 
 	public static readonly ViewType ChannelViewType = (ViewType)StableId(Key);
 
@@ -59,9 +59,7 @@ public static class PickerNet
 	/// <summary>Lets Type.GetType resolve this mod's types by assembly-qualified name (the mod assembly is loaded from bytes).</summary>
 	public static void InstallAssemblyResolve()
 	{
-		Assembly me = typeof(PickerNet).Assembly;
-		string name = me.GetName().Name;
-		AppDomain.CurrentDomain.AssemblyResolve += (object sender, ResolveEventArgs e) => (new AssemblyName(e.Name).Name == name) ? me : null;
+		global::PlateUpQoL.Core.Net.AssemblyResolve.Install();
 	}
 
 	private static int _counter;
@@ -85,6 +83,7 @@ public class EnsurePickerChannel : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!PickerNet.Simulates(base.World) || !_channel.IsEmptyIgnoreFilter)
 		{
 			return;
@@ -269,6 +268,7 @@ public class PickerRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpda
 
 	public void HandleStateUpdate(ViewIdentifier view_source, IResponseData status)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (status is NameplateView.ResponseData data && !string.IsNullOrEmpty(data.NewName) && _inbox.Count < 256)
 		{
 			_inbox.Enqueue(data.NewName);
@@ -286,6 +286,7 @@ public class PickerRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpda
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (StartingLoadout.TakeBroadcast())
 		{
 			Reply(new PickerResult

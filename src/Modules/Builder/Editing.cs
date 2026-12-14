@@ -4,7 +4,7 @@ using System.Linq;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class Editing
 {

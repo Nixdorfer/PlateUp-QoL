@@ -1,7 +1,7 @@
 using HarmonyLib;
 using Kitchen;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutView), "OnDestroy")]
 public static class CleanupLayoutPatch

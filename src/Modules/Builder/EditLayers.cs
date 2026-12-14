@@ -7,7 +7,7 @@ using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public enum FurnitureMode
 {

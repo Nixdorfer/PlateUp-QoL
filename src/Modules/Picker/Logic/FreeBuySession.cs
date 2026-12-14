@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>Request ops of the shared night shop (PickerRequest.Op; Id = appliance or machine, Count = delta / flag).</summary>
 public static class FreeBuyOps

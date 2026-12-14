@@ -1,6 +1,6 @@
 using System;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>Storage behind <see cref="CollisionSession"/> (PreferenceSystem + PlayerPrefs in game, a fake offline).</summary>
 public interface ICollisionPrefs

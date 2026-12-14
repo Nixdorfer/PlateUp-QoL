@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using Cinemachine;
 using Kitchen;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.Crane;
+namespace PlateUpQoL.Builder.Crane;
 
 /// <summary>
 /// Phase of <c>--freebuild-selftest</c> (host, night, right before the camera modes phase): every

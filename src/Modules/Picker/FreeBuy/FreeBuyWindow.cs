@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using Kitchen;
 using KitchenData;
 using UnityEngine;
@@ -13,7 +13,7 @@ using Font = UnityEngine.Font;
 using ButtonState = Controllers.ButtonState;
 using InputState = Controllers.InputState;
 
-namespace AppliancePicker.FreeBuy;
+namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>
 /// The night shop window (Unity UI, same look as the F6 picker). Left: a grid of tonight's blueprints with picture,
@@ -957,7 +957,7 @@ public class FreeBuyWindow : MonoBehaviour
 	/// </summary>
 	internal void OnMenuInput(int player, InputState state)
 	{
-		if (!IsOpen || _root == null || Main.ShowMenu || (_search != null && _search.isFocused))
+		if (!IsOpen || _root == null || PickerModule.ShowMenu || (_search != null && _search.isFocused))
 		{
 			return;
 		}

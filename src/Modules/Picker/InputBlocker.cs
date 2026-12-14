@@ -1,7 +1,7 @@
 using Controllers;
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// While the picker is open the game receives no keyboard, mouse or gamepad input, so clicks
@@ -36,7 +36,7 @@ public sealed class InputBlocker : IInputConsumer
 	}
 
 	/// <summary>True while the picker is open or input is still being held back after closing it.</summary>
-	public static bool IsBlocking => Main.ShowMenu || FreeBuy.FreeBuyWindow.IsOpen || _mouseLatched || Time.frameCount - _closedFrame <= 2;
+	public static bool IsBlocking => PickerModule.ShowMenu || FreeBuy.FreeBuyWindow.IsOpen || _mouseLatched || Time.frameCount - _closedFrame <= 2;
 
 	private static bool AnyMouseButton()
 	{

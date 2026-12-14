@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>
 /// The swap's single enable flag, per player. Each game instance reads its own value (for now a

@@ -6,13 +6,13 @@ using System.Reflection;
 using HarmonyLib;
 using Kitchen;
 using KitchenData;
-using AppliancePicker.FreeBuy;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.FreeBuy;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using PreferenceSystem;
 using PreferenceSystem.Menus;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// The original mod's pause-menu options. PreferenceSystem keeps every text it is given, so each text added here

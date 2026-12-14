@@ -7,7 +7,7 @@ using KitchenData;
 using PreferenceSystem;
 using PreferenceSystem.Preferences;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class CardPreferenceBatch
 {
@@ -19,7 +19,7 @@ internal static class CardPreferenceBatch
 		{
 			throw new ArgumentNullException("cards");
 		}
-		PreferenceSystemManager manager = Main.PrefManager;
+		PreferenceSystemManager manager = CardsModule.PrefManager;
 		if (manager == null)
 		{
 			throw new InvalidOperationException(CMText.Choose("Card settings are not ready yet.", "卡片设置尚未就绪。"));

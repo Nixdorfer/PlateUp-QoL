@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using KitchenData;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 [Serializable]
 internal class UnlockSelectorOtherPlusGroupChoice : UnlockSelector

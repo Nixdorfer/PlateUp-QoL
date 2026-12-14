@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using KitchenData;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// Hover card content, built the same way as the game's own appliance info card (Kitchen.ApplianceInfoView):

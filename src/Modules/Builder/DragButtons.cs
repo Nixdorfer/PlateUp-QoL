@@ -1,6 +1,6 @@
 using System;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>What the editor does with the mouse buttons this frame (<see cref="DragButtons.Step"/>).</summary>
 [Flags]

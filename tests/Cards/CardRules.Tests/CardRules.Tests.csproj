@@ -8,11 +8,11 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardRules.cs" Link="CardRules.cs" />
-    <Compile Include="..\..\src\KitchenCardsManager.Net\CardsChannelCodec.cs" Link="CardsChannelCodec.cs" />
-    <Compile Include="..\..\src\KitchenCardsManager.Modal\CategorySnapshot.cs" Link="CategorySnapshot.cs" />
-    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardGreyscale.cs" Link="CardGreyscale.cs" />
-    <Compile Include="..\..\src\KitchenCardsManager.Helpers\EssentialsPlanner.cs" Link="EssentialsPlanner.cs" />
-    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardsUndo.cs" Link="CardsUndo.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Modal\CardRules.cs" Link="CardRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Net\CardsChannelCodec.cs" Link="CardsChannelCodec.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Modal\CategorySnapshot.cs" Link="CategorySnapshot.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Modal\CardGreyscale.cs" Link="CardGreyscale.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Helpers\EssentialsPlanner.cs" Link="EssentialsPlanner.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Modal\CardsUndo.cs" Link="CardsUndo.cs" />
   </ItemGroup>
 </Project>

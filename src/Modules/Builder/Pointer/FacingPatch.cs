@@ -4,7 +4,7 @@ using HarmonyLib;
 using Kitchen;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Facing pointer: for the local keyboard + mouse chef, rotation follows the mouse pointer and

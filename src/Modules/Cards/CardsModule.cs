@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Kitchen;
-using KitchenCardsManager.Customs;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Customs;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using KitchenLib;
 using KitchenLib.Event;
@@ -12,9 +12,10 @@ using PreferenceSystem;
 using PreferenceSystem.Event;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
-internal class Main : BaseMod
+/// <summary>Cards module (was Cards Manager Fix's KitchenLib BaseMod). Core.Main forwards the KitchenLib hooks; patching is done by Core.ModuleRegistry.</summary>
+internal static class CardsModule
 {
 	internal const string MOD_GUID = "com.icedmilo.cardmanagerfix";
 
@@ -103,15 +104,10 @@ internal class Main : BaseMod
 
 	internal static HashSet<int> StartingUnlocks { get; private set; } = new HashSet<int>();
 
-	public Main()
-		: base("com.icedmilo.cardmanagerfix", "Cards Manager", "IcedMilo", "2.0.0", ">=1.1.1", Assembly.GetExecutingAssembly())
-	{
-	}
-
-	protected override void OnInitialise()
+	internal static void OnGameDataBuilt(GameData data)
 	{
 		StartingUnlocks.Clear();
-		foreach (RestaurantSetting item in base.Data.Get<RestaurantSetting>())
+		foreach (RestaurantSetting item in data.Get<RestaurantSetting>())
 		{
 			if (item.StartingUnlock != null)
 			{
@@ -122,18 +118,17 @@ internal class Main : BaseMod
 		RegisterPreferences();
 	}
 
-	protected override void OnPostActivate(Mod mod)
+	internal static void PostActivate(BaseMod owner, Mod mod)
 	{
 		LogWarning("com.icedmilo.cardmanagerfix v2.0.0-unofficial build in use!");
 		// Created lazily (and recreated if needed) once the game is ticking, so F7 works from the start.
-		Net.CardsNet.InstallAssemblyResolve();
 		CardsModal.HookSelfHeal();
 		SelfTest.StartIfRequested();
-		AddGameDataObject<VariableParameterUnlockCard>();
-		AddGameDataObject<CardsManagerModularUnlockPack>();
-		AddGameDataObject<CardsManagerCompositeUnlockPack>();
-		AddGameDataObject<CardsManagerTurboModularUnlockPack>();
-		AddGameDataObject<CardsManagerTurboCompositeUnlockPack>();
+		owner.AddGameDataObject<VariableParameterUnlockCard>();
+		owner.AddGameDataObject<CardsManagerModularUnlockPack>();
+		owner.AddGameDataObject<CardsManagerCompositeUnlockPack>();
+		owner.AddGameDataObject<CardsManagerTurboModularUnlockPack>();
+		owner.AddGameDataObject<CardsManagerTurboCompositeUnlockPack>();
 		KitchenLib.Event.Events.BuildGameDataEvent = (EventHandler<BuildGameDataEventArgs>)Delegate.Combine(KitchenLib.Event.Events.BuildGameDataEvent, (EventHandler<BuildGameDataEventArgs>)delegate(object _, BuildGameDataEventArgs args)
 		{
 			ModularUnlockPack modularUnlockPack = null;

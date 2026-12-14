@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using Controllers;
 using HarmonyLib;
 using Kitchen;
@@ -11,7 +11,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.FreeBuy;
+namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>
 /// The shared night shop over the mod's request channel (see PickerNet). The host owns the one
@@ -580,6 +580,7 @@ public class FreeBuyHostSystem : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!PickerNet.Simulates(base.World) || PickerNet.IsClient)
 		{
 			return;

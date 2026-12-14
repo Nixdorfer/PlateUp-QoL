@@ -1,7 +1,7 @@
 using HarmonyLib;
 using Kitchen;
 
-namespace KitchenCardsManager.Patches;
+namespace PlateUpQoL.Cards.Patches;
 
 [HarmonyPatch]
 internal static class BeginRestaurant_Patch

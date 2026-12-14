@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using KitchenData;
 using UnityEngine;
 using UnityEngine.UI;
 using Font = UnityEngine.Font;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// "Blueprint spawned" notifications in the top-right corner. A toast appears at full opacity at once (no fade-in),

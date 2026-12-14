@@ -3,12 +3,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using PreferenceSystem;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Collision;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Collision;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Options;
+namespace PlateUpQoL.Builder.Options;
 
 /// <summary>
 /// Per-player (local) options for pointer facing, reach and camera, stored with PreferenceSystem

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace AppliancePicker.FreeBuy;
+namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>
 /// Texts of the night shop in the game's language (Chinese for both Chinese locales, otherwise English, like L10n),

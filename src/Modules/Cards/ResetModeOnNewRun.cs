@@ -1,15 +1,16 @@
 using Kitchen;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal class ResetModeOnNewRun : RestaurantInitialisationSystem
 {
 	protected override void OnUpdate()
 	{
-		if (Main.PrefManager.Get<int>("ResetMode") == 1)
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
+		if (CardsModule.PrefManager.Get<int>("ResetMode") == 1)
 		{
-			Main.LogInfo("ResetModeOnNewRun Enabled");
-			Main.ResetModeToVanilla();
+			CardsModule.LogInfo("ResetModeOnNewRun Enabled");
+			CardsModule.ResetModeToVanilla();
 		}
 	}
 }

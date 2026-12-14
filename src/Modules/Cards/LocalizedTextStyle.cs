@@ -1,7 +1,7 @@
 using TMPro;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 public sealed class LocalizedTextStyle : MonoBehaviour
 {

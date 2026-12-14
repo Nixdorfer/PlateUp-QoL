@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Pure helpers for pointer targeting, reach and camera zoom. No Unity or game types, so the

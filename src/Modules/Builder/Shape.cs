@@ -5,7 +5,7 @@ using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>Rectangle of tile positions (inclusive) = the building lot.</summary>
 public readonly struct Lot : IEquatable<Lot>

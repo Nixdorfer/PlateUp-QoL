@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>Axis-aligned screen rectangle in pixels (origin bottom-left, like Unity screen space).</summary>
 public readonly struct Box

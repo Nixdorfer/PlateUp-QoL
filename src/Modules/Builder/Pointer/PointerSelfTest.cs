@@ -6,8 +6,8 @@ using System.Linq;
 using Kitchen;
 using Kitchen.Layouts;
 using KitchenData;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Options;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -15,7 +15,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Pointer / reach / walk-through / camera part of the FreeBuild self-test (driven by
@@ -1209,7 +1209,7 @@ public sealed class PointerSelfTest
 		{
 			try
 			{
-				return a.GetType("KitchenCardsManager.CardsModal", throwOnError: false);
+				return a.GetType("PlateUpQoL.Cards.CardsModal", throwOnError: false);
 			}
 			catch
 			{

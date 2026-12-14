@@ -6,7 +6,7 @@ using KitchenData;
 using TMPro;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// Pictures for the cards window. Dishes use the game's dish icon snapshot (the same picture the game's
@@ -152,7 +152,7 @@ internal static class CardPictures
 		catch (Exception ex2)
 		{
 			LastError = ex2.Message;
-			Main.LogWarning("Could not render card picture for " + unlock.ID + ": " + ex2.Message);
+			CardsModule.LogWarning("Could not render card picture for " + unlock.ID + ": " + ex2.Message);
 			texture = null;
 		}
 		if (texture == null)
@@ -290,7 +290,7 @@ internal static class CardPictures
 			{
 				_elementUnavailable = true;
 				LastError = "card element prefab not found";
-				Main.LogWarning("Card element prefab not found; the cards window will show colour swatches instead of card pictures.");
+				CardsModule.LogWarning("Card element prefab not found; the cards window will show colour swatches instead of card pictures.");
 			}
 			return false;
 		}

@@ -1,7 +1,7 @@
 using Controllers;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// While edit mode is active the local players receive no game input at all (keyboard, mouse,

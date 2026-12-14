@@ -5,25 +5,15 @@ using HarmonyLib;
 using KitchenMods;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
-public class Main : IModInitializer
+/// <summary>Builder module (was Restaurant Free Build's IModInitializer). Patching is done by Core.ModuleRegistry.</summary>
+public static class BuilderModule
 {
 	public const string Version = "0.9.0";
 
-	public void PreInject()
+	public static void PostActivate(Mod mod)
 	{
-	}
-
-	public void PostInject()
-	{
-		Debug.Log("[FreeBuild] Systems injected");
-	}
-
-	public void PostActivate(Mod mod)
-	{
-		new Harmony("local.restaurant.freebuild").PatchAll(Assembly.GetExecutingAssembly());
-		NetChannel.InstallAssemblyResolve();
 		FreeBuildService.Register();
 		Softcore.SoftcoreMode.Initialize();
 		try

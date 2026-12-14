@@ -1,4 +1,4 @@
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal enum AutoAddIndicatorState
 {

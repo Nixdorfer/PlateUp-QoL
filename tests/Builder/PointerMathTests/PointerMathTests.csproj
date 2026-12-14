@@ -8,19 +8,19 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\RestaurantFreeBuild\Pointer\PointerMath.cs" Link="PointerMath.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\FramingMath.cs" Link="FramingMath.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\CentreMath.cs" Link="CentreMath.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\QuickTween.cs" Link="QuickTween.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionMath.cs" Link="CollisionMath.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionSession.cs" Link="CollisionSession.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Crane\CraneMath.cs" Link="CraneMath.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\Options\OptionLayout.cs" Link="OptionLayout.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\DragButtons.cs" Link="DragButtons.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapRules.cs" Link="ItemSwapRules.cs" />
-    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapTests.cs" Link="ItemSwapTests.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Pointer\PointerMath.cs" Link="PointerMath.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Camera\FramingMath.cs" Link="FramingMath.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Camera\CentreMath.cs" Link="CentreMath.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Camera\QuickTween.cs" Link="QuickTween.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Collision\CollisionMath.cs" Link="CollisionMath.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Collision\CollisionSession.cs" Link="CollisionSession.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Crane\CraneMath.cs" Link="CraneMath.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Options\OptionLayout.cs" Link="OptionLayout.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\DragButtons.cs" Link="DragButtons.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\ItemSwap\ItemSwapRules.cs" Link="ItemSwapRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\ItemSwap\ItemSwapTests.cs" Link="ItemSwapTests.cs" />
   </ItemGroup>
 </Project>

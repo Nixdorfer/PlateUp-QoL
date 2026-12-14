@@ -1,6 +1,6 @@
 using System;
 
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>Pure checks of <see cref="ItemSwapRules"/> (offline tests and the in-game self-test).</summary>
 public static class ItemSwapTests

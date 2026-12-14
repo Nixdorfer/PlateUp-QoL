@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 
-namespace KitchenCardsManager.Patches;
+namespace PlateUpQoL.Cards.Patches;
 
 [HarmonyPatch]
 internal class UnlockSet_Patch
@@ -19,10 +19,10 @@ internal class UnlockSet_Patch
 				select type).SelectMany((Type type) => type.GetMethods())
 			where method.ReturnType == typeof(IEnumerable<Unlock>) && method.Name.StartsWith("GetCardSet")
 			select method).Cast<MethodBase>();
-		Main.LogInfo($"Number of methods in UnlockSet_Patch: {enumerable.Count()}");
+		CardsModule.LogInfo($"Number of methods in UnlockSet_Patch: {enumerable.Count()}");
 		foreach (MethodBase item in enumerable)
 		{
-			Main.LogInfo(item.DeclaringType.FullName + "." + item.Name);
+			CardsModule.LogInfo(item.DeclaringType.FullName + "." + item.Name);
 		}
 		return enumerable;
 	}
@@ -35,7 +35,7 @@ internal class UnlockSet_Patch
 
 	private static void RunGetCardSet(ref IEnumerable<Unlock> __result, UnlockRequest request)
 	{
-		if (Main.BlacklistModeEnabled)
+		if (CardsModule.BlacklistModeEnabled)
 		{
 			FilterWithBlacklist(ref __result);
 		}
@@ -49,7 +49,7 @@ internal class UnlockSet_Patch
 
 	private static void FilterWithEnabledCardGroups(ref IEnumerable<Unlock> __result)
 	{
-		string text = Main.PrefManager.Get<string>("CardGroupsEnabled");
+		string text = CardsModule.PrefManager.Get<string>("CardGroupsEnabled");
 		if (!(text == "VANILLA"))
 		{
 			if (!(text == "MODDED"))

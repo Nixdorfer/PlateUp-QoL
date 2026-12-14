@@ -7,7 +7,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Host: replaces the vanilla interaction target of keyboard + mouse players with the object
@@ -68,6 +68,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 	}
 
 	/// <summary>Pointer first, vanilla fallback: remembers pointer choices the game found impossible.</summary>

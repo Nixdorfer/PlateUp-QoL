@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using KitchenData;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Texts for the pointer / camera features (stored in <see cref="UiText"/> under "ptr.*", so the

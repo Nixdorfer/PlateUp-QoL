@@ -1,6 +1,6 @@
 using System;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>The four collision groups that can be switched off independently (all on = vanilla).</summary>
 public enum CollisionKind

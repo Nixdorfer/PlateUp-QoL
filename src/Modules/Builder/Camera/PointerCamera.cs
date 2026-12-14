@@ -4,12 +4,12 @@ using Cinemachine;
 using HarmonyLib;
 using Kitchen;
 using Kitchen.Layouts;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>
 /// Local camera control: mouse-wheel zoom (camera distance) and player-centred framing (X).

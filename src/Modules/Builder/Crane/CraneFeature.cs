@@ -8,13 +8,13 @@ using Kitchen;
 using Kitchen.Modules;
 using KitchenData;
 using KitchenMods;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Pointer;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Crane;
+namespace PlateUpQoL.Builder.Crane;
 
 /// <summary>
 /// Build mode = the game's own "advanced build mode" (crane; vanilla PlateUp, unlocked by the HQ
@@ -43,7 +43,7 @@ namespace RestaurantFreeBuild.Crane;
 /// </summary>
 public static class CraneFeature
 {
-	public const string HarmonyId = "local.restaurant.freebuild.crane";
+	public const string HarmonyId = "nixdorfer.plateup.qol.builder.crane";
 
 	/// <summary>Channel op: toggle build mode of the listed player ids (request with reply).</summary>
 	public const string OpToggle = "bm.toggle";
@@ -797,6 +797,7 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		Current = this;
 		if (Frames++ % 15 == 0)
 		{

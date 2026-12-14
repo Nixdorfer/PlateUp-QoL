@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// UI text of the starting loadout's modes (original furniture, blueprint mode), in the game's language. Same

@@ -5,7 +5,7 @@ using Kitchen;
 using Kitchen.Modules;
 using UnityEngine;
 
-namespace KitchenCardsManager.Patches;
+namespace PlateUpQoL.Cards.Patches;
 
 /// <summary>In a restaurant, the pause menu's "Active Cards" entry opens the cards window on "In this run".</summary>
 [HarmonyPatch(typeof(PlayerPauseView), "SetupMenus")]

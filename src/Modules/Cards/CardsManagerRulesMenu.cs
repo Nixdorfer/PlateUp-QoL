@@ -1,7 +1,7 @@
 using Kitchen.Modules;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal sealed class CardsManagerRulesMenu : CardsManagerLocalizedMenu
 {

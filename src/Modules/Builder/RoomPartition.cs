@@ -10,7 +10,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Re-derives the restaurant's rooms from the enclosed areas of the edited layout.

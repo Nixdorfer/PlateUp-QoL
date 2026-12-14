@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Kitchen;
-using KitchenCardsManager.Customs;
+using PlateUpQoL.Cards.Customs;
 using KitchenData;
 using KitchenLib.Utils;
 using UnityEngine;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class UnlockHelpers
 {
@@ -412,7 +412,7 @@ internal static class UnlockHelpers
 		{
 			return mirrored;
 		}
-		if (Main.PrefManager == null || !Main.PrefManager.TryGet<T>(key, out var value))
+		if (CardsModule.PrefManager == null || !CardsModule.PrefManager.TryGet<T>(key, out var value))
 		{
 			return defaultValue;
 		}
@@ -664,7 +664,7 @@ internal static class UnlockHelpers
 		{
 			if (!unlock.IsUnlockable)
 			{
-				return Main.StartingUnlocks.Contains(unlock.ID);
+				return CardsModule.StartingUnlocks.Contains(unlock.ID);
 			}
 			return true;
 		}

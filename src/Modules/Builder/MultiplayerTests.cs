@@ -9,7 +9,7 @@ using Kitchen.Serializers;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class MultiplayerTests
 {

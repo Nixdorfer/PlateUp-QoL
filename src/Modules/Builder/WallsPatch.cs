@@ -3,7 +3,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutBuilder), "BuildWalls")]
 public static class WallsPatch

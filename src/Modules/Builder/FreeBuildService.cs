@@ -2,7 +2,7 @@ using System;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>Host state pushed to every player (clients have no simulation and cannot read it).</summary>
 [Serializable]

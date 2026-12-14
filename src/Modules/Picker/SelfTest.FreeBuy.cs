@@ -2,9 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.FreeBuy;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.FreeBuy;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using Kitchen;
 using Kitchen.ShopBuilder;
 using KitchenData;
@@ -13,7 +13,7 @@ using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// Self-test of the free-purchase night shop (FreeBuy/*). Runs after the other checks, or alone with

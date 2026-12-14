@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using Kitchen.Layouts;
 using KitchenData;
@@ -10,7 +10,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>
 /// Host: where spawned blueprints / decor rolls go, one item per tile, like the game's own deliveries.
@@ -85,6 +85,7 @@ public partial class SpawnPlacer : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 	}
 
 	/// <summary>The host world's placer, or null (client, menu, not created yet).</summary>

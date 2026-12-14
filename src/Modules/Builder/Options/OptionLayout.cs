@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using RestaurantFreeBuild.Collision;
-using RestaurantFreeBuild.DayEnd;
-using RestaurantFreeBuild.Softcore;
+using PlateUpQoL.Builder.Collision;
+using PlateUpQoL.Builder.DayEnd;
+using PlateUpQoL.Builder.Softcore;
 
-namespace RestaurantFreeBuild.Options;
+namespace PlateUpQoL.Builder.Options;
 
 /// <summary>What one line of the options menu is.</summary>
 public enum OptionKind

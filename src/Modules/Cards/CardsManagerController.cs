@@ -4,13 +4,13 @@ using System.Linq;
 using System.Reflection;
 using Kitchen;
 using Kitchen.ShopBuilder;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using PreferenceSystem;
 using Unity.Collections;
 using Unity.Entities;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 public partial class CardsManagerController : GameSystemBase
 {
@@ -263,6 +263,7 @@ public partial class CardsManagerController : GameSystemBase
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		// Messages are produced in both languages: a client that asked for the operation reads it in its own language.
 		using (CMText.CaptureBoth())
 		{
@@ -338,7 +339,7 @@ public partial class CardsManagerController : GameSystemBase
 						{
 							base.EntityManager.DestroyEntity(entity);
 						}
-						Main.LogInfo("Could not queue card " + num + ": " + ex);
+						CardsModule.LogInfo("Could not queue card " + num + ": " + ex);
 						NotifyCompleted(num, success: false, CMText.Choose("Could not add ", "无法添加：") + CardName(num));
 						return;
 					}
@@ -365,7 +366,7 @@ public partial class CardsManagerController : GameSystemBase
 				}
 				catch (Exception ex2)
 				{
-					Main.LogInfo("Card removal failed for " + num2 + ": " + ex2);
+					CardsModule.LogInfo("Card removal failed for " + num2 + ": " + ex2);
 					statusMessage2 = CMText.Choose("The game could not finish removing this card; check the log: ", "游戏未能完成删卡，请查看日志：") + CardName(num2);
 				}
 				finally
@@ -957,10 +958,10 @@ public partial class CardsManagerController : GameSystemBase
 			statusMessage = CMText.Choose("Restaurant money is not ready for this reward. Try again when loading is complete.", "餐厅资金数据尚未就绪，请加载完成后再添加此奖励。");
 			return false;
 		}
-		PreferenceSystemManager prefManager = Main.PrefManager;
+		PreferenceSystemManager prefManager = CardsModule.PrefManager;
 		if (prefManager == null || prefManager.Get<bool>("AddRemoveValidityCheck"))
 		{
-			if (!unlock.IsUnlockable && !Main.StartingUnlocks.Contains(unlock.ID))
+			if (!unlock.IsUnlockable && !CardsModule.StartingUnlocks.Contains(unlock.ID))
 			{
 				statusMessage = CMText.Choose("This card is not unlockable: ", "此卡片不可解锁：") + CardName(unlockID);
 				return false;
@@ -1309,7 +1310,7 @@ public partial class CardsManagerController : GameSystemBase
 	private static void NotifyCompleted(int id, bool success, string message)
 	{
 		string local = CMText.Resolve(message);
-		Main.LogInfo(local);
+		CardsModule.LogInfo(local);
 		// Another player's "+ Run" / "- Run": the result is shown to that player only; here it just stops being pending.
 		bool remote = Net.CardsRequestHandler.IsRemoteOperation(id);
 		using (CMText.SuspendCapture())
@@ -1348,7 +1349,7 @@ public partial class CardsManagerController : GameSystemBase
 			}
 			catch (Exception ex)
 			{
-				Main.LogInfo("Card operation listener failed: " + ex);
+				CardsModule.LogInfo("Card operation listener failed: " + ex);
 			}
 		}
 	}

@@ -2,11 +2,14 @@ using System.Collections.Generic;
 using KitchenData;
 using KitchenLib.Customs;
 
-namespace KitchenCardsManager.Customs;
+namespace PlateUpQoL.Cards.Customs;
 
 internal class CardsManagerModularUnlockPack : CustomModularUnlockPack
 {
 	public override string UniqueNameID => "IcedMilo.PlateUp.CardsManager:CardsManagerModularUnlockPack";
+
+	/// <summary>Keeps the Cards Manager (com.icedmilo.cardmanagerfix) id: whitelist saves store it in CUnlockPack.ActiveUnlockPack.</summary>
+	public override int ID => KitchenLib.Utils.StringUtils.GetInt32HashCode("com.icedmilo.cardmanagerfix:" + UniqueNameID);
 
 	public override List<IUnlockSet> Sets => new List<IUnlockSet>
 	{

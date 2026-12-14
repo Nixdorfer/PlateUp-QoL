@@ -6,7 +6,7 @@ using UnityEngine;
 using Kitchen;
 using Kitchen.Layouts;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 public static class LayoutViews
 {

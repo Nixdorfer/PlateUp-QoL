@@ -3,7 +3,7 @@ using KitchenData;
 using KitchenLib.Customs;
 using KitchenLib.Utils;
 
-namespace KitchenCardsManager.Customs;
+namespace PlateUpQoL.Cards.Customs;
 
 internal class CardsManagerTurboCompositeUnlockPack : CustomCompositeUnlockPack
 {
@@ -12,6 +12,9 @@ internal class CardsManagerTurboCompositeUnlockPack : CustomCompositeUnlockPack
 	protected const int THEME_CARDS_PACK_ID = 786043106;
 
 	public override string UniqueNameID => "IcedMilo.PlateUp.CardsManager:CardsManagerTurboCompositeUnlockPack";
+
+	/// <summary>Keeps the Cards Manager (com.icedmilo.cardmanagerfix) id: whitelist saves store it in CUnlockPack.ActiveUnlockPack.</summary>
+	public override int ID => KitchenLib.Utils.StringUtils.GetInt32HashCode("com.icedmilo.cardmanagerfix:" + UniqueNameID);
 
 	public override List<UnlockPack> Packs => new List<UnlockPack>
 	{
@@ -22,6 +25,6 @@ internal class CardsManagerTurboCompositeUnlockPack : CustomCompositeUnlockPack
 
 	public override void OnRegister(CompositeUnlockPack gameDataObject)
 	{
-		Main.LogInfo("Registered: " + UniqueNameID);
+		CardsModule.LogInfo("Registered: " + UniqueNameID);
 	}
 }

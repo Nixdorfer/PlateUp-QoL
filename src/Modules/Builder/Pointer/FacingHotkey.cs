@@ -1,10 +1,10 @@
 using System;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Options;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// C key: switches "face the mouse pointer" on / off. It flips the same PreferenceSystem option the
