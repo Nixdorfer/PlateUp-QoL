@@ -20,6 +20,8 @@ public class Main : BaseMod
 	protected override void OnPostActivate(Mod mod)
 	{
 		Core.Net.AssemblyResolve.Install();
+		// The request / push channel of every module (QolNet); gated per module, so it is installed before the modules start.
+		Core.Net.QolNetTransport.Install();
 		// Settings first: module start-up and the gates read them.
 		Core.Settings.QolSettingsRuntime.Init();
 		ModuleRegistry.PostActivate(this, mod);

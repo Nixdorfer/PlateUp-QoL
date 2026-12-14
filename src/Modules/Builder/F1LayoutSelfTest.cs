@@ -30,7 +30,7 @@ internal static class F1LayoutSelfTest
 {
 	public const string Argument = "--qol-f1-selftest";
 
-	private static readonly string[] Tabs = { "system", "gameplay", "character", "build", "cards" };
+	private static readonly string[] Tabs = { "system", "gameplay", "facility", "character", "build", "cards" };
 
 	private static void Check(string name, bool ok, string detail = "") => SelfTest.Check("f1layout." + name, ok, detail);
 
@@ -46,10 +46,12 @@ internal static class F1LayoutSelfTest
 		}
 		yield return Wait(3f);
 		yield return Pages("title");
+		yield return F1Batch3SelfTest.Title();
 		yield return runner.StartRun(hqOnly: true);
 		yield return OpenButton("hq", "cards", () => Cards.CardsModal.IsOpen, "f7-cards");
 		yield return HotkeySelfTest.StartRestaurant(runner);
 		yield return WaitNight();
+		yield return F1Batch3SelfTest.Net();
 		yield return AutoEnterPerPlayer();
 		yield return OpenButton("night", "desks", () => Desks.UI.DeskWindow.IsOpen, "f5-desks");
 		yield return OpenButton("night", "picker", () => Picker.ApplianceGUI.IsOpen, "f6-picker");
@@ -84,7 +86,7 @@ internal static class F1LayoutSelfTest
 		List<string> pages = sheet.PageIds.ToList();
 		List<string> expected = SettingsLayout.Sections.Where(s => pages.Contains(s)).ToList();
 		Check(scene + ".sections-in-layout-order", pages.SequenceEqual(expected) && pages.Count >= 18 && pages.All(p => SettingsLayout.Sections.Contains(p)), string.Join(",", pages));
-		Check(scene + ".gameplay-sections", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal)).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks" }), string.Join(",", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal))));
+		Check(scene + ".gameplay-sections", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal)).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks", "gameplay/extras" }), string.Join(",", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal))));
 		Check(scene + ".opens-on-system-modules", sheet.SelectedPage == "system/modules", sheet.SelectedPage);
 		Dictionary<string, List<string>> where = new Dictionary<string, List<string>>();
 		Canvas canvas = sheet.WindowCanvas;
@@ -111,7 +113,8 @@ internal static class F1LayoutSelfTest
 		}
 		List<SettingDescriptor> visible = QolSettings.All.Where(d => !d.Hidden).ToList();
 		List<string> missing = visible.Where(d => !where.ContainsKey(d.Key)).Select(d => d.Key).ToList();
-		List<string> twice = where.Where(kv => kv.Value.Count != 1).Select(kv => kv.Key + "@" + string.Join("+", kv.Value)).ToList();
+		// Batch 3: a facility / extras module switch is drawn in System › Modules and again in its own section (SettingsLayout.KeyMirrors).
+		List<string> twice = where.Where(kv => kv.Value.Count != (SettingsLayout.KeyMirrors.ContainsKey(kv.Key) ? 2 : 1)).Select(kv => kv.Key + "@" + string.Join("+", kv.Value)).ToList();
 		Check(scene + ".every-setting-exactly-once", missing.Count == 0 && twice.Count == 0 && where.Count == visible.Count, visible.Count + " settings, shown " + where.Count + (missing.Count > 0 ? ", missing " + string.Join(",", missing) : "") + (twice.Count > 0 ? ", more than once " + string.Join(",", twice) : ""));
 		Check(scene + ".placement", Page(where, "builder.pointer.walkThroughWalls") == "character/collision" && Page(where, "builder.itemSwap.enabled") == "character/pointer"
 			&& Page(where, "builder.softcore.enabled") == "gameplay/general" && Page(where, "builder.dayEnd.manual") == "gameplay/general"
@@ -262,10 +265,10 @@ internal static class F1LayoutSelfTest
 		Check("night.auto-enter.own-value-follows-setting", off && CraneAutoPref.Known(id) == true, "after off=" + off + " now=" + CraneAutoPref.Known(id));
 		// A remote player's own value, delivered as the client's notification would arrive on the host (the channel's
 		// dispatch: the op must be registered and the sender must own the player id): stored per player id, not the host's.
-		NetChannel.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, false), Sender = "f1-selftest-remote" });
+		global::PlateUpQoL.Core.Net.QolNet.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, false), Sender = "f1-selftest-remote" });
 		Check("night.auto-enter.remote-value-separate", CraneAutoPref.Known(id + 1000) == false && CraneAutoPref.Known(id) == true, "remote=" + CraneAutoPref.Known(id + 1000) + " own=" + CraneAutoPref.Known(id));
 		// Another machine may not overwrite a player id it does not own.
-		NetChannel.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, true), Sender = "f1-selftest-other" });
+		global::PlateUpQoL.Core.Net.QolNet.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, true), Sender = "f1-selftest-other" });
 		Check("night.auto-enter.remote-value-owner-only", CraneAutoPref.Known(id + 1000) == false, "remote=" + CraneAutoPref.Known(id + 1000));
 	}
 

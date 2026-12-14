@@ -581,7 +581,7 @@ public static class PointerOptions
 				return true;
 			}
 			SettingDescriptor d = QolSettings.Find(Map[oldKey]);
-			return d?.Requires != null && !QolSettings.GetBool(d.Requires);
+			return d?.Requires != null && !QolSettings.RequirementMet(d.Requires);
 		}
 
 		public static bool GetBool(string key, bool fallback)

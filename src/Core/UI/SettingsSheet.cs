@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace PlateUpQoL.Core.UI;
 
 /// <summary>
-/// F1: the layered settings sheet (merge-plan §3.3 / §3.6). Left: the five tabs (system / gameplay / character /
+/// F1: the layered settings sheet (merge-plan §3.3 / §3.6). Left: the six tabs (system / gameplay / facility / character /
 /// build / cards, <see cref="SettingsLayout"/>) and their sections; top: search
 /// (all languages, key included); right: one row per setting = name + two-line info | control (toggle,
 /// slider, ◀ choice ▶, key button, action button) | badge (host / shared / per player / set by the host)
@@ -130,7 +130,7 @@ public sealed class SettingsSheet : QolWindow
 		_tabHeads.Clear();
 		foreach (SettingsModuleNode module in _tree)
 		{
-			// Tab head (系统设置 / 游戏玩法 / 人物设置 / 建造设置 / 卡片设置): opens its first section; only the selected
+			// Tab head (系统设置 / 游戏玩法 / 设施设置 / 人物设置 / 建造设置 / 卡片设置): opens its first section; only the selected
 			// tab's sections are listed under it, so the sidebar never needs scrolling.
 			string first = module.Pages.Count > 0 ? module.Pages[0].Id : null;
 			GameObject head = QolUi.ListItem(side, "Tab." + module.Id, 36f, QolUi.Dark);
@@ -471,7 +471,7 @@ public sealed class SettingsSheet : QolWindow
 
 	private static bool Applies(SettingDescriptor d)
 	{
-		return QolSettings.ModuleOn(d.Module) && (d.Requires == null || QolSettings.GetBool(d.Requires));
+		return QolSettings.Applies(d);
 	}
 
 	private static string BadgeText(SettingDescriptor d, bool editable)

@@ -12,5 +12,6 @@
     <Compile Include="..\..\..\src\Core\Settings\Registry\*.cs" Link="Registry\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\src\Core\L10n\QolText*.cs" Link="L10n\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\src\Core\Input\QolKeyBindings.cs" Link="Input\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\src\Core\QolGate.cs" Link="QolGate.cs" />
   </ItemGroup>
 </Project>
