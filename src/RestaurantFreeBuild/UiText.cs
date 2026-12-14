@@ -150,7 +150,7 @@ public static class UiText
 		{ "ptr.softcoreRetryTitle", new[] { "Want to try again?", "Хотите попробовать ещё раз?", "Noch einmal versuchen?", "你想再重来一次吗？" } },
 		{ "ptr.softcoreRetryBody", new[] { "The restaurant didn't make it. Restart from the start of today?", "Ресторан не выстоял. Начать заново с начала сегодняшнего дня?", "Das Restaurant hat es nicht geschafft. Ab dem Beginn des heutigen Tages neu starten?", "餐厅撑不下去了。要从今天开始前重新来过吗？" } },
 		{ "ptr.dayFlow", new[] { "Day flow", "Ход дня", "Tagesablauf", "营业流程" } },
-		{ "ptr.dayEnd", new[] { "End day manually", "Конец дня вручную", "Tagesende manuell", "手动结束一天" } },
+		{ "ptr.dayEnd", new[] { "End day manually", "Конец дня по K", "Tagesende manuell", "手动结束一天" } },
 		{ "ptr.dayEndInfo", new[] { "After service: keep working;\nready up (K) to end the day.", "После смены кухня открыта,\nпока все не нажмут K.", "Nach Service bleibt Küche\noffen, bis alle K drücken.", "营业结束后先打烊，继续干活，\n所有人按 K 读条后才进入准备。" } },
 		{ "ptr.dayEndInfo2", new[] { "Off = vanilla: prep at once.\nMultiplayer: host decides.", "Выкл. = как в игре.\nМультиплеер: решает хост.", "Aus = wie im Spiel.\nMehrspieler: Host bestimmt.", "关闭 = 原版：立即进入准备。\n联机时以房主设置为准。" } },
 		{ "dayend.closed", new[] { "Closed for today", "На сегодня закрыто", "Für heute geschlossen", "今天已打烊" } },
