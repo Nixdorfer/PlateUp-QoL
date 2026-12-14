@@ -28,6 +28,188 @@ public static class FreeBuyTests
 		LoadedNightTests();
 		SkipTests();
 		StateTests();
+		LostWindowTests();
+		SidebarTests();
+	}
+
+	/// <summary>
+	/// The window cannot be cancelled or closed: it closes when every machine is ready, and a machine whose window is
+	/// lost (reported closed / failed, never shown, stopped reporting, left) counts as ready. Host is machine 1, fake
+	/// clients 2 and 3; session id 1 (window reports name it).
+	/// </summary>
+	private static void LostWindowTests()
+	{
+		const float Show = FreeBuySession.ShowTimeout;
+		const float Lost = FreeBuySession.LostTimeout;
+		// Single player: the window shows, Ready closes it.
+		FreeBuySession solo = NewSession(1);
+		solo.Tick(0f);
+		Check("lost: single player, window shown -> not lost, not all ready", solo.Apply(FreeBuyOps.Shown, 1, 1) == false && solo.HasShown(1) && !solo.AllReady && solo.Lost.Count == 0);
+		for (float t = 1f; t <= Show + 5f; t += FreeBuySession.HeartbeatInterval)
+		{
+			solo.SetClock(t);
+			solo.Apply(FreeBuyOps.Shown, 1, 1);
+			solo.Tick(t + 0.5f);
+		}
+		Check("lost: a reporting window is never lost by the show timeout", solo.Lost.Count == 0, string.Join(",", solo.Lost));
+		solo.SetClock(Show + 5f);
+		solo.Apply(FreeBuyOps.Add, 100, 1);
+		Check("lost: single player Ready -> all ready", solo.SetReadyFor(1, solo.CartStamp) && solo.AllReady);
+
+		// Three machines: host 1 and client 2 show their window, client 3 never does (no mod / failed to open).
+		FreeBuySession s = NewSession(1, 2, 3);
+		s.Tick(0f);
+		s.Apply(FreeBuyOps.Shown, 1, 1);
+		s.Apply(FreeBuyOps.Shown, 2, 1);
+		Check("lost: a report for another session is ignored", !s.Apply(FreeBuyOps.Shown, 3, 99) && !s.HasShown(3));
+		for (float t = 1f; t <= Show; t += 1f)
+		{
+			if (t % FreeBuySession.HeartbeatInterval < 1f)
+			{
+				s.SetClock(t);
+				s.Apply(FreeBuyOps.Shown, 1, 1);
+				s.Apply(FreeBuyOps.Shown, 2, 1);
+			}
+			s.Tick(t);
+		}
+		Check("lost: a client is not lost before the show timeout", !s.Lost.Contains(3));
+		bool changed = s.Tick(Show + 0.5f);
+		Check("lost: a client whose window never showed counts as ready after ShowTimeout", changed && s.Lost.Contains(3) && s.Snapshot(1).IsLost(3) && s.Snapshot(1).ReadyCount == 1, s.LastLostReason);
+		Check("lost: heartbeating windows stay", !s.Lost.Contains(1) && !s.Lost.Contains(2));
+		s.SetClock(Show + 1f);
+		s.Apply(FreeBuyOps.Add, 100, 1);
+		Check("lost: a cart change clears ready flags but not the lost fallback", s.Lost.Contains(3) && s.Ready.Count == 0);
+		s.SetReadyFor(1, s.CartStamp);
+		Check("lost: host ready, client 2 not yet -> not all ready", !s.AllReady);
+		s.SetReadyFor(2, s.CartStamp);
+		Check("lost: host + client 2 ready, client 3 lost -> all ready (the window closes)", s.AllReady);
+
+		// A window that reported and then went silent (crash, channel lost) counts as ready after LostTimeout.
+		FreeBuySession q = NewSession(1, 2);
+		q.Tick(0f);
+		q.Apply(FreeBuyOps.Shown, 1, 1);
+		q.Apply(FreeBuyOps.Shown, 2, 1);
+		for (float t = 1f; t <= Lost + 2f; t += 1f)
+		{
+			q.SetClock(t);
+			q.Apply(FreeBuyOps.Shown, 1, 1);
+			q.Tick(t);
+		}
+		Check("lost: a window silent for LostTimeout counts as ready", q.Lost.Contains(2) && !q.Lost.Contains(1), q.LastLostReason);
+		q.SetReady(1, ready: true);
+		Check("lost: then the host's Ready alone closes the shop", q.AllReady);
+		q.SetReady(1, ready: false);
+		Check("lost: a lost window that reports again takes part again (reopened)", q.Apply(FreeBuyOps.Shown, 2, 1) && !q.Lost.Contains(2) && !q.AllReady);
+
+		// The window reports it was closed unexpectedly / failed to show.
+		FreeBuySession r = NewSession(1, 2);
+		r.Tick(0f);
+		r.Apply(FreeBuyOps.Shown, 1, 1);
+		r.Apply(FreeBuyOps.Shown, 2, 1);
+		Check("lost: an explicit lost report counts as ready at once", r.Apply(FreeBuyOps.Lost, 2, 1) && r.Lost.Contains(2) && !r.Apply(FreeBuyOps.Lost, 2, 1));
+		Check("lost: a lost report for another session is ignored", !r.Apply(FreeBuyOps.Lost, 1, 5) && !r.Lost.Contains(1));
+		r.SetReady(1, ready: true);
+		Check("lost: host ready + client lost -> all ready", r.AllReady);
+		// Every window lost (e.g. the host's own window failed too): nobody can be blocked forever.
+		FreeBuySession all = NewSession(1, 2);
+		all.Tick(0f);
+		all.Apply(FreeBuyOps.Lost, 1, 1);
+		all.Apply(FreeBuyOps.Lost, 2, 1);
+		Check("lost: every window lost -> all ready (the shop closes)", all.AllReady);
+
+		// Blocked (popup / card choice): the window does not open by itself, so the show timeout waits.
+		FreeBuySession b = NewSession(1, 2);
+		b.Tick(0f);
+		b.Apply(FreeBuyOps.Shown, 1, 1);
+		b.SetBlocked(blocked: true);
+		for (float t = 1f; t <= Show * 3f; t += 1f)
+		{
+			b.SetClock(t);
+			b.Apply(FreeBuyOps.Shown, 1, 1);
+			b.Tick(t);
+		}
+		Check("lost: no show timeout while the game blocks the shop", !b.Lost.Contains(2));
+		b.SetBlocked(blocked: false);
+		float start = Show * 3f;
+		for (float t = start + 1f; t <= start + Show; t += 1f)
+		{
+			b.SetClock(t);
+			b.Apply(FreeBuyOps.Shown, 1, 1);
+			b.Tick(t);
+		}
+		Check("lost: the show timeout counts from the unblock", !b.Lost.Contains(2));
+		b.Tick(start + Show + 2f);
+		Check("lost: ... and then applies", b.Lost.Contains(2));
+		Check("lost: AllReady is false while blocked even with lost windows", !Blocked(b));
+
+		// A player joining mid-shopping must show its window too; one leaving drops its lost flag.
+		FreeBuySession j = NewSession(1);
+		j.Tick(0f);
+		j.Apply(FreeBuyOps.Shown, 1, 1);
+		j.SetReady(1, ready: true);
+		Check("lost: single player ready", j.AllReady);
+		j.SetClock(5f);
+		j.SetPresent(new int[2] { 1, 4 });
+		j.Tick(5f);
+		Check("lost: a joining player blocks until its window shows / readies", !j.AllReady);
+		j.SetClock(6f);
+		j.Apply(FreeBuyOps.Shown, 4, 1);
+		j.Apply(FreeBuyOps.Lost, 4, 1);
+		Check("lost: the joiner's window lost -> all ready", j.AllReady);
+		j.SetPresent(new int[1] { 1 });
+		Check("lost: a machine that left keeps no lost flag", j.Lost.Count == 0);
+		j.SetPresent(new int[2] { 1, 4 });
+		j.Tick(7f);
+		Check("lost: rejoining starts over (not ready, waits for its window)", !j.AllReady && !j.Lost.Contains(4));
+
+		// Disconnect: a client that disappears from the game never blocks.
+		FreeBuySession d = NewSession(1, 2);
+		d.Tick(0f);
+		d.Apply(FreeBuyOps.Shown, 1, 1);
+		d.Apply(FreeBuyOps.Shown, 2, 1);
+		d.SetReady(1, ready: true);
+		d.SetPresent(new int[1] { 1 });
+		Check("lost: a client that disconnects never blocks", d.AllReady);
+
+		// Finished / discarded sessions ignore reports and fallbacks.
+		FreeBuySession f = NewSession(1);
+		f.Tick(0f);
+		f.Finish(0);
+		Check("lost: a finished session ignores reports and timeouts", !f.Apply(FreeBuyOps.Lost, 1, 1) && !f.Tick(1000f) && f.Lost.Count == 0);
+
+		// The state carries the lost machines to every client.
+		FreeBuyState state = r.Snapshot(1);
+		Check("lost: state round trip with lost machines", FreeBuyState.TryDecode(state.Encode(), out var back) && back.IsLost(2) && !back.IsLost(1) && back.ReadyCount == 2 && back.Encode() == state.Encode(), state.Encode());
+		Check("lost: an old state without the lost field decodes (no lost machines)", FreeBuyState.TryDecode("fbs1;s=1;v=2;o=1,2;r=1", out var old) && old.Lost.Count == 0 && old.ReadyCount == 1);
+		Check("lost: window report ops are shop ops", FreeBuyOps.IsOp(FreeBuyOps.Shown) && FreeBuyOps.IsOp(FreeBuyOps.Lost));
+	}
+
+	private static bool Blocked(FreeBuySession s)
+	{
+		s.SetBlocked(blocked: true);
+		bool all = s.AllReady;
+		s.SetBlocked(blocked: false);
+		return all;
+	}
+
+	/// <summary>The night shop's category sidebar: F6 categories, a search spans all, a category click clears the search.</summary>
+	private static void SidebarTests()
+	{
+		ShopSidebar side = new ShopSidebar();
+		Check("sidebar: starts on All, shows everything", side.Selected == ShopSidebar.All && side.Shows("Kitchen", favourite: false, "") && side.Shows("Dining", favourite: true, ""));
+		Check("sidebar: clicking a category without a search does not touch the search", !side.Click("Kitchen", "") && side.Selected == "Kitchen");
+		Check("sidebar: a category shows only its blueprints", side.Shows("Kitchen", favourite: false, "") && !side.Shows("Dining", favourite: true, ""));
+		Check("sidebar: highlighted = selected, nothing muted", side.Highlighted("Kitchen", "") && !side.Highlighted(ShopSidebar.All, "") && !side.Muted("Dining", ""));
+		side.QueryChanged("hob");
+		Check("sidebar: a search spans every category (All highlighted, others muted)", side.Selected == ShopSidebar.All && side.Shows("Dining", favourite: false, "hob") && side.Highlighted(ShopSidebar.All, "hob") && side.Muted("Kitchen", "hob") && !side.Muted(ShopSidebar.All, "hob"));
+		Check("sidebar: clicking a muted category while searching clears the search and opens it", side.Click("Dining", "hob") && side.Selected == "Dining");
+		Check("sidebar: ... then only that category is shown", side.Shows("Dining", favourite: false, "") && !side.Shows("Kitchen", favourite: false, ""));
+		Check("sidebar: clicking All while searching keeps the search", !side.Click(ShopSidebar.All, "hob") && side.Selected == ShopSidebar.All);
+		side.Click(ShopSidebar.Favourites, "");
+		Check("sidebar: Favourites shows starred blueprints of any category", side.Shows("Kitchen", favourite: true, "") && !side.Shows("Kitchen", favourite: false, ""));
+		side.Reset();
+		Check("sidebar: a new night starts on All", side.Selected == ShopSidebar.All);
+		Check("sidebar: keys match the F6 picker's", ShopSidebar.All == "All" && ShopSidebar.Favourites == "Favourites");
 	}
 
 	/// <summary>A restaurant entered at night (a save loaded, the day restarted) opens the shop by itself in free-purchase mode.</summary>

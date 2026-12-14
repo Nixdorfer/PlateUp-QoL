@@ -216,6 +216,12 @@ public partial class SelfTest : MonoBehaviour
 			Finish();
 			yield break;
 		}
+		if (ShopLockOnly)
+		{
+			yield return ShopLockRun();
+			Finish();
+			yield break;
+		}
 		if (StackOnly)
 		{
 			yield return StackOnlyRun();

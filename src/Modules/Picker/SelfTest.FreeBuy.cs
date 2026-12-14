@@ -463,8 +463,8 @@ public partial class SelfTest
 				st.MenuDown = Controllers.ButtonState.Consumed;
 			});
 		}
-		int downIndex = Math.Min(1 + 3 * 5, visible.Count - 1);
-		if (1 + 3 * 5 >= visible.Count)
+		int downIndex = Math.Min(1 + 3 * FreeBuyWindow.Columns, visible.Count - 1);
+		if (1 + 3 * FreeBuyWindow.Columns >= visible.Count)
 		{
 			downIndex = visible.FindIndex((FreeBuyWindow.Cell c) => c.Id == window.FocusId);
 		}
@@ -498,7 +498,7 @@ public partial class SelfTest
 		Check("night shop " + tag + " pad: the game still gets no input", InputBlocker.Instance.TakeInput(PadPlayer, held) == Controllers.InputConsumerState.Terminated);
 		InputBlocker.Instance.TakeInput(PadPlayer, idle);
 		window.TestRefresh();
-		Check("night shop " + tag + " pad: the controls hint is shown", window.ControllerHintShown && window.StatusText.Contains(FreeBuyText.T("Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close")), window.StatusText);
+		Check("night shop " + tag + " pad: the controls hint is shown", window.ControllerHintShown && window.StatusText.Contains(FreeBuyText.T("Controller: D-pad choose · A add · X remove one · Start Ready/Skip")), window.StatusText);
 		Check("night shop " + tag + " pad: still not ready (Start was not pressed)", !session.Ready.Contains(FreeBuyNet.LocalMachine) && session.Open);
 		if (tag == "night1")
 		{
@@ -538,7 +538,7 @@ public partial class SelfTest
 		{
 			yield return null;
 		}
-		bool moved = window.FocusId != keyFocus || visible.Count <= 5;
+		bool moved = window.FocusId != keyFocus || visible.Count <= FreeBuyWindow.Columns;
 		if (moved || Application.isFocused)
 		{
 			Check("night shop " + tag + " pad: a real key (arrow down) reaches the window through the game's input", queued && moved, "queued " + queued + ", focus " + keyFocus + " -> " + window.FocusId + ", app focused " + Application.isFocused);
@@ -547,12 +547,13 @@ public partial class SelfTest
 		{
 			Skip("night shop " + tag + " pad: a real key reaches the window", "the game window has no focus (the game reads no input then), queued " + queued);
 		}
-		// B closes this player's window; the session goes on.
+		// B does nothing: the window has no Cancel / close (it closes when everyone is ready).
 		PadPress(window, idle, delegate(ref Controllers.InputState st)
 		{
 			st.MenuCancel = Controllers.ButtonState.Consumed;
 		});
-		Check("night shop " + tag + " pad: B closes the window, the session goes on", !FreeBuyWindow.IsOpen && session.Open && !session.Done);
+		yield return null;
+		Check("night shop " + tag + " pad: B does not close the window", FreeBuyWindow.IsOpen && window.RootObject.activeSelf && session.Open && !session.Done && !session.Lost.Contains(FreeBuyNet.LocalMachine));
 	}
 
 	/// <summary>Queues the keyboard state with <paramref name="key" /> down (null: nothing down) through the Input System (reflection).</summary>

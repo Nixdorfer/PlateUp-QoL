@@ -16,16 +16,19 @@ using InputState = Controllers.InputState;
 namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>
-/// The night shop window (Unity UI, same look as the F6 picker). Left: a grid of tonight's blueprints with picture,
-/// name, letter price and "+"; right: the shared cart with − / + / × per blueprint, the total price (information only)
-/// and who is ready. Bottom: Cancel (close, not ready) and Ready (toggles; labelled Skip while the shared cart is
-/// empty: everyone ready on an empty cart closes the shop and spawns nothing). Opens by itself for every player when the
-/// night's session starts (also on a night loaded from a save); while it is still open for the night it can be reopened from the F6 picker's sidebar.
+/// The night shop window (Unity UI, same look as the F6 picker). Left: the F6 picker's categories (All, Favourites,
+/// Ingredients, ...; FreeBuyWindow.Sidebar.cs), then a grid of tonight's blueprints with picture, name, letter price and
+/// "+" (hovering one shows the game's appliance info); right: the shared cart with − / + / × per blueprint, the total
+/// price (information only) and who is ready. Bottom: Ready (toggles; labelled Skip while the shared cart is empty:
+/// everyone ready on an empty cart closes the shop and spawns nothing). There is no Cancel / close: the window closes
+/// for everyone when everyone is ready. A window that is closed unexpectedly or fails to show counts as ready
+/// (heartbeats to the host, see FreeBuySession). Opens by itself for every player when the night's session starts
+/// (also on a night loaded from a save); if it was lost it can be reopened from the F6 picker's sidebar.
 /// Game input is blocked while it is open (InputBlocker); controllers (and the keyboard's menu keys) drive it through
-/// the game's menu actions instead: D-pad / stick choose a blueprint, A adds, X removes one copy, Start toggles Ready,
-/// B closes (see <see cref="OnMenuInput" />).
+/// the game's menu actions instead: D-pad / stick choose a blueprint, A adds, X removes one copy, Start toggles Ready
+/// (see <see cref="OnMenuInput" />).
 /// </summary>
-public class FreeBuyWindow : MonoBehaviour
+public partial class FreeBuyWindow : MonoBehaviour
 {
 	internal sealed class Cell
 	{
@@ -73,6 +76,15 @@ public class FreeBuyWindow : MonoBehaviour
 	private const float CartX = 796f;
 
 	private const float CartWidth = 348f;
+
+	/// <summary>The category sidebar left of the grid (FreeBuyWindow.Sidebar.cs).</summary>
+	private const float SideX = 16f;
+
+	private const float SideWidth = 150f;
+
+	private const float GridX = 174f;
+
+	private const float GridWidth = 612f;
 
 	private static readonly Color Panel = new Color(0.1f, 0.08f, 0.2f, 0.98f);
 
@@ -159,7 +171,7 @@ public class FreeBuyWindow : MonoBehaviour
 	private FreeBuyState _shown;
 
 	/// <summary>Columns of the blueprint grid (controller navigation moves by a row).</summary>
-	private const int Columns = 5;
+	internal const int Columns = 4;
 
 	private const float CellHeight = 196f;
 
@@ -183,6 +195,19 @@ public class FreeBuyWindow : MonoBehaviour
 	private int _readySentStamp;
 
 	private int _readySentSession;
+
+	/// <summary>The session this window last reported as shown to the host, and when the next report is due.</summary>
+	private int _reportedSession;
+
+	private float _nextReport;
+
+	/// <summary>The window closed because the state was gone for a moment (a client's channel hiccup): it reopens by itself when the same session comes back.</summary>
+	private int _reopenSession;
+
+	/// <summary>Self-test: window reports sent (shown, lost).</summary>
+	internal static int ShownReports;
+
+	internal static int LostReports;
 
 	/// <summary>True while the night shop window is open (game input is blocked then, see InputBlocker).</summary>
 	public static bool IsOpen { get; private set; }
@@ -245,9 +270,48 @@ public class FreeBuyWindow : MonoBehaviour
 	{
 		if (_instance == this)
 		{
+			if (IsOpen)
+			{
+				// Destroyed while open (scene teardown, another mod): this machine counts as ready.
+				ReportLost("window object destroyed");
+			}
 			_instance = null;
 			IsOpen = false;
 		}
+	}
+
+	/// <summary>This machine's window is gone while its session is open: the host counts the machine as ready.</summary>
+	private void ReportLost(string why)
+	{
+		try
+		{
+			FreeBuyState state = FreeBuyNet.State;
+			int session = (state != null && state.Open && !state.Done) ? state.Session : _reportedSession;
+			if (session != 0)
+			{
+				LostReports++;
+				FreeBuyNet.ReportWindow(shown: false, session);
+				UnityEngine.Debug.Log("[Dory's Appliance Picker] Night shop window lost (" + why + "): this machine counts as ready");
+			}
+		}
+		catch (Exception ex)
+		{
+			UnityEngine.Debug.LogWarning("[Dory's Appliance Picker] Night shop lost report failed: " + ex.Message);
+		}
+		_reportedSession = 0;
+	}
+
+	/// <summary>Tells the host this window is shown (on open and every few seconds), so it is not counted as lost.</summary>
+	private void ReportShown(FreeBuyState state)
+	{
+		if (state.Session == _reportedSession && Time.unscaledTime < _nextReport)
+		{
+			return;
+		}
+		_reportedSession = state.Session;
+		_nextReport = Time.unscaledTime + FreeBuySession.HeartbeatInterval;
+		ShownReports++;
+		FreeBuyNet.ReportWindow(shown: true, state.Session);
 	}
 
 	private void Update()
@@ -255,26 +319,39 @@ public class FreeBuyWindow : MonoBehaviour
 		try
 		{
 			FreeBuyState state = FreeBuyNet.State;
-			if (state != null && state.Open && !state.Done && state.Session != 0 && state.Session != _autoShownSession && (!state.Blocked || _openWhenStarted))
+			bool live = state != null && state.Open && !state.Done && state.Session != 0;
+			if (live && ((state.Session != _autoShownSession && (!state.Blocked || _openWhenStarted)) || (!IsOpen && state.Session == _reopenSession)))
 			{
 				_autoShownSession = state.Session;
+				_reopenSession = 0;
 				_openWhenStarted = false;
-				Open();
+				OpenOrReport();
 			}
 			if (!IsOpen)
 			{
 				return;
 			}
-			if (state == null || !state.Open || state.Done)
+			if (state == null)
+			{
+				// A client lost the host's state for a moment: reopen when the same session comes back.
+				_reopenSession = _reportedSession;
+				Close();
+				return;
+			}
+			if (!state.Open || state.Done)
 			{
 				Close();
 				return;
 			}
-			if (global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree && Input.GetKeyDown(KeyCode.Escape))
+			if (_root == null || !_root.activeSelf)
 			{
-				Cancel();
+				// Closed by something else (no Cancel / close exists): this machine counts as ready.
+				ReportLost("window hidden or destroyed");
+				IsOpen = false;
+				InputBlocker.NotifyClosed();
 				return;
 			}
+			// No Esc / close: the window stays until everyone is ready.
 			if (_builtForLocale != Localisation.CurrentLocale)
 			{
 				Rebuild();
@@ -283,10 +360,27 @@ public class FreeBuyWindow : MonoBehaviour
 			Cursor.lockState = CursorLockMode.None;
 			Show(state);
 			RenderPictures();
+			UpdateHover();
+			ReportShown(state);
 		}
 		catch (Exception ex)
 		{
 			UnityEngine.Debug.LogError("[Dory's Appliance Picker] Night shop window: " + ex);
+		}
+	}
+
+	/// <summary>Opens the window; when it fails to show, this machine counts as ready.</summary>
+	private void OpenOrReport()
+	{
+		try
+		{
+			Open();
+		}
+		catch (Exception ex)
+		{
+			UnityEngine.Debug.LogError("[Dory's Appliance Picker] Night shop window failed to open: " + ex);
+			IsOpen = false;
+			ReportLost("failed to show");
 		}
 	}
 
@@ -309,7 +403,13 @@ public class FreeBuyWindow : MonoBehaviour
 		IsOpen = true;
 		_root.SetActive(value: true);
 		_shown = null;
-		Show(FreeBuyNet.State);
+		FreeBuyState state = FreeBuyNet.State;
+		Show(state);
+		if (state != null && state.Open && !state.Done)
+		{
+			_nextReport = 0f;
+			ReportShown(state);
+		}
 	}
 
 	private void Close()
@@ -329,20 +429,9 @@ public class FreeBuyWindow : MonoBehaviour
 			}
 			_root.SetActive(value: false);
 		}
+		HideHover();
 		Cursor.visible = _savedCursorVisible;
 		Cursor.lockState = _savedCursorLock;
-	}
-
-	/// <summary>Closes this player's window without spawning; the player is no longer ready. The others keep shopping.</summary>
-	private void Cancel()
-	{
-		FreeBuyState state = FreeBuyNet.State;
-		if (state != null && state.IsReady(FreeBuyNet.LocalMachine))
-		{
-			FreeBuyNet.SetReady(ready: false, state.CartStamp);
-		}
-		_readySentStamp = 0;
-		Close();
 	}
 
 	private void EnsureBuilt()
@@ -374,6 +463,9 @@ public class FreeBuyWindow : MonoBehaviour
 			UnityEngine.Object.Destroy(_root);
 		}
 		_root = null;
+		_hoverBox = null;
+		_hoverCell = null;
+		_side.Clear();
 		_cells.Clear();
 		_rows.Clear();
 		_pictureQueue.Clear();
@@ -433,21 +525,19 @@ public class FreeBuyWindow : MonoBehaviour
 		{
 			ApplyFilter(resetScroll: true);
 		});
-		Text closeText;
-		Button close = MakeButton(w, "Close", Width - 60f, 10f, 44f, 44f, Danger, out closeText, 24);
-		closeText.text = "×";
-		close.onClick.AddListener(Cancel);
+		// No close button: the window closes for everyone when everyone is ready.
 		Place(Box(w, "HeaderLine", Orange), 0f, 64f, Width, 3f);
-		_gridScroll = MakeScroll(w, "Grid", 16f, 78f, 768f, 512f, out _gridContent);
+		BuildSidebar(w, SideX, 78f, SideWidth, 512f);
+		_gridScroll = MakeScroll(w, "Grid", GridX, 78f, GridWidth, 512f, out _gridContent);
 		_gridScroll.GetComponent<Image>().color = new Color(0.07f, 0.06f, 0.15f, 1f);
 		GridLayoutGroup grid = _gridContent.gameObject.AddComponent<GridLayoutGroup>();
 		grid.cellSize = new Vector2(140f, 196f);
 		grid.spacing = new Vector2(8f, 8f);
 		grid.padding = new RectOffset(10, 10, 10, 10);
 		grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-		grid.constraintCount = 5;
+		grid.constraintCount = Columns;
 		_gridContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-		_gridEmpty = MakeText(w, "GridEmpty", 60f, 260f, 680f, 120f, 18, TextAnchor.MiddleCenter);
+		_gridEmpty = MakeText(w, "GridEmpty", GridX + 20f, 260f, GridWidth - 40f, 120f, 18, TextAnchor.MiddleCenter);
 		_gridEmpty.color = new Color(1f, 1f, 1f, 0.7f);
 		_gridEmpty.gameObject.SetActive(value: false);
 		// Cart.
@@ -495,19 +585,14 @@ public class FreeBuyWindow : MonoBehaviour
 		_status.resizeTextForBestFit = true;
 		_status.resizeTextMinSize = 10;
 		_status.resizeTextMaxSize = 15;
-		Text cancelText;
-		Button cancel = MakeButton(w, "Cancel", CartX, 604f, 120f, 44f, Grey, out cancelText, 18);
-		cancelText.text = FreeBuyText.T("Cancel");
-		cancelText.resizeTextForBestFit = true;
-		cancelText.resizeTextMinSize = 11;
-		cancelText.resizeTextMaxSize = 18;
-		cancel.onClick.AddListener(Cancel);
-		_readyButton = MakeButton(w, "Ready", CartX + 128f, 604f, CartWidth - 128f, 44f, Teal, out _readyText, 19);
+		// No Cancel: Ready is the only way out (for everyone at once).
+		_readyButton = MakeButton(w, "Ready", CartX, 604f, CartWidth, 44f, Teal, out _readyText, 19);
 		_readyText.resizeTextForBestFit = true;
 		_readyText.resizeTextMinSize = 11;
 		_readyText.resizeTextMaxSize = 19;
 		_readyBackground = _readyButton.GetComponent<Image>();
 		_readyButton.onClick.AddListener(ToggleReady);
+		BuildHover();
 		_root.SetActive(value: false);
 	}
 
@@ -549,6 +634,7 @@ public class FreeBuyWindow : MonoBehaviour
 		{
 			_focusSession = state.Session;
 			_focusId = 0;
+			_sidebar.Reset();
 			ShowFocus(scroll: false);
 		}
 		if (fresh)
@@ -601,7 +687,7 @@ public class FreeBuyWindow : MonoBehaviour
 		string status = (Time.unscaledTime < _messageUntil) ? _message : (state.Blocked ? FreeBuyText.T("Waiting for the game's popup / card choice…") : FreeBuyText.T("Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."));
 		if (ShowControllerHint)
 		{
-			status = status + "\n" + FreeBuyText.T("Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close");
+			status = status + "\n" + FreeBuyText.T("Controller: D-pad choose · A add · X remove one · Start Ready/Skip");
 		}
 		if (_status.text != status)
 		{
@@ -621,7 +707,15 @@ public class FreeBuyWindow : MonoBehaviour
 		List<string> waiting = new List<string>();
 		foreach (int machine in state.Present)
 		{
-			(state.IsReady(machine) ? ready : waiting).Add(MachineName(machine));
+			if (state.IsLost(machine) && !state.IsReady(machine))
+			{
+				// Its window was closed / never showed: it counts as ready.
+				ready.Add(FreeBuyText.F("{0} (no window: counts as ready)", MachineName(machine)));
+			}
+			else
+			{
+				(state.IsReady(machine) ? ready : waiting).Add(MachineName(machine));
+			}
 		}
 		string text = FreeBuyText.F("Ready: {0}", (ready.Count > 0) ? string.Join(", ", ready.ToArray()) : "–");
 		if (waiting.Count > 0)
@@ -835,7 +929,7 @@ public class FreeBuyWindow : MonoBehaviour
 		_pictureQueue.Clear();
 		foreach (Cell cell in _cells)
 		{
-			bool show = query.Length == 0 || (cell.Item.Entry != null ? ApplianceRegistry.MatchesSearch(cell.Item.Entry, query) : cell.Item.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
+			bool show = (query.Length == 0 || (cell.Item.Entry != null ? ApplianceRegistry.MatchesSearch(cell.Item.Entry, query) : cell.Item.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0)) && InSelectedCategory(cell, query);
 			cell.Root.SetActive(show);
 			if (show)
 			{
@@ -856,7 +950,12 @@ public class FreeBuyWindow : MonoBehaviour
 		_gridEmpty.gameObject.SetActive(visible == 0);
 		if (visible == 0 && _cells.Count > 0)
 		{
-			_gridEmpty.text = FreeBuyText.F("{0} results for \"{1}\"", 0, query);
+			_gridEmpty.text = (query.Length > 0) ? FreeBuyText.F("{0} results for \"{1}\"", 0, query) : FreeBuyText.T("No blueprint can be bought tonight.");
+		}
+		UpdateSidebar(query);
+		if (_hoverCell != null && (_hoverCell.Root == null || !_hoverCell.Root.activeSelf))
+		{
+			HideHover();
 		}
 		if (resetScroll)
 		{
@@ -953,7 +1052,7 @@ public class FreeBuyWindow : MonoBehaviour
 	/// <summary>
 	/// A local player's input while the window is open (InputBlocker): the game's menu actions, so controllers work
 	/// with the player's own bindings. D-pad / stick (menu directions) choose a blueprint, A (menu select) adds it, X
-	/// (interact) removes one copy, Start (menu, not the Esc key) toggles Ready, B (menu back) closes the window.
+	/// (interact) removes one copy, Start (menu, not the Esc key) toggles Ready; B (menu back) does nothing.
 	/// </summary>
 	internal void OnMenuInput(int player, InputState state)
 	{
@@ -1010,15 +1109,29 @@ public class FreeBuyWindow : MonoBehaviour
 				FreeBuyNet.Send(FreeBuyOps.Decrement, _focusId);
 			}
 		}
-		else if ((pressed & PadCancel) != 0)
+		else if ((pressed & PadTrigger) != 0 && !EscapeHeld())
 		{
-			Cancel();
-		}
-		else if ((pressed & PadTrigger) != 0 && !Input.GetKey(KeyCode.Escape))
-		{
-			// The keyboard's Esc is a menu trigger too: it closes the window (Update), Start toggles Ready.
+			// The keyboard's Esc is a menu trigger too: it does nothing here (the window cannot be closed), Start toggles Ready.
 			ToggleReady();
 		}
+		// B (menu back) does nothing: the window has no Cancel / close.
+	}
+
+	/// <summary>The keyboard's Esc is down (legacy input or the Input System): the menu trigger it causes is not Start.</summary>
+	private static bool EscapeHeld()
+	{
+		try
+		{
+			UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+			if (keyboard != null && keyboard.escapeKey.isPressed)
+			{
+				return true;
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return Input.GetKey(KeyCode.Escape);
 	}
 
 	private List<Cell> VisibleCells()
@@ -1243,10 +1356,13 @@ public class FreeBuyWindow : MonoBehaviour
 		Close();
 	}
 
-	internal void TestCancel()
+	/// <summary>Self-test: hides the window's canvas as something else might (an unexpected close).</summary>
+	internal void TestHideUnexpectedly()
 	{
-		Cancel();
+		_root?.SetActive(value: false);
 	}
+
+	internal bool HasCloseControls => _root != null && (_root.transform.Find("Window/Close") != null || _root.transform.Find("Window/Cancel") != null);
 
 	internal void TestToggleReady()
 	{

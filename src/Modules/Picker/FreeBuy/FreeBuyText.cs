@@ -31,7 +31,6 @@ public static class FreeBuyText
 		["Ready: {0}"] = "已就绪：{0}",
 		["Waiting for: {0}"] = "等待：{0}",
 		["Player"] = "玩家",
-		["Cancel"] = "取消",
 		["The letters spawn when everyone is ready. Changing the cart clears every ready."] = "所有人就绪后生成蓝图信件。\n修改购物车会取消所有人的就绪。",
 		["Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip."] = "购物车是空的。\n点击蓝图的 + 加入，再点可多买几张。\n今晚不需要蓝图？直接点「跳过」。",
 		["Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."] = "加入购物车和就绪都是免费的。蓝图信件会出现在门口，之后照常按价格购买每张蓝图。",
@@ -42,7 +41,8 @@ public static class FreeBuyText
 		["{0} results for \"{1}\""] = "搜索「{1}」：{0} 个结果",
 		["The cart changed: check it and press Ready again."] = "购物车有变动：请确认后再次点击就绪。",
 		["The cart changed: check it and press Skip again."] = "购物车有变动：请确认后再次点击跳过。",
-		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "手柄：方向键选择 · A 加入 · X 减少一张 · Start 就绪/跳过 · B 关闭"
+		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "手柄：方向键选择 · A 加入 · X 减少一张 · Start 就绪/跳过",
+		["{0} (no window: counts as ready)"] = "{0}（窗口未显示，视为就绪）"
 	};
 
 	internal static readonly Dictionary<string, string> Russian = new Dictionary<string, string>
@@ -67,7 +67,6 @@ public static class FreeBuyText
 		["Ready: {0}"] = "Готовы: {0}",
 		["Waiting for: {0}"] = "Ждём: {0}",
 		["Player"] = "Игрок",
-		["Cancel"] = "Отмена",
 		["The letters spawn when everyone is ready. Changing the cart clears every ready."] = "Письма появятся, когда все готовы. Изменение корзины сбрасывает готовность.",
 		["Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip."] = "Корзина пуста. Нажмите + на чертеже, ещё раз для копий. Ничего не нужно? Нажмите Пропуск.",
 		["Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."] = "Корзина и готовность бесплатны. Письма придут к двери; каждый чертёж затем покупается по своей цене, как обычно.",
@@ -78,7 +77,8 @@ public static class FreeBuyText
 		["{0} results for \"{1}\""] = "Найдено {0} по \"{1}\"",
 		["The cart changed: check it and press Ready again."] = "Корзина изменилась: проверьте и снова нажмите Готов.",
 		["The cart changed: check it and press Skip again."] = "Корзина изменилась: проверьте и снова нажмите Пропуск.",
-		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "Геймпад: D-pad выбор · A добавить · X убрать · Start Готов/Пропуск · B закрыть"
+		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "Геймпад: D-pad выбор · A добавить · X убрать · Start Готов/Пропуск",
+		["{0} (no window: counts as ready)"] = "{0} (нет окна: считается готовым)"
 	};
 
 	internal static readonly Dictionary<string, string> German = new Dictionary<string, string>
@@ -103,7 +103,6 @@ public static class FreeBuyText
 		["Ready: {0}"] = "Bereit: {0}",
 		["Waiting for: {0}"] = "Warte auf: {0}",
 		["Player"] = "Spieler",
-		["Cancel"] = "Abbrechen",
 		["The letters spawn when everyone is ready. Changing the cart clears every ready."] = "Die Briefe kommen, wenn alle bereit sind. Korb ändern hebt jedes Bereit auf.",
 		["Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip."] = "Korb ist leer. + auf einem Bauplan klicken, erneut für mehr Kopien. Heute nichts nötig? Passen drücken.",
 		["Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."] = "Korb und Bereit sind gratis. Die Briefe kommen an die Tür; jeder Bauplan wird dann wie üblich zu seinem Preis gekauft.",
@@ -114,7 +113,8 @@ public static class FreeBuyText
 		["{0} results for \"{1}\""] = "{0} Treffer für \"{1}\"",
 		["The cart changed: check it and press Ready again."] = "Korb geändert: prüfen und erneut Bereit drücken.",
 		["The cart changed: check it and press Skip again."] = "Korb geändert: prüfen und erneut Passen drücken.",
-		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "Controller: D-pad wählen · A hinzu · X eins weg · Start Bereit/Passen · B schließen"
+		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "Controller: D-pad wählen · A hinzu · X eins weg · Start Bereit/Passen",
+		["{0} (no window: counts as ready)"] = "{0} (kein Fenster: gilt als bereit)"
 	};
 
 	public static string T(string english)
