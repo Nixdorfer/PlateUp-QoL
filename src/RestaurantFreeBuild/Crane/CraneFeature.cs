@@ -1116,7 +1116,37 @@ public static class CraneClient
 		}
 		if (tab && CanToggle())
 		{
+			LeavePressAt = Time.unscaledTime;
+			LeaveAllCranes = true;
+			foreach (KeyValuePair<int, int> kv in CraneFrames)
+			{
+				if (Alive(kv.Key, kv.Value) && !ids.Contains(kv.Key))
+				{
+					LeaveAllCranes = false;
+				}
+			}
 			RequestToggle(ids);
+		}
+	}
+
+	private static float LeavePressAt = -100f;
+
+	private static bool LeaveAllCranes;
+
+	/// <summary>
+	/// A local Tab out of build mode is on its way to the host (<see cref="CraneMath.LeavePredicted"/>):
+	/// the camera already goes to the chef. Ends as soon as no own crane is left (or after the window).
+	/// </summary>
+	public static bool LeavingPredicted
+	{
+		get
+		{
+			bool own = OwnCrane;
+			if (!own)
+			{
+				LeavePressAt = -100f;
+			}
+			return CraneMath.LeavePredicted(own, LeaveAllCranes, Time.unscaledTime - LeavePressAt);
 		}
 	}
 

@@ -647,7 +647,8 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		WasEditing = editing;
 		EditOverride = editing;
-		bool buildMode = OwnCraneActive();
+		// A local Tab out of build mode moves the camera at once, not after the host's toggle + view swap.
+		bool buildMode = OwnCraneActive() && !LeavingPredicted();
 		CameraMode mode = CentreMath.Active(editing, buildMode);
 		ActiveMode = mode;
 		// Any own crane (keyboard + mouse: WASD pans; gamepad / speedrun mode: the right stick pans).
@@ -1177,6 +1178,18 @@ public sealed class PointerCamera : MonoBehaviour
 		try
 		{
 			return Crane.CraneClient.OwnCrane;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	private static bool LeavingPredicted()
+	{
+		try
+		{
+			return Crane.CraneClient.LeavingPredicted;
 		}
 		catch
 		{

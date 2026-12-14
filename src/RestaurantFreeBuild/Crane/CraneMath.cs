@@ -233,6 +233,19 @@ public static class CraneMath
 		return (held > 0 && cameraMoving) ? DayStartStep.WaitViews : DayStartStep.Start;
 	}
 
+	/// <summary>How long a local Tab out of build mode counts as "left" for the camera before the host confirms it (seconds).</summary>
+	public const float LeavePredictSeconds = 0.5f;
+
+	/// <summary>
+	/// The camera treats build mode as left right at the local Tab press (the host's toggle and the view
+	/// swap take another 30-90 ms): only when the press toggles every own crane, while an own crane is
+	/// still shown, for at most <see cref="LeavePredictSeconds"/> (a refused toggle goes back to build mode).
+	/// </summary>
+	public static bool LeavePredicted(bool ownCrane, bool everyCraneToggled, float sincePress)
+	{
+		return ownCrane && everyCraneToggled && sincePress >= 0f && sincePress < LeavePredictSeconds;
+	}
+
 	/// <summary>Longest wait of a day start for the host's camera change out of build mode (seconds).</summary>
 	public const float DayStartCameraHold = 0.35f;
 
@@ -314,6 +327,8 @@ public static class CraneMath
 		Check("day start: starts once everyone is a chef", DayStart(true, 0, 0, 2) == DayStartStep.Start);
 		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 0, MaxDayStartHold, true) == DayStartStep.Start);
 		Check("day start: waits for the host camera after leaving build mode", DayStart(true, 0, 0, 2, true) == DayStartStep.WaitViews && DayStart(true, 0, 0, 2, false) == DayStartStep.Start);
+		Check("leave predicted: Tab toggling every own crane", LeavePredicted(true, true, 0f) && LeavePredicted(true, true, LeavePredictSeconds - 0.01f));
+		Check("leave predicted: not after the window / without a crane / with a crane left out", !LeavePredicted(true, true, LeavePredictSeconds) && !LeavePredicted(false, true, 0f) && !LeavePredicted(true, false, 0f) && !LeavePredicted(true, true, -1f));
 		Check("day start: no camera wait without players taken out of build mode", DayStart(true, 0, 0, 0, true) == DayStartStep.Start);
 		(float sx, float sy) = StickAxis(0.15f, 0.1f);
 		Check("stick: dead zone", sx == 0f && sy == 0f);
