@@ -2,6 +2,7 @@ using Kitchen;
 using PlateUpQoL.Cards.Customs;
 using PlateUpQoL.Cards.Helpers;
 using KitchenData;
+using KitchenMods;
 using KitchenLib.Utils;
 using Unity.Collections;
 using Unity.Entities;
@@ -9,7 +10,7 @@ using Unity.Entities;
 namespace PlateUpQoL.Cards;
 
 [UpdateBefore(typeof(EndOfDayProgressionGroup))]
-internal class EnableAllUnlockPacks : RestaurantSystem
+internal class EnableAllUnlockPacks : RestaurantSystem, IModSystem
 {
 	private bool? prevWhiteListMode;
 

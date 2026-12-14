@@ -6,12 +6,13 @@ using Kitchen;
 using Kitchen.ShopBuilder;
 using PlateUpQoL.Cards.Helpers;
 using KitchenData;
+using KitchenMods;
 using Unity.Collections;
 using Unity.Entities;
 
 namespace PlateUpQoL.Cards;
 
-public partial class CardsManagerController : GameSystemBase
+public partial class CardsManagerController : GameSystemBase, IModSystem
 {
 	private sealed class RemovalPlan
 	{

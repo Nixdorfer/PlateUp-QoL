@@ -142,6 +142,7 @@ public static class Program
 		List<string> views = new List<string>();
 		List<string> outside = new List<string>();
 		List<string> ungated = new List<string>();
+		List<string> notCreated = new List<string>();
 		foreach (TypeDefinitionHandle h in _md.TypeDefinitions)
 		{
 			TypeDefinition t = _md.GetTypeDefinition(h);
@@ -160,6 +161,12 @@ public static class Program
 			if (!system || (t.Attributes & TypeAttributes.Abstract) != 0)
 			{
 				continue;
+			}
+			// The game only creates mod systems that implement IModSystem (the assembly is not handed to KitchenLib): any other
+			// concrete system silently never exists (smoke test 2026-12-14: Cards controller null, essentials / + Run dead).
+			if (!ImplementsModSystem(h))
+			{
+				notCreated.Add(full);
 			}
 			string module = ModuleOf(full);
 			if (full.StartsWith("PlateUpQoL.Core.", StringComparison.Ordinal))
@@ -183,6 +190,7 @@ public static class Program
 		Check(systems.Count > 20, "systems found", systems.Count + " systems, " + views.Count + " views");
 		Check(outside.Count == 0, "every system / view is in PlateUpQoL.*", string.Join(", ", outside));
 		Check(ungated.Count == 0, "every system OnUpdate reads its module's QolGate", string.Join("; ", ungated));
+		Check(notCreated.Count == 0, "every concrete system implements IModSystem (else the game never creates it)", string.Join(", ", notCreated));
 	}
 
 	// ---------------------------------------------------------------- Harmony patches

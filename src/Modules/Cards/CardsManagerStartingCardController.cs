@@ -1,12 +1,13 @@
 using Kitchen;
 using KitchenData;
+using KitchenMods;
 using Unity.Entities;
 
 namespace PlateUpQoL.Cards;
 
 [UpdateInGroup(typeof(ChangeModeGroup))]
 [UpdateBefore(typeof(CreateCardSetsFromSetting))]
-internal class CardsManagerStartingCardController : GameSystemBase
+internal class CardsManagerStartingCardController : GameSystemBase, IModSystem
 {
 	public class StartingUnlockData
 	{
