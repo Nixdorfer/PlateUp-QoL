@@ -270,21 +270,11 @@ public static class FreeBuyTests
 		Check("confirm: a click after the time arms again", !c.Click(5, 20f) && !c.Click(5, 20f + FinishNowConfirm.Seconds + 0.1f) && c.Armed(5, 25f));
 		Check("confirm: arming does not carry over to another session", !c.Click(6, 25.5f) && c.Armed(6, 25.5f) && !c.Armed(5, 25.5f));
 		Check("confirm: labels", FreeBuyLabels.FinishNowButton(armed: false).Contains("{0}") && FreeBuyLabels.FinishNowButton(armed: true) != FreeBuyLabels.FinishNowButton(armed: false) && FreeBuyLabels.FinishNowConfirmNote.Contains("{0}") && FreeBuyLabels.FinishNowConfirmNote.Contains("{1}"));
-		// Every text has zh / ru / de.
-		string text = File.ReadAllText(Path.Combine(SourceDir(), "FreeBuy", "FreeBuyText.cs"));
+		// Every text has zh / de (the night shop rows "fs:" in src/Core/L10n/QolText.Picker.cs: Fs(en, zh, de); zh-Hant is generated).
+		string text = File.ReadAllText(ShopTextFile());
 		string[] keys = { FreeBuyLabels.FinishNowButton(armed: false), FreeBuyLabels.FinishNowButton(armed: true), FreeBuyLabels.FinishNowConfirmNote };
-		List<string> counts = keys.Select((string k) => k + " x" + CountOf(text, "[\"" + k + "\"] = \"")).Where((string k) => !k.EndsWith(" x3")).ToList();
-		Check("finish: the button / note texts exist in zh, ru and de", counts.Count == 0, string.Join(" | ", counts));
-	}
-
-	private static int CountOf(string text, string part)
-	{
-		int n = 0;
-		for (int i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + part.Length, StringComparison.Ordinal))
-		{
-			n++;
-		}
-		return n;
+		List<string> counts = keys.Where((string k) => !System.Text.RegularExpressions.Regex.IsMatch(text, "Fs\\(\"" + System.Text.RegularExpressions.Regex.Escape(k) + "\", \"[^\"]+\", \"[^\"]+\"\\);")).ToList();
+		Check("finish: the button / note texts exist in zh and de", counts.Count == 0, string.Join(" | ", counts));
 	}
 
 	private static bool Blocked(FreeBuySession s)
@@ -387,12 +377,15 @@ public static class FreeBuyTests
 		Check("skip: finished with 0 letters = done, closed", s.Done && !s.Open && s.Spawned == 0 && !s.AllReady);
 		FreeBuyState state = s.Snapshot(1);
 		Check("skip: the closed state reaches every player (window closes)", FreeBuyState.TryDecode(state.Encode(), out var back) && back.Done && !back.Open && back.Cart.Count == 0 && back.Spawned == 0);
-		// Every text key the shop window uses has a Chinese text (FreeBuyText.cs, the window's own dictionary).
-		string text = File.ReadAllText(Path.Combine(SourceDir(), "FreeBuy", "FreeBuyText.cs"));
+		// Every text key the shop window uses has a Chinese text (the night shop rows "fs:" in src/Core/L10n/QolText.Picker.cs).
+		string text = File.ReadAllText(ShopTextFile());
 		string[] keys = { "Skip {0}", "★ Skip {0}", "Ready {0}", "★ Ready {0}", FreeBuyLabels.CartChanged(true), FreeBuyLabels.CartChanged(false) };
-		List<string> missing = keys.Where((string k) => !text.Contains("[\"" + k + "\"] = \"")).ToList();
+		List<string> missing = keys.Where((string k) => !text.Contains("Fs(\"" + k + "\", \"")).ToList();
 		Check("skip: every button / note text has a Chinese text", missing.Count == 0, string.Join(" | ", missing));
 	}
+
+	/// <summary>The night shop's text rows (src/Core/L10n/QolText.Picker.cs, WP02 moved them out of FreeBuyText.cs).</summary>
+	private static string ShopTextFile() => Path.Combine(SourceDir(), "..", "..", "Core", "L10n", "QolText.Picker.cs");
 
 	/// <summary>src/Modules/Picker, found upwards from the test binary.</summary>
 	private static string SourceDir()

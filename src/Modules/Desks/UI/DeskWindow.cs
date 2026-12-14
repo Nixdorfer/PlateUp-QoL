@@ -317,7 +317,7 @@ public sealed class DeskWindow : MonoBehaviour
 	{
 		try
 		{
-			Font font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Segoe UI", "Arial" }, 16);
+			Font font = Font.CreateDynamicFontFromOSFont(PlateUpQoL.Core.L10n.QolLocale.OsFontNames(), 16);
 			if (font != null)
 			{
 				return font;

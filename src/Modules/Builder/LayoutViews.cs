@@ -51,7 +51,7 @@ public static class LayoutViews
 			{
 				if (layoutView != null)
 				{
-					throw new InvalidOperationException("Найдено несколько ресторанов с одинаковой схемой. Открой панель заново.");
+					throw new InvalidOperationException("srv.multipleRestaurants");
 				}
 				layoutView = view;
 			}

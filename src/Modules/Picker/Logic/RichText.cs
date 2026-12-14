@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -82,6 +83,9 @@ public static class RichText
 		("patience", "Patience", "耐心")
 	};
 
+	/// <summary>Maps a Simplified Chinese label to the current Chinese variant (runtime: QolText.Zh; identity offline).</summary>
+	public static Func<string, string> Zh = s => s;
+
 	/// <summary>Readable label for a TMP sprite name (falls back to the sprite name itself).</summary>
 	public static string SpriteLabel(string spriteName, bool chinese)
 	{
@@ -90,7 +94,7 @@ public static class RichText
 		{
 			if (lower.Contains(key))
 			{
-				return chinese ? zh : en;
+				return chinese ? Zh(zh) : en;
 			}
 		}
 		return spriteName ?? "";

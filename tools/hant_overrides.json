@@ -1,0 +1,32 @@
+{
+  "_comment": "Applied by tools/gen_hant.py after zhconv zh-tw. terms: phrase -> phrase on every converted text (longest first; keys are zh-tw output). strings: zh-Hans literal -> exact zh-Hant text. keepChars: characters the per-character fallback leaves alone because they are valid Traditional characters too (game texts such as 托盤 / 工作台 must not change).",
+  "terms": {
+    "牆壁、窗口": "牆壁、窗戶",
+    "配置文件": "設定檔",
+    "文件夾": "資料夾",
+    "其他菜單": "其他選單",
+    "卡片菜單": "卡片選單",
+    "默認值": "預設值",
+    "設置": "設定",
+    "默認": "預設",
+    "屏幕": "螢幕",
+    "信息": "資訊",
+    "文件": "檔案",
+    "數據": "資料",
+    "加載": "載入",
+    "保存": "儲存",
+    "網絡": "網路",
+    "支持": "支援",
+    "模塊": "模組",
+    "窗口": "視窗",
+    "界面": "介面",
+    "聯機": "連線",
+    "熱鍵": "快速鍵",
+    "鼠標": "滑鼠",
+    "搜索": "搜尋",
+    "兼容": "相容",
+    "日誌": "記錄"
+  },
+  "strings": {},
+  "keepChars": "于台后干游着里余几叶范准划托冲种卷布系面只发松谷丑周志注舍么姜朴咸党蒙云才表回向尽借征症致克困采胡秋凶仆扑"
+}

@@ -668,7 +668,7 @@ public class CardsModal : MonoBehaviour
 	{
 		try
 		{
-			Font font = Font.CreateDynamicFontFromOSFont(new string[8] { "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Arial" }, 16);
+			Font font = Font.CreateDynamicFontFromOSFont(PlateUpQoL.Core.L10n.QolLocale.OsFontNames(), 16);
 			if (font != null)
 			{
 				return font;

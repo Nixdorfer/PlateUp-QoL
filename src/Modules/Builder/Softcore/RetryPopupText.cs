@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using KitchenData;
 using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Softcore;
 
@@ -32,7 +33,7 @@ public static class RetryPopupText
 	private static bool LoggedMissing;
 
 	/// <summary>Mod text per language, built once (no per-frame allocations).</summary>
-	private static readonly Dictionary<PointerL10n.Lang, PopupDetails> ModCache = new Dictionary<PointerL10n.Lang, PopupDetails>();
+	private static readonly Dictionary<QolLang, PopupDetails> ModCache = new Dictionary<QolLang, PopupDetails>();
 
 	/// <summary>The vanilla text of the current language (self-test), if known.</summary>
 	public static PopupDetails? VanillaText => HasVanilla ? Vanilla : null;
@@ -40,7 +41,7 @@ public static class RetryPopupText
 	/// <summary>False after an exception or when the vanilla entry was not found.</summary>
 	public static bool Working => !Disabled && HasVanilla;
 
-	public static PopupDetails ModText(PointerL10n.Lang lang)
+	public static PopupDetails ModText(QolLang lang)
 	{
 		return new PopupDetails
 		{
@@ -85,7 +86,7 @@ public static class RetryPopupText
 			PopupDetails want = Vanilla;
 			if (softcore)
 			{
-				PointerL10n.Lang lang = PointerL10n.Current;
+				QolLang lang = PointerL10n.Current;
 				if (!ModCache.TryGetValue(lang, out want))
 				{
 					want = ModCache[lang] = ModText(lang);

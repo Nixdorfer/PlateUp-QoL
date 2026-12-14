@@ -6,6 +6,7 @@ using PlateUpQoL.Builder.CameraControl;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder;
 
@@ -98,7 +99,7 @@ public static class EditHud
 
 	private static Text TooltipText;
 
-	private static int BuiltLanguage = -1;
+	private static QolLang? BuiltLanguage;
 
 	private static float ClearArmedUntil = -1f;
 

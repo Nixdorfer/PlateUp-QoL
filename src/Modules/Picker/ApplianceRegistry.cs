@@ -160,7 +160,7 @@ public static class ApplianceRegistry
 				Display = GetBaseDisplayName(e),
 				English = (e.Decor != null) ? DecorNames.Display(AssetName(e.Decor), e.IsFloor, chinese: false) : GetEnglishName(e.Appliance),
 				Asset = (e.Decor != null) ? AssetName(e.Decor) : GetName(e.Appliance),
-				Local = (L10n.IsChinese && e.Decor == null) ? NameDisambiguator.ChineseQualifier(GetName(e.Appliance)) : null,
+				Local = (L10n.IsChinese && e.Decor == null) ? L10n.Zh(NameDisambiguator.ChineseQualifier(GetName(e.Appliance))) : null,
 				Series = SeriesQualifier(e)
 			}), allowForeign: locale == Locale.English);
 			_labelsLocale = locale;
@@ -188,7 +188,7 @@ public static class ApplianceRegistry
 	{
 		if (entry.Decor != null)
 		{
-			return DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, L10n.IsChinese);
+			return L10n.IsChinese ? L10n.Zh(DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, chinese: true)) : DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, chinese: false);
 		}
 		return GetDisplayName(entry.Appliance);
 	}

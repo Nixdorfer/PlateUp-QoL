@@ -38,11 +38,12 @@ public static class UiKit
 	public static void LoadFont()
 	{
 		Font[] all = Resources.FindObjectsOfTypeAll<Font>();
-		Func<Font, bool> covers = (Font f) => f != null && f.HasCharacter('С') && f.HasCharacter('ä') && f.HasCharacter('ß');
+		Func<Font, bool> covers = (Font f) => f != null && f.HasCharacter('ä') && f.HasCharacter('ß');
 		Font font = all.FirstOrDefault((Font f) => f != null && f.name.IndexOf("Alphakind", StringComparison.OrdinalIgnoreCase) >= 0 && covers(f)) ?? all.FirstOrDefault(covers);
 		if (L10n.IsChinese)
 		{
-			font = all.FirstOrDefault((Font f) => f != null && !f.dynamic && f.HasCharacter('厨') && f.HasCharacter('С')) ?? OsFont() ?? font;
+			char cjk = Core.L10n.QolLocale.IsHant ? '廚' : '厨';
+			font = all.FirstOrDefault((Font f) => f != null && !f.dynamic && f.HasCharacter(cjk) && f.HasCharacter('ä')) ?? OsFont() ?? font;
 		}
 		Font = font ?? OsFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
 	}
@@ -53,7 +54,7 @@ public static class UiKit
 		{
 			try
 			{
-				OSFont = Font.CreateDynamicFontFromOSFont(new string[7] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Segoe UI", "Arial" }, 16);
+				OSFont = Font.CreateDynamicFontFromOSFont(Core.L10n.QolLocale.OsFontNames(), 16);
 			}
 			catch (Exception ex)
 			{

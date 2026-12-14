@@ -5,6 +5,7 @@ using HarmonyLib;
 using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder;
 
@@ -27,7 +28,7 @@ public static class EditMode
 
 	private static LayoutBuilder LayersBuilder;
 
-	private static int LayersLanguage = -1;
+	private static QolLang? LayersLanguage;
 
 	private static LayoutBlueprint SeenBlueprint;
 

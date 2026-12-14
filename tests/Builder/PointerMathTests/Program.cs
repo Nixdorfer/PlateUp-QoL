@@ -152,14 +152,15 @@ internal static class Program
 	// Options menu pages: every saved key once, every page fits, labels short enough for the normal font.
 	private static void OptionPageTests()
 	{
-		string uiText = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFile()), "..", "..", "..", "src", "Modules", "Builder", "UiText.cs");
+		string uiText = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFile()), "..", "..", "..", "src", "Core", "L10n", "QolText.Builder.Ui.cs");
 		Dictionary<string, string[]> rows = new Dictionary<string, string[]>();
 		string q = "\"((?:[^\"\\\\]|\\\\.)*)\"";
-		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(uiText), "\\{ \"ptr\\.(\\w+)\", new\\[\\] \\{ " + q + ", " + q + ", " + q + ", " + q + " \\} \\}"))
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(uiText), "Fb\\(\"ptr\\.(\\w+)\", " + q + ", " + q + ", " + q + "\\);"))
 		{
-			rows[m.Groups[1].Value] = new[] { m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Value };
+			// Fb(key, en, zh, de) → { en, de, zh }
+			rows[m.Groups[1].Value] = new[] { m.Groups[2].Value, m.Groups[4].Value, m.Groups[3].Value };
 		}
-		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
+		Check("options: ptr texts parsed from QolText.Builder.Ui.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
 		List<string> structure = PlateUpQoL.Builder.Options.OptionLayout.StructureProblems(PlateUpQoL.Builder.Options.OptionLayout.AllKeys());
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
 		Check("options: build mode has no centring option (always building-centred), its key stays reserved", !PlateUpQoL.Builder.Options.OptionLayout.OptionKeys().Contains(PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild) && Array.IndexOf(PlateUpQoL.Builder.Options.OptionLayout.AllKeys(), PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild) < 0 && PlateUpQoL.Builder.Options.OptionLayout.Page("camera").Items.Any(i => i.Key == "centreBuildInfo"));
@@ -176,11 +177,11 @@ internal static class Program
 			}
 		}
 		Check("options: every page / label / description has a text", texts);
-		string[] langs = { "en", "ru", "de", "zh" };
-		for (int col = 0; col < 4; col++)
+		string[] langs = { "en", "de", "zh" };
+		for (int col = 0; col < 3; col++)
 		{
 			int c = col;
-			bool zh = c == 3;
+			bool zh = c == 2;
 			Func<string, string> t = key => !rows.TryGetValue(key, out string[] r) ? key : r[c].Replace("\\n", "\n");
 			// Worst original-mod line: all three groups (players, customers, doors).
 			string originals = string.Join(zh ? "\u3001" : ", ", new[] { t("collPlayers"), t("collCustomers"), t("collDoors") });

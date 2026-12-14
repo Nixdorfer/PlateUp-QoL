@@ -10,6 +10,7 @@ using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Softcore;
 
@@ -59,7 +60,7 @@ public sealed class SoftcoreSelfTest
 		Check("mirror.scene-change-grace-backup", grace);
 		Check("patch-applied", SoftcoreMode.PatchSites == 1, "patched comparisons=" + SoftcoreMode.PatchSites);
 		bool l10n = true;
-		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		foreach (QolLang lang in PointerL10n.All)
 		{
 			foreach (string key in new string[4] { "softcore", "softcoreInfo", "softcoreRetryTitle", "softcoreRetryBody" })
 			{
@@ -68,12 +69,12 @@ public sealed class SoftcoreSelfTest
 		}
 		Check("l10n", l10n, "current=" + PointerL10n.Current + " label=" + PointerL10n.Toggle("softcore", value: true, PointerL10n.Current));
 		bool noDays = true;
-		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		foreach (QolLang lang in PointerL10n.All)
 		{
 			KitchenData.PopupDetails mod = RetryPopupText.ModText(lang);
 			noDays &= !(mod.Title + mod.Description).Any(char.IsDigit);
 		}
-		Check("popup-text.no-day-numbers", noDays, "zh=" + RetryPopupText.ModText(PointerL10n.Lang.Chinese).Title);
+		Check("popup-text.no-day-numbers", noDays, "zh=" + RetryPopupText.ModText(QolLang.ZhHans).Title);
 		RetryPopupText.Update(SoftcoreMode.PopupSoftcore);
 		Check("popup-text.hook", RetryPopupText.Working, "vanilla title=" + (RetryPopupText.VanillaText?.Title ?? "<none>"));
 	}
@@ -137,7 +138,7 @@ public sealed class SoftcoreSelfTest
 					Check("on.day5-loss-offers-retry", RetryOffered() && !Has<SGameOver>(), "day=" + Day() + " gameOver=" + Has<SGameOver>());
 					Check("on.lives-refilled", Lives() > 0, "lives=" + Lives());
 					yield return CheckPopupText(softcore: true, "on.popup-mod-text");
-					Check("on.popup-zh", PointerL10n.Current == PointerL10n.Lang.Chinese && PopupTexts().Contains(RetryPopupText.ModText(PointerL10n.Lang.Chinese).Title), "lang=" + PointerL10n.Current);
+					Check("on.popup-zh", PointerL10n.IsChinese(PointerL10n.Current) && PopupTexts().Contains(RetryPopupText.ModText(QolLang.ZhHans).Title), "lang=" + PointerL10n.Current);
 					Check("on.popup-zh-glyphs", AllGlyphsPresent(out string glyphs), glyphs);
 					yield return SelfTest.Shot("softcore-01-retry-popup");
 				}

@@ -67,7 +67,7 @@ public static class LayoutGeometry
 		LayoutBuilder builder = view.Builder;
 		if (!Owned.TryGetValue(builder, out var value))
 		{
-			throw new InvalidOperationException("Перезапусти игру перед перестройкой ресторана.");
+			throw new InvalidOperationException("srv.restartGame");
 		}
 		GameObject gameObject = new GameObject("FreeBuildGeometry");
 		gameObject.transform.SetParent(view.transform, worldPositionStays: false);

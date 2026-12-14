@@ -500,11 +500,11 @@ public class SelfTestRunner : MonoBehaviour
 		yield return Wait(0.5f);
 		EditMode.FlushLayers();
 		yield return Wait(0.3f);
-		SelfTest.Check("l10n.zh-follows-game", L10n.IsChinese && UiText.Get("tool.wall") == UiText.GetIn("tool.wall", 3), UiText.Get("tool.wall"));
+		SelfTest.Check("l10n.zh-follows-game", L10n.IsChinese && UiText.Get("tool.wall") == UiText.GetIn("tool.wall", Core.L10n.QolLang.ZhHans), UiText.Get("tool.wall"));
 		yield return SelfTest.Shot("18-chinese");
 		KitchenData.Localisation.CurrentLocale = previous;
 		yield return Wait(0.5f);
-		SelfTest.Check("l10n.back-to-" + previous, L10n.Language != L10n.ChineseLanguage || previous == KitchenData.Locale.ChineseSimplified || previous == KitchenData.Locale.ChineseTraditional);
+		SelfTest.Check("l10n.back-to-" + previous, !L10n.IsChinese || previous == KitchenData.Locale.ChineseSimplified || previous == KitchenData.Locale.ChineseTraditional);
 	}
 
 	/// <summary>Title screen → HQ → random restaurant (scene Kitchen, first night). See _test/HOWTO-ingame.md.</summary>
@@ -934,9 +934,8 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Try("offline.channel-serialization", NetChannel.RunTests);
 		SelfTest.Try("offline.channel-notify", NetChannel.RunNotifyTests);
 		List<string> missing = UiText.MissingTranslations();
-		SelfTest.Check("offline.l10n.en-ru-de-zh", missing.Count == 0, string.Join(",", missing));
-		List<string> missingMessages = L10n.MissingTranslations();
-		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
+		SelfTest.Check("offline.l10n.en-zh", missing.Count == 0, string.Join(",", missing));
+		SelfTest.Check("offline.l10n.messages-ascii-keys", UiText.Message(UiText.Msg("srv.notApplied", UiText.Msg("srv.notEnoughCoins", 25))) == UiText.Format("srv.notApplied", UiText.Format("srv.notEnoughCoins", "25")) && UiText.Message("srv.hostOnly") == UiText.Get("srv.hostOnly"), UiText.Message(UiText.Msg("srv.notApplied", UiText.Msg("srv.notEnoughCoins", 25))));
 		Pointer.PointerSelfTest.PureChecks();
 		Softcore.SoftcoreSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
