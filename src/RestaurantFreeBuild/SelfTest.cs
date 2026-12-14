@@ -66,6 +66,9 @@ public static class SelfTest
 	/// <summary><c>--freebuild-menu-selftest</c>: offline checks + the options menu phase.</summary>
 	public static bool MenuOnly { get; private set; }
 
+	/// <summary><c>--freebuild-swap-selftest</c>: offline checks + the item swap phase (restaurant, night).</summary>
+	public static bool SwapOnly { get; private set; }
+
 	/// <summary><c>--freebuild-dayend-selftest</c>: offline checks + the day-end phase (plays three short days).</summary>
 	public static bool DayEndOnly { get; private set; }
 
@@ -76,8 +79,9 @@ public static class SelfTest
 		bool pointer = args.Contains(PointerArgument);
 		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
 		bool menu = args.Contains(MenuArgument);
+		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
 		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !dayEnd)
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd)
 		{
 			return;
 		}
@@ -85,6 +89,7 @@ public static class SelfTest
 		PointerOnly = pointer && !full;
 		SoftcoreOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
+		SwapOnly = swap && !full && !pointer && !softcore && !menu;
 		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
@@ -92,7 +97,7 @@ public static class SelfTest
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -914,6 +919,7 @@ public class SelfTestRunner : MonoBehaviour
 		Softcore.SoftcoreSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
+		ItemSwap.ItemSwapSelfTest.PureChecks();
 		DayEnd.DayEndSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (SelfTest.MenuOnly)
@@ -948,6 +954,13 @@ public class SelfTestRunner : MonoBehaviour
 		if (SelfTest.SoftcoreOnly)
 		{
 			yield return new Softcore.SoftcoreSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.SwapOnly)
+		{
+			yield return WaitForNight();
+			yield return new ItemSwap.ItemSwapSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1246,6 +1259,9 @@ public class SelfTestRunner : MonoBehaviour
 		yield return pointerTest.Run();
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
+		// Before build mode: the build mode phase hands its exact state (crane position) to the quick camera
+		// phase, so nothing may run in between.
+		yield return new ItemSwap.ItemSwapSelfTest().Run();
 		yield return Crane.CraneSelfTest.Run();
 		yield return Crane.CraneSelfTest.QuickTransitions();
 		// Plays three short days, ends at night (preparation).
@@ -1254,5 +1270,30 @@ public class SelfTestRunner : MonoBehaviour
 		yield return Crane.CraneSelfTest.CameraModes();
 		Crane.CraneSelfTest.QuickDayStartCheck();
 		SelfTest.Finish();
+	}
+
+	/// <summary>Short form of the full run's start: restaurant at night reached, day-1 popups closed, build mode entered.</summary>
+	private IEnumerator WaitForNight()
+	{
+		float start = Time.realtimeSinceStartup;
+		while (!(FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null && ConstructionSystem.Current != null && ConstructionSystem.Current.Snapshot != null))
+		{
+			if (Time.realtimeSinceStartup - start > 600f)
+			{
+				SelfTest.Check("restaurant-at-night-reached", ok: false, "timed out after 10 min");
+				yield break;
+			}
+			yield return Wait(1f);
+		}
+		yield return Wait(2f);
+		for (int round = 0; round < 8; round++)
+		{
+			if (DismissPopups() == 0 && round > 0)
+			{
+				break;
+			}
+			yield return Wait(1.5f);
+		}
+		yield return Crane.CraneSelfTest.NightStart();
 	}
 }

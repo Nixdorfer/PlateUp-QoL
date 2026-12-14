@@ -82,6 +82,8 @@ public static class OptionLayout
 
 	public const string KeyWalkThrough = "pointerWalkThroughWalls";
 
+	public const string KeyItemSwap = ItemSwap.ItemSwapRules.OptionKey;
+
 	/// <summary>Centring of normal play / build mode / the F8 editor (each saved on its own; see CameraControl.CentreMath).</summary>
 	public const string KeyCentrePlay = "cameraCentrePlay";
 
@@ -150,14 +152,16 @@ public static class OptionLayout
 		{
 			Id = "pointer",
 			ButtonKey = "title",
-			Items = new OptionItem[6]
+			Items = new OptionItem[8]
 			{
 				T(KeyFacing),
 				I("facingInfo"),
 				new OptionItem(OptionKind.Arm, KeyArm),
 				I("armInfo"),
 				T(KeyObstacles),
-				T(KeyWalkThrough)
+				T(KeyWalkThrough),
+				T(KeyItemSwap),
+				I("swapInfo")
 			}
 		},
 		new OptionPage
@@ -291,6 +295,7 @@ public static class OptionLayout
 			KeyZoom => "zoom",
 			KeyObstacles => "obstacles",
 			KeyWalkThrough => "walk",
+			KeyItemSwap => "swap",
 			KeyCentrePlay => "centrePlay",
 			KeyCentreBuild => "centreBuild",
 			KeyCentreEditor => "centreEditor",
@@ -462,10 +467,10 @@ public static class OptionLayout
 	}
 
 	/// <summary>The options the menu had before it was split into pages (saved keys must stay).</summary>
-	public static readonly string[] LegacyKeys = new string[11]
+	public static readonly string[] LegacyKeys = new string[12]
 	{
 		KeyFacing, KeyArm, KeyObstacles, KeyWalkThrough, KeyCentred, KeyZoom, SoftcoreRules.Key,
-		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding"
+		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding", KeyItemSwap
 	};
 
 	/// <summary>Options added after the split into pages (camera centring per mode, round 11).</summary>

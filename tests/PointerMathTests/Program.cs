@@ -162,9 +162,9 @@ internal static class Program
 		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
 		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.AllKeys());
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
-		Check("options: 15 options (11 old + 3 camera centring + day end), 5 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 15 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 7 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 5);
+		Check("options: 16 options (11 old + 3 camera centring + day end + item swap), 5 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 16 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 7 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 5);
 		Check("options: day end on its own page, default on", RestaurantFreeBuild.Options.OptionLayout.Page("dayflow")?.Items[0].Key == RestaurantFreeBuild.DayEnd.DayEndRules.Key && RestaurantFreeBuild.DayEnd.DayEndRules.Default && RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.DayEnd.DayEndRules.Key) == "dayEnd");
-		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 10 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
+		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 13 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
 		bool texts = true;
 		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)
 		{
@@ -303,6 +303,8 @@ internal static class Program
 		CraneTests();
 		Func<int, int, int, int, bool> open = Walls();
 		RestaurantFreeBuild.Collision.CollisionTests.Run(Check);
+		RestaurantFreeBuild.ItemSwap.ItemSwapTests.Run(Check);
+		Check("options: item swap toggle + description on the pointer page", Array.Exists(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, i => i.Kind == RestaurantFreeBuild.Options.OptionKind.Toggle && i.Key == RestaurantFreeBuild.ItemSwap.ItemSwapRules.OptionKey) && Array.Exists(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, i => i.Key == "swapInfo"));
 		Check("chebyshev neighbours", PointerMath.Chebyshev(0, 0, 1, 1) == 1 && PointerMath.Chebyshev(0, 0, -1, 0) == 1);
 		Check("chebyshev distance", PointerMath.Chebyshev(2, 3, 5, 1) == 3);
 		Check("arm clamp", PointerMath.ClampArm(0) == 1 && PointerMath.ClampArm(5) == 5 && PointerMath.ClampArm(99) == 10);
