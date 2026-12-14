@@ -213,6 +213,8 @@ public class ItemSwapSystem : GenericSystemBase, IModSystem
 				}
 			}
 		}
+		// Conveniences "put it back" (WP05): a portion that goes back into its source is never swapped.
+		f.CanPutBack = f.HoldsItem && f.HasTarget && global::PlateUpQoL.Extras.Ecs.PutBackGame.CanPutBack(em, chef, target);
 		string reason = ItemSwapRules.Precheck(f);
 		if (reason == "target blocked")
 		{
