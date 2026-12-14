@@ -152,6 +152,9 @@ internal sealed class ItemSwapSelfTest
 		PointerOptions.TestFacing = true;
 		PointerOptions.TestArm = 1;
 		PointerInteractionSystem.TestNoFeedback = true;
+		// Later phases (quick camera changes walk the chef from where they find it) must see the chef where
+		// this phase found it, with empty hands.
+		Vector2Int startTile = Tile(LocalPlayers.Position(View));
 		try
 		{
 			yield return new WaitForSecondsRealtime(0.5f);
@@ -189,6 +192,18 @@ internal sealed class ItemSwapSelfTest
 			PointerInteractionSystem.TestNoFeedback = false;
 			PointerSelfTest.Restore();
 		}
+		Entity left = Held(Chef);
+		if (left != Entity.Null)
+		{
+			Em.SetComponentData(Chef, default(CItemHolder));
+			if (Em.Exists(left))
+			{
+				Em.DestroyEntity(left);
+			}
+		}
+		yield return PointerSelfTest.Teleport(View, startTile);
+		yield return new WaitForSecondsRealtime(0.3f);
+		Info("chef back at " + Tile(LocalPlayers.Position(View)) + " (phase start " + startTile + "), hand emptied=" + (left != Entity.Null));
 	}
 
 	// ---------------- cases ----------------

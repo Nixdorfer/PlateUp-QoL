@@ -139,7 +139,7 @@ public static class UiText
 		{ "ptr.armInfo", new[] { "How far the chef reaches.\n1 = the 8 tiles around you.", "Как далеко тянется повар.\n1 = 8 соседних клеток.", "Wie weit der Koch greift.\n1 = die 8 Nachbarfelder.", "厨师能触及多远。\n1 = 厨师身边 8 格。" } },
 		{ "ptr.obstacles", new[] { "Walls block reach", "Стены мешают", "Wände blockieren", "墙壁阻挡交互" } },
 		{ "ptr.walk", new[] { "Walk through walls", "Сквозь стены", "Durch Wände", "穿墙行走" } },
-		{ "ptr.swap", new[] { "Swap items", "Обмен предметами", "Items tauschen", "交换物品" } },
+		{ "ptr.swap", new[] { "Swap items", "Обмен вещами", "Items tauschen", "交换物品" } },
 		{ "ptr.swapInfo", new[] { "Hand and target both full:\ngrab swaps if nothing moves.", "Полные руки и полная цель:\nобмен, если иначе ничего.", "Hand und Ziel belegt:\ntauschen statt nichts.", "手上与目标都有物品时，\n原本无事发生则交换两者。" } },
 		{ "ptr.centred", new[] { "Player camera (X)", "За игроком (X)", "Spielerkamera (X)", "人物居中（X）" } },
 		{ "ptr.centredInfo", new[] { "X: building / player view.\nOff: always building view.", "X: обзор здания или игрока.\nВыкл: всегда здание.", "X: Gebäude / Spieler.\nAus: immer Gebäude.", "X 键切换建筑居中 / 人物居中。\n关闭后始终建筑居中。" } },
