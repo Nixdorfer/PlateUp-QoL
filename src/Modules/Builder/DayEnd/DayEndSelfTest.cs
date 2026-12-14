@@ -314,7 +314,7 @@ public static class DayEndSelfTest
 	// ---- helpers ----
 
 	/// <summary>Starts the day like vanilla's ready (autosave + BecomeDay), skipping the warnings.</summary>
-	private static IEnumerator StartDay(string label)
+	internal static IEnumerator StartDay(string label)
 	{
 		int before = Day();
 		yield return ClosePopups();

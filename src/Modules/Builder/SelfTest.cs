@@ -72,6 +72,9 @@ public static class SelfTest
 	/// <summary><c>--freebuild-dayend-selftest</c>: offline checks + the day-end phase (plays three short days).</summary>
 	public static bool DayEndOnly { get; private set; }
 
+	/// <summary><c>--qol-hotkeys-selftest</c>: offline checks + real F1 / F5-F8 presses on the title screen, in the HQ and the restaurant.</summary>
+	public static bool HotkeysOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -81,7 +84,8 @@ public static class SelfTest
 		bool menu = args.Contains(MenuArgument);
 		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
 		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd)
+		bool hotkeys = args.Contains(HotkeySelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys)
 		{
 			return;
 		}
@@ -91,13 +95,14 @@ public static class SelfTest
 		MenuOnly = menu && !full && !pointer && !softcore;
 		SwapOnly = swap && !full && !pointer && !softcore && !menu;
 		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
+		HotkeysOnly = hotkeys && !full && !pointer && !softcore && !menu && !swap && !dayEnd;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -498,7 +503,7 @@ public class SelfTestRunner : MonoBehaviour
 	}
 
 	/// <summary>Title screen → HQ → random restaurant (scene Kitchen, first night). See _test/HOWTO-ingame.md.</summary>
-	private IEnumerator StartRun(bool hqOnly = false)
+	internal IEnumerator StartRun(bool hqOnly = false)
 	{
 		if (Session.NetworkedPlayState != Platforms.NetworkedPlayState.NotInGame)
 		{
@@ -934,6 +939,12 @@ public class SelfTestRunner : MonoBehaviour
 		ItemSwap.ItemSwapSelfTest.PureChecks();
 		DayEnd.DayEndSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
+		if (SelfTest.HotkeysOnly)
+		{
+			yield return HotkeySelfTest.Run(this);
+			SelfTest.Finish();
+			yield break;
+		}
 		if (SelfTest.MenuOnly)
 		{
 			if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))

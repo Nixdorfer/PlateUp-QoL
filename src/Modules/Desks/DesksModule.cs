@@ -55,7 +55,7 @@ public static class DesksModule
 		Ecs.DeskTargetingPatch.Apply(harmony);
 		Ecs.UpgradeChoicePatch.Apply(harmony);
 		Net.CoreDeskTransport.Install();
-		DeskWindow.EnsureInstance();
+		DeskWindow.Keep();
 		Log("initialised");
 	}
 

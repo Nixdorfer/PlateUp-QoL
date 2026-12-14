@@ -31,6 +31,11 @@ public abstract class QolWindow
 
 	protected Canvas Canvas { get; private set; }
 
+	/// <summary>Self-test access to the window object and its canvas (null until built).</summary>
+	internal GameObject RootObject => Root;
+
+	internal Canvas WindowCanvas => Canvas;
+
 	protected CanvasScaler Scaler { get; private set; }
 
 	/// <summary>The panel; children are placed with QolUi.Place in reference pixels from its top-left.</summary>

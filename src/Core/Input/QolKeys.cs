@@ -29,18 +29,24 @@ public static class QolKeys
 
 	public static string NameOf(QolAction action) => CodeOf(action).ToString();
 
-	/// <summary>Pressed this frame (and no text field focused).</summary>
+	/// <summary>Pressed this frame (and no text field focused, unless it is a function key).</summary>
 	public static bool Down(QolAction action)
 	{
 		KeyCode code = CodeOf(action);
-		return code != KeyCode.None && !TextFieldFocused() && KeyDown(code);
+		return code != KeyCode.None && KeyDown(code) && !TextBlocks(code);
 	}
 
 	public static bool Held(QolAction action)
 	{
 		KeyCode code = CodeOf(action);
-		return code != KeyCode.None && !TextFieldFocused() && KeyHeld(code);
+		return code != KeyCode.None && KeyHeld(code) && !TextBlocks(code);
 	}
+
+	/// <summary>F1..F15 type nothing into a text field, so a focused field never blocks them (F1 over the F6 picker's search box).</summary>
+	public static bool IsFunctionKey(KeyCode code) => code >= KeyCode.F1 && code <= KeyCode.F15;
+
+	/// <summary>A focused text field takes <paramref name="code"/> as typing (every key except the function keys).</summary>
+	public static bool TextBlocks(KeyCode code) => !IsFunctionKey(code) && TextFieldFocused();
 
 	/// <summary>Rebinds <paramref name="action"/> (refused when reserved or used by another action).</summary>
 	public static BindResult Bind(QolAction action, KeyCode code, out QolAction conflict)
