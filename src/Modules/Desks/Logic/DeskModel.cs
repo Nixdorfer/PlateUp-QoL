@@ -398,6 +398,32 @@ public static class DeskRules
 		return cab.Has(CabFlags.OrigIsCopy) ? CopyState.OriginalIsCopy : CopyState.Normal;
 	}
 
+	/// <summary>
+	/// Choice rule (decisions 2026-12-14, #9): research and enchanting desks share one improvement per cabinet per
+	/// night (vanilla <c>HasBeenUpgraded</c>), so whichever desk finishes first wins. A cabinet whose upgrade result
+	/// is chosen while its enchantment is left random is left to research desks: an enchanting desk must not take it
+	/// (its random enchantment would replace the chosen upgrade), and the same the other way round. With both chosen
+	/// either desk may take it; with neither chosen both may.
+	/// </summary>
+	public static bool LeftForOtherDesk(DeskKind kind, CabinetInfo cab)
+	{
+		if (cab == null || cab.ChosenFor == 0 || cab.ChosenFor != cab.ApplianceId)
+		{
+			return false;
+		}
+		bool upgrade = cab.ChosenUpgrade != 0;
+		bool enchant = cab.ChosenEnchant != 0;
+		switch (kind)
+		{
+		case DeskKind.Research:
+			return enchant && !upgrade;
+		case DeskKind.Enchant:
+			return upgrade && !enchant;
+		default:
+			return false;
+		}
+	}
+
 	/// <summary>Done for tonight (vanilla resets these flags at the start of each night).</summary>
 	public static bool DoneTonight(DeskKind kind, CabinetInfo cab)
 	{

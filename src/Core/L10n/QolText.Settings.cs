@@ -49,6 +49,7 @@ public static partial class QolText
 		I("builder.pointer.armLength", "How far the chef reaches.\n1 = the 8 tiles around.", "厨师能触及多远。\n1 = 身边 8 格。");
 		S("builder.pointer.wallsBlockReach", "Walls block reach", "墙壁阻挡交互");
 		S("builder.pointer.walkThroughWalls", "Walk through walls", "穿墙行走");
+		I("builder.pointer.walkThroughWalls", "Your chef passes walls, hatches and doors\n(appliances still block). Only for you.", "自己的厨师可穿过墙壁、窗口和门\n（家具仍会阻挡）。只对自己生效。");
 		S("builder.itemSwap.enabled", "Left-click item swap", "左键交换物品");
 		I("builder.itemSwap.enabled", "Grab swaps the held item with the target's\nwhen vanilla would do nothing.", "原版无反应时，抓取会交换\n手上与目标的物品。");
 		S("builder.camera.playerCentredFeature", "Player camera (X)", "人物居中镜头（X）");
@@ -70,7 +71,6 @@ public static partial class QolText
 		S("builder.collision.players", "Players collide", "玩家之间碰撞");
 		S("builder.collision.customers", "Customers collide", "顾客碰撞");
 		S("builder.collision.doors", "Doors collide", "房门碰撞");
-		S("builder.collision.building", "Walls & appliances collide", "墙壁与家具碰撞");
 		S("builder.collision.doorOpenAngle", "Door opening angle", "开门角度");
 		I("builder.collision.doorOpenAngle", "Used when doors do not collide:\ndoors swing out of the way.", "房门无碰撞时生效：\n门自动让开的角度。");
 		S("builder.softcore.enabled", "Softcore mode", "软核模式");
@@ -93,6 +93,7 @@ public static partial class QolText
 		S("builder.buildMode.enabled", "Build mode changes", "建造模式增强");
 		I("builder.buildMode.enabled", "Off = vanilla build mode (hold L,\nHQ upgrade, excavator).", "关闭 = 原版建造模式（长按 L、\n总部升级、挖掘机）。");
 		S("builder.buildMode.autoEnter", "Start preparation in build mode", "准备阶段默认进入建造模式");
+		I("builder.buildMode.autoEnter", "Each player's own choice in multiplayer.", "多人游戏中每位玩家各自生效。");
 		S("builder.buildMode.tabToggle", "Tab toggles build mode", "Tab 切换建造模式");
 		S("builder.buildMode.readyWithK", "K readies in build mode", "建造模式中 K 准备");
 		S("builder.buildMode.wasdPan", "WASD pans the camera", "WASD 平移镜头");
@@ -117,6 +118,9 @@ public static partial class QolText
 		S("picker.loadout.enabled", "Starting loadout", "开局配置");
 		I("picker.loadout.enabled", "Every new run starts with these blueprints.\nEdit the list in F6.", "每局开始时送这些蓝图。\n在 F6 里编辑列表。");
 		S("picker.loadout.originalFurniture", "Keep the original starting furniture", "保留原版初始家具");
+		I("picker.loadout.originalFurniture", "Off = a new run gets no counters, tables …\n(the dish's own appliances stay).", "关闭 = 新开局不生成原本的台面、桌子等\n（菜品必需的家具保留）。");
+		S("picker.loadout.paidBlueprints", "Original-price blueprints", "生成原价蓝图");
+		I("picker.loadout.paidBlueprints", "Loadout blueprints cost the original price; without the original\nfurniture its counters, tables … come as such blueprints. Off = free.", "开局配置的蓝图按原价出售；不保留原版家具时，\n原本的台面、桌子等也改为原价蓝图发放。关闭 = 免费。");
 		S("picker.loadout.maxPerEntry", "Max per appliance", "每种上限");
 		S("picker.loadout.maxTotal", "Max in total", "总数上限");
 		S("picker.nightShop.mode", "Night blueprints", "夜间蓝图");

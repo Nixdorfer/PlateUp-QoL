@@ -11,7 +11,8 @@ using UnityEngine.UI;
 namespace PlateUpQoL.Core.UI;
 
 /// <summary>
-/// F1: the layered settings sheet (merge-plan §3.3 / §3.6). Left: modules and their pages; top: search
+/// F1: the layered settings sheet (merge-plan §3.3 / §3.6). Left: the five tabs (system / gameplay / character /
+/// build / cards, <see cref="SettingsLayout"/>) and their sections; top: search
 /// (all languages, key included); right: one row per setting = name + two-line info | control (toggle,
 /// slider, ◀ choice ▶, key button, action button) | badge (host / shared / per player / set by the host)
 /// | reset. Every change applies at once (decision 7). Rows of a switched-off module or parent are dimmed
@@ -40,6 +41,8 @@ public sealed class SettingsSheet : QolWindow
 
 	private readonly List<(string page, Image background)> _sideButtons = new List<(string, Image)>();
 
+	private readonly List<(string tab, Text text)> _tabHeads = new List<(string, Text)>();
+
 	private RectTransform _content;
 
 	private ScrollRect _contentScroll;
@@ -65,7 +68,19 @@ public sealed class SettingsSheet : QolWindow
 	public override string Id => "settings";
 
 	/// <summary>Page shown when the search box is empty.</summary>
-	public string SelectedPage { get; private set; } = "general/modules";
+	public string SelectedPage { get; private set; } = "system/modules";
+
+	/// <summary>Section ids in sidebar order (self-test).</summary>
+	public IEnumerable<string> PageIds => (_tree ?? SettingsTree.Build(QolSettings.All, QolSettings.Actions)).SelectMany(m => m.Pages).Select(p => p.Id);
+
+	/// <summary>Tab ids in sidebar order (self-test).</summary>
+	public IEnumerable<string> TabIds => (_tree ?? SettingsTree.Build(QolSettings.All, QolSettings.Actions)).Select(m => m.Id);
+
+	/// <summary>Module "Open" buttons on screen, by module id (self-test).</summary>
+	public readonly Dictionary<string, UnityEngine.UI.Button> OpenButtons = new Dictionary<string, UnityEngine.UI.Button>();
+
+	/// <summary>Sidebar section buttons, by section id (self-test).</summary>
+	public readonly Dictionary<string, UnityEngine.UI.Button> SideButtons = new Dictionary<string, UnityEngine.UI.Button>();
 
 	/// <summary>The row waiting for a key press, or null.</summary>
 	public QolAction? CapturingAction { get; private set; }
@@ -95,7 +110,7 @@ public sealed class SettingsSheet : QolWindow
 
 	protected override void Build()
 	{
-		_tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions, QolSettingsRegistry.ModuleOrder);
+		_tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions);
 		Transform w = Panel;
 		QolUi.Place(QolUi.Box(w, "Header", QolUi.Dark), 0f, 0f, Width, 56f);
 		Text title = QolUi.Label(w, "Title", 16f, 8f, 270f, 40f, 22, TextAnchor.MiddleLeft);
@@ -111,18 +126,33 @@ public sealed class SettingsSheet : QolWindow
 		QolUi.MakeScroll(w, "Sidebar", 12f, 68f, SideWidth, Height - 112f, out RectTransform side).GetComponent<Image>().color = QolUi.Dark;
 		QolUi.VerticalList(side, 3f, 4);
 		_sideButtons.Clear();
+		SideButtons.Clear();
+		_tabHeads.Clear();
 		foreach (SettingsModuleNode module in _tree)
 		{
-			GameObject head = QolUi.ListItem(side, "Module." + module.Id, 30f, Color.clear);
-			Text ht = QolUi.Label(head.transform, "Text", 6f, 0f, SideWidth - 20f, 30f, 17, TextAnchor.MiddleLeft);
+			// Tab head (系统设置 / 游戏玩法 / 人物设置 / 建造设置 / 卡片设置): opens its first section; only the selected
+			// tab's sections are listed under it, so the sidebar never needs scrolling.
+			string first = module.Pages.Count > 0 ? module.Pages[0].Id : null;
+			GameObject head = QolUi.ListItem(side, "Tab." + module.Id, 36f, QolUi.Dark);
+			UnityEngine.UI.Button hb = head.AddComponent<UnityEngine.UI.Button>();
+			hb.onClick.AddListener(() =>
+			{
+				if (first != null && SettingsLayout.TabOf(SelectedPage) != SettingsLayout.TabOf(first))
+				{
+					Select(first);
+				}
+			});
+			SideButtons[module.Id] = hb;
+			Text ht = QolUi.Label(head.transform, "Text", 6f, 0f, SideWidth - 20f, 36f, 18, TextAnchor.MiddleLeft);
 			ht.text = T(module.TitleKey);
-			ht.color = QolSettings.ModuleOn(module.Id) ? QolUi.Accent : QolUi.Muted;
+			_tabHeads.Add((module.Id, ht));
 			foreach (SettingsPage page in module.Pages)
 			{
 				string pageId = page.Id;
-				GameObject item = QolUi.ListItem(side, "Page." + pageId, 34f, QolUi.Button);
+				GameObject item = QolUi.ListItem(side, "Page." + pageId, 32f, QolUi.Button);
 				UnityEngine.UI.Button b = item.AddComponent<UnityEngine.UI.Button>();
 				b.onClick.AddListener(() => Select(pageId));
+				SideButtons[pageId] = b;
 				Text pt = QolUi.Label(item.transform, "Text", 18f, 0f, SideWidth - 36f, 34f, 15, TextAnchor.MiddleLeft);
 				pt.text = T(page.TitleKey);
 				_sideButtons.Add((pageId, item.GetComponent<Image>()));
@@ -140,6 +170,9 @@ public sealed class SettingsSheet : QolWindow
 	{
 		_rows.Clear();
 		_sideButtons.Clear();
+		_tabHeads.Clear();
+		SideButtons.Clear();
+		OpenButtons.Clear();
 		_content = null;
 		_search = null;
 		_status = null;
@@ -219,6 +252,7 @@ public sealed class SettingsSheet : QolWindow
 			UnityEngine.Object.Destroy(child.gameObject);
 		}
 		_rows.Clear();
+		OpenButtons.Clear();
 		CapturingAction = null;
 		string query = _search != null ? _search.text : "";
 		_lastQuery = query;
@@ -232,7 +266,7 @@ public sealed class SettingsSheet : QolWindow
 			}
 			foreach (SettingDescriptor d in hits)
 			{
-				AddSettingRow(d, T("page." + d.Page) + " › ");
+				AddSettingRow(d, T("page." + SettingsLayout.TabOf(SettingsLayout.SectionOf(d))) + " › " + T("page." + SettingsLayout.SectionOf(d)) + " › ");
 			}
 		}
 		else
@@ -254,9 +288,15 @@ public sealed class SettingsSheet : QolWindow
 				}
 			}
 		}
+		string tab = SettingsLayout.TabOf(SelectedPage);
 		foreach ((string pageId, Image bg) in _sideButtons)
 		{
 			bg.color = pageId == SelectedPage && string.IsNullOrWhiteSpace(query) ? QolUi.Accent * new Color(0.7f, 0.7f, 0.7f, 1f) : QolUi.Button;
+			bg.gameObject.SetActive(SettingsLayout.TabOf(pageId) == tab);
+		}
+		foreach ((string tabId, Text text) in _tabHeads)
+		{
+			text.color = tabId == tab ? QolUi.Accent : Color.white;
 		}
 		if (_contentScroll != null)
 		{
@@ -267,7 +307,7 @@ public sealed class SettingsSheet : QolWindow
 
 	private static IEnumerable<object> Rows(SettingsPage page)
 	{
-		return page.Settings.Cast<object>().Concat(page.Actions).OrderBy(r => r is SettingDescriptor d ? d.Order : ((SettingAction)r).Order);
+		return page.Rows;
 	}
 
 	private void RefreshRows()
@@ -306,12 +346,30 @@ public sealed class SettingsSheet : QolWindow
 		Transform t = row.transform;
 		List<Selectable> controls = new List<Selectable>();
 		Action refreshControl;
+		string windowModule = d.Key.StartsWith(QolSettings.ModuleKeyPrefix, StringComparison.Ordinal) ? d.Key.Substring(QolSettings.ModuleKeyPrefix.Length) : null;
+		bool openButton = d.Type == SettingType.Bool && QolModuleWindows.Has(windowModule);
 		switch (d.Type)
 		{
 		case SettingType.Bool:
 		{
-			UnityEngine.UI.Button b = QolUi.MakeButton(t, "Toggle", 360f, 13f, 280f, 40f, QolUi.OffColour, out Text bt, 17, () => Apply(d, !QolSettings.GetBool(d.Key)));
+			UnityEngine.UI.Button b = QolUi.MakeButton(t, "Toggle", 360f, 13f, openButton ? 136f : 280f, 40f, QolUi.OffColour, out Text bt, 17, () => Apply(d, !QolSettings.GetBool(d.Key)));
 			controls.Add(b);
+			if (openButton)
+			{
+				// Module row: switch + "Open window (F6)" (user 2026-12-14). Not tied to edit rights: anyone may open their own window.
+				UnityEngine.UI.Button open = QolUi.MakeButton(t, "Open", 504f, 13f, 136f, 40f, QolUi.Button, out Text ot, 14, () => QolModuleWindows.Open(windowModule));
+				OpenButtons[windowModule] = open;
+				Action baseRefresh = () =>
+				{
+					QolAction? a = QolModuleWindows.ActionOf(windowModule);
+					ot.text = T("ui.openWindow") + (a.HasValue ? " (" + QolKeys.NameOf(a.Value) + ")" : "");
+					open.interactable = QolModuleWindows.CanOpen(windowModule);
+				};
+				_rows.Add(new RowView
+				{
+					Refresh = baseRefresh
+				});
+			}
 			Image bg = b.GetComponent<Image>();
 			refreshControl = () =>
 			{
@@ -478,16 +536,10 @@ public sealed class SettingsSheet : QolWindow
 
 	private void ResetPageClicked()
 	{
-		if (string.IsNullOrWhiteSpace(_lastQuery))
+		// The rows on screen: the selected section, or the search hits.
+		foreach (RowView row in _rows.Where(r => r.Setting != null && QolSettings.CanEdit(r.Setting.Key)).ToList())
 		{
-			QolSettings.ResetPage(SelectedPage);
-		}
-		else
-		{
-			foreach (RowView row in _rows.Where(r => r.Setting != null && QolSettings.CanEdit(r.Setting.Key)))
-			{
-				QolSettings.Reset(row.Setting.Key);
-			}
+			QolSettings.Reset(row.Setting.Key);
 		}
 		RefreshRows();
 	}

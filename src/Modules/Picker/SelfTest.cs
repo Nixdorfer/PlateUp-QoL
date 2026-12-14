@@ -216,6 +216,12 @@ public partial class SelfTest : MonoBehaviour
 			Finish();
 			yield break;
 		}
+		if (ShopLockOnly)
+		{
+			yield return ShopLockRun();
+			Finish();
+			yield break;
+		}
 		if (StackOnly)
 		{
 			yield return StackOnlyRun();
@@ -895,12 +901,14 @@ public partial class SelfTest : MonoBehaviour
 		_providedBefore = StartingLoadout.ProvidedRuns;
 		Info("starting loadout before the test: \"" + _savedLoadout + "\"");
 		// The original-furniture switch is a setting that Clear keeps. Switch it off first (as a player may have left
-		// it), so the checks below never depend on the tester's saved state, then back to the default (on).
+		// it), so the checks below never depend on the tester's saved state; on for the empty-text check, then back to the
+		// default (off since 2026-12-14).
 		StartingLoadout.SetOriginalFurniture(on: false);
 		StartingLoadout.Clear();
 		Check("loadout: clear keeps the original-furniture switch (a setting, not an entry)", StartingLoadout.Current.Total == 0 && !StartingLoadout.OriginalFurniture && StartingLoadout.SavedText == "orig:0", StartingLoadout.SavedText);
 		StartingLoadout.SetOriginalFurniture(on: true);
 		Check("loadout: clear", StartingLoadout.Current.Total == 0 && StartingLoadout.SavedText == "", StartingLoadout.SavedText);
+		StartingLoadout.SetOriginalFurniture(on: false);
 		StartingLoadout.Add(hob.Id, 1);
 		StartingLoadout.Add(hob.Id, 1);
 		StartingLoadout.Add(belt.Id, 1);
@@ -1194,14 +1202,16 @@ public partial class SelfTest : MonoBehaviour
 	}
 
 	/// <summary>Blueprints of one appliance that cost nothing: unopened letters plus opened blueprints.</summary>
+	/// <summary>Loadout blueprints of an appliance: letters / opened blueprints at the loadout's price (original or free, F1 picker.loadout.paidBlueprints).</summary>
 	private static int CountFreeBlueprints(EntityManager em, int applianceId)
 	{
+		int price = (ProvideStartingLoadout.Paid && GameData.Main.TryGet<Appliance>(applianceId, out var appliance, warn_if_fail: false) && appliance != null) ? appliance.PurchaseCost : 0;
 		int count = 0;
 		using (EntityQuery query = em.CreateEntityQuery(typeof(CLetterBlueprint)))
 		{
 			using (NativeArray<CLetterBlueprint> letters = query.ToComponentDataArray<CLetterBlueprint>(Allocator.Temp))
 			{
-				count += letters.Count((CLetterBlueprint l) => l.ApplianceID == applianceId && l.Price == 0);
+				count += letters.Count((CLetterBlueprint l) => l.ApplianceID == applianceId && l.Price == price);
 			}
 		}
 		using (EntityQuery opened = em.CreateEntityQuery(typeof(CApplianceBlueprint), typeof(CForSale)))
@@ -1212,7 +1222,7 @@ public partial class SelfTest : MonoBehaviour
 				{
 					for (int i = 0; i < blueprints.Length; i++)
 					{
-						if (blueprints[i].Appliance == applianceId && prices[i].Price == 0)
+						if (blueprints[i].Appliance == applianceId && prices[i].Price == price)
 						{
 							count++;
 						}
@@ -1241,7 +1251,7 @@ public partial class SelfTest : MonoBehaviour
 			else
 			{
 				int free = CountLoadoutItem(em, item.Key);
-				Check("starting loadout: " + name + " ×" + item.Value + (StartingLoadout.Local.IsBlueprint(item.Key) ? " free blueprint(s)" : " placed / free blueprint(s)") + " in the restaurant", free == item.Value, free.ToString());
+				Check("starting loadout: " + name + " ×" + item.Value + (StartingLoadout.Local.IsBlueprint(item.Key) ? " blueprint(s)" : " placed / blueprint(s)") + " in the restaurant", free == item.Value, free.ToString());
 			}
 		}
 	}

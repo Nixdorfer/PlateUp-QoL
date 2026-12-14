@@ -62,9 +62,12 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 	private void Provide()
 	{
 		List<KeyValuePair<int, int>> items = StartingLoadout.ToProvide().ToList();
+		// Original furniture off: the counters / tables / kitchen set taken out of the layout come as blueprints at the door.
+		Dictionary<int, int> replace = TrimOriginalFurniture.TakeReplacements();
+		LastReplacements = new Dictionary<int, int>();
 		Dictionary<int, int> provided = new Dictionary<int, int>();
 		List<(int id, Vector3 position)> placed = new List<(int, Vector3)>();
-		if (items.Count == 0)
+		if (items.Count == 0 && replace.Count == 0)
 		{
 			StartingLoadout.NoteProvided(provided, placed);
 			return;
@@ -103,7 +106,7 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 		// inside (SpawnPlacer). The booking desk letter (ProvideStartingEnvelopes, next frame) takes the first free
 		// post tile: keep it.
 		bool keepBookingDeskTile = HasSingleton<SPlayerLevel>() && GetSingleton<SPlayerLevel>().Level >= 1;
-		List<SpawnPlacer.Spot> spots = SpawnService.Place(base.World, toDoor.Values.Sum(), Vector3.zero, keepBookingDeskTile);
+		List<SpawnPlacer.Spot> spots = SpawnService.Place(base.World, toDoor.Values.Sum() + replace.Values.Sum(), Vector3.zero, keepBookingDeskTile);
 		int next = 0;
 		foreach (KeyValuePair<int, int> item in items)
 		{
@@ -127,6 +130,28 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 				Debug.LogWarning("[Dory's Appliance Picker] Starting loadout: unknown blueprint " + item.Key + " skipped");
 			}
 		}
+		foreach (KeyValuePair<int, int> item in replace)
+		{
+			List<Placement> got = new List<Placement>();
+			for (int i = 0; i < item.Value && next < spots.Count; i++)
+			{
+				SpawnPlacer.Spot spot = spots[next++];
+				if (!SpawnFree(item.Key, spot.Position))
+				{
+					break;
+				}
+				got.Add(spot.Kind);
+			}
+			if (got.Count > 0)
+			{
+				LastReplacements[item.Key] = got.Count;
+				SpawnService.Announce(item.Key, got, 0, ToastDelay);
+			}
+		}
+		if (replace.Count > 0)
+		{
+			Debug.Log("[Dory's Appliance Picker] Original furniture as " + (Paid ? "original-price" : "free") + " blueprints: " + string.Join(", ", LastReplacements.Select((KeyValuePair<int, int> p) => TrimOriginalFurniture.Name(p.Key) + "x" + p.Value).ToArray()));
+		}
 		StartingLoadout.NoteProvided(provided, placed);
 		Debug.Log("[Dory's Appliance Picker] Starting loadout: " + provided.Values.Sum() + " items (" + string.Join(", ", provided.Select((KeyValuePair<int, int> p) => p.Key + "x" + p.Value).ToArray()) + "), " + placed.Count + " placed in the restaurant");
 	}
@@ -137,12 +162,19 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 		return !StartingLoadout.Local.IsBlueprint(id) && GameData.Main.TryGet<Appliance>(id, out var appliance, warn_if_fail: false) && appliance != null;
 	}
 
-	/// <summary>A free blueprint letter for an appliance, or a wallpaper / floor roll for a decor.</summary>
+	/// <summary>Removed original furniture handed out as blueprints by the last new restaurant (appliance -> copies; self-test).</summary>
+	public static Dictionary<int, int> LastReplacements { get; private set; } = new Dictionary<int, int>();
+
+	/// <summary>Loadout blueprints cost the original price (F1 picker.loadout.paidBlueprints, host, default on).</summary>
+	internal static bool Paid => global::PlateUpQoL.Core.Settings.Registry.PickerSettings.LoadoutPaid?.On ?? true;
+
+	/// <summary>A blueprint letter for an appliance (original price or free, <see cref="Paid"/>), or a wallpaper / floor roll for a decor.</summary>
 	private bool SpawnFree(int id, Vector3 position)
 	{
 		if (GameData.Main.TryGet<Appliance>(id, out var appliance, warn_if_fail: false) && appliance != null)
 		{
-			PostHelpers.CreateBlueprintLetter(base.EntityManager, position, appliance.ID, 0f, 0);
+			bool paid = Paid;
+			PostHelpers.CreateBlueprintLetter(base.EntityManager, position, appliance.ID, paid ? 1f : 0f, paid ? appliance.PurchaseCost : 0);
 			return true;
 		}
 		if (GameData.Main.TryGet<Decor>(id, out var decor, warn_if_fail: false) && decor != null && decor.ApplicatorAppliance != null)

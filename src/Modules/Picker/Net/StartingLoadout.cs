@@ -66,6 +66,7 @@ public static class StartingLoadout
 			if (_local == null)
 			{
 				_local = LoadoutList.Parse(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.GetString(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout));
+				BindOriginalSetting();
 			}
 			return _local;
 		}
@@ -110,8 +111,68 @@ public static class StartingLoadout
 		return Apply(PickerRequest.OpLoadoutBlueprint, id, on ? 1 : 0);
 	}
 
-	/// <summary>The host's switch: does a new run get the game's own starting furniture (default on)?</summary>
+	/// <summary>The host's switch: does a new run get the game's own starting furniture (default off since 2026-12-14)?</summary>
 	public static bool OriginalFurniture => Current.OriginalFurniture;
+
+	private static bool _originalBound;
+
+	private static bool _originalSyncing;
+
+	/// <summary>
+	/// The switch is also the F1 setting picker.loadout.originalFurniture (host value, default off; user 2026-12-14). The setting
+	/// is the stored truth: the host's loadout takes it at load and whenever it changes (F1, a client's cfg.set), and an F6
+	/// click (own or a client's lo_orig request) writes it back. The loadout text keeps its "orig:0" token for older peers.
+	/// </summary>
+	private static void BindOriginalSetting()
+	{
+		global::PlateUpQoL.Core.Settings.BoolSetting s = global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture;
+		if (s == null || _local == null)
+		{
+			return;
+		}
+		if (_local.OriginalFurniture != s.Value)
+		{
+			// The F1 setting is the stored truth (e.g. a fresh install: default off, empty loadout text = on): the
+			// saved loadout text follows, so it never disagrees with the switch.
+			_local.OriginalFurniture = s.Value;
+			global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.Set(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout, _local.Encode());
+		}
+		if (_originalBound)
+		{
+			return;
+		}
+		_originalBound = true;
+		global::PlateUpQoL.Core.Settings.QolSettings.Changed += key =>
+		{
+			if (key != s.Key || _originalSyncing || PickerNet.IsClient || _local == null || _local.OriginalFurniture == s.Value)
+			{
+				return;
+			}
+			_local.OriginalFurniture = s.Value;
+			Save();
+			_broadcastPending = true;
+			Changed?.Invoke();
+		};
+	}
+
+	/// <summary>Host: the loadout's switch changed through F6 / a request: the F1 setting follows.</summary>
+	private static void PushOriginalSetting()
+	{
+		global::PlateUpQoL.Core.Settings.BoolSetting s = global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture;
+		if (s == null || _local == null || s.Value == _local.OriginalFurniture)
+		{
+			return;
+		}
+		_originalSyncing = true;
+		try
+		{
+			s.Set(_local.OriginalFurniture);
+		}
+		finally
+		{
+			_originalSyncing = false;
+		}
+	}
 
 	public static Outcome SetOriginalFurniture(bool on)
 	{
@@ -153,6 +214,7 @@ public static class StartingLoadout
 		{
 			return Outcome.Unchanged;
 		}
+		PushOriginalSetting();
 		Save();
 		_broadcastPending = true;
 		Changed?.Invoke();
@@ -224,6 +286,7 @@ public static class StartingLoadout
 	{
 		if (ApplyTo(Local, request.Op, request.Id, request.Count))
 		{
+			PushOriginalSetting();
 			Save();
 			Changed?.Invoke();
 		}
@@ -368,6 +431,8 @@ public static class StartingLoadout
 	internal static void RestoreSaved(string text)
 	{
 		_local = LoadoutList.Parse(text);
+		// The F1 setting is the stored truth of the original-furniture switch: it follows the restored text.
+		PushOriginalSetting();
 		Save();
 		_broadcastPending = true;
 		Changed?.Invoke();

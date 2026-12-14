@@ -38,7 +38,7 @@ Previous repositories (full history kept here, `git log --follow src/Modules/<Mo
 |---|---|
 | Settings / 设置 | One **F1** settings sheet (tree on the left, search across all languages, info lines, Host / Shared / Per-player badges, reset per row / page / all). Settings moved out of the game's options menu (no PreferenceSystem); old option values are not carried over (defaults)<br>统一的 **F1** 设置单（左侧树、跨语言搜索、说明行、房主 / 共享 / 每人徽标、按行 / 页 / 全部恢复默认）。设置移出游戏选项菜单（不再依赖 PreferenceSystem），旧 mod 的设置值不迁移（从默认值开始） |
 | Desks / 桌子 | New module, **F5** window (see below) / 新模块，**F5** 窗口（见下） |
-| Hotkeys / 热键 | Every QoL hotkey can be rebound in F1 → General → Hotkeys; a key already used by another QoL action or a game key is refused<br>所有 QoL 热键可在 F1 → 通用 → 热键 中改键；与其他 QoL 操作或游戏按键冲突的键会被拒绝 |
+| Hotkeys / 热键 | Every QoL hotkey can be rebound in F1 → System → Hotkeys; a key already used by another QoL action or a game key is refused<br>所有 QoL 热键可在 F1 → 系统设置 → 热键 中改键；与其他 QoL 操作或游戏按键冲突的键会被拒绝 |
 | Modules / 模块 | Each module can be switched off in F1 at once (no restart) → vanilla behaviour<br>每个模块可在 F1 中立即关闭（无需重启）→ 恢复原版行为 |
 | Windows / 窗口 | Shared window stack: Esc / Ctrl+Z only reach the top window; game input is blocked while a window is open<br>统一窗口栈：Esc / Ctrl+Z 只作用于最上层窗口；窗口打开时游戏输入被屏蔽 |
 | Coexistence / 共存 | If an old mod is still loaded, the matching QoL module switches itself off and shows a notice (Rigged Upgrades: only "choose upgrade result" is switched off)<br>若旧 mod 仍在加载，对应 QoL 模块自动停用并提示（Rigged Upgrades：只停用“选择升级结果”） |
@@ -65,13 +65,18 @@ Previous repositories (full history kept here, `git log --follow src/Modules/<Mo
 
 ### F1 pages / F1 页面
 
-| Page / 页面 | Sections / 分区 |
+The sidebar lists five tabs; clicking a tab shows its sections. / 左侧五个分类，点击分类展开其分区。
+
+| Tab / 分类 | Sections / 分区 |
 |---|---|
-| General / 通用 | Modules · Hotkeys · Interface (window scale, notifications) · Multiplayer · Diagnostics · Maintenance (open folder, reset all)<br>模块 · 热键 · 界面（窗口缩放、通知）· 联机 · 诊断 · 维护（打开文件夹、全部恢复默认） |
-| Builder / 建造 | Pointer & interaction · Item swap · Camera · Collisions · Softcore · Day end · Layout editor (F8) · Build mode<br>指针与交互 · 左键交换 · 镜头 · 碰撞 · 软核模式 · 结束营业 · 布局编辑器 · 建造模式 |
-| Appliances / 家具 | Picker window (F6) · Spawning · Deleter · Starting loadout · Night shop<br>家具窗口 · 生成 · 删除区 · 开局配置 · 夜间商店 |
-| Cards / 卡片 | Mode & rules · Cards window (F7) · Hold times · Reset<br>模式与规则 · 卡片窗口 · 按住时长 · 重置 |
-| Desks / 桌子 | Range & priority · Upgrade choice · Desk types · Multiplayer<br>范围与优先级 · 升级选择 · 桌子种类 · 联机 |
+| System / 系统设置 | Modules (switch + **Open** button per module: F8 editor, F6 picker, F7 cards, F5 desks) · Hotkeys · Interface (window scale, notifications) · Multiplayer · Maintenance (open folder, reset all)<br>模块（每个模块：开关 + **打开界面** 按钮）· 热键 · 界面（窗口缩放、通知）· 联机 · 维护（打开文件夹、全部恢复默认） |
+| Gameplay / 游戏玩法 | General (softcore, manual day end) · Night shop · Start configuration (starting loadout, original furniture — default **off**, spawn at original price — default **on**) · Desks (range & priority, upgrade choice, desk types)<br>通用（软核模式、结束营业）· 夜间商店 · 开局配置（开局配置、保留原版初始家具——默认**关**、按原价生成——默认**开**）· 桌子（范围与优先级、升级选择、桌子种类） |
+| Character / 人物设置 | Pointer & interaction (pointer, facing, arm length, walls block reach, left-click item swap) · Collisions (walk through walls, players, customers, doors) · Camera (centring, wheel zoom 0.5–2×)<br>指针与交互（指针、朝向、手臂长度、墙壁阻挡、左键交换）· 碰撞（穿墙行走、玩家、顾客、房门）· 镜头（居中、滚轮缩放 0.5–2×） |
+| Building / 建造设置 | Build mode (start preparation in build mode — per player, Tab) · Layout editor (F8) · Appliance picker (F6) · Deleter<br>建造模式（准备阶段默认进入建造模式——每人各自、Tab）· 布局编辑器（F8）· 家具选择器（F6）· 删除区 |
+| Cards / 卡片设置 | Mode & rules · Cards window (F7) · Hold times · Reset<br>模式与规则 · 卡片窗口 · 按住时长 · 重置 |
+
+Walk through walls lets only your own chef pass walls, hatches and doors. The former shared "walls & appliances collide" switch was removed (it overlapped and also let every chef pass appliances); a `settings.json` with it switched off turns walk through walls on. Build-mode WASD pans at half the former speed.
+穿墙行走只让自己的厨师穿过墙壁、窗口和门。原“墙壁与家具碰撞”共享开关已移除（与穿墙行走重叠，且会让所有厨师穿过家具）；`settings.json` 中关闭过它的，会改为开启穿墙行走。建造模式 WASD 平移速度减半。
 
 ## Desks / 桌子 (F5)
 
@@ -124,7 +129,7 @@ The tables below are carried over from the old READMEs. **After the merge into Q
 | Testing / 测试 | `--freebuild-smoketest`, `--freebuild-ui-test` | One in-game self-test `--freebuild-selftest` covering editor, shape, integration, pointer, camera, collisions and build mode; `--freebuild-pointer-selftest` runs only the pointer part, `--freebuild-softcore-selftest` the softcore part (ends the run), `--freebuild-menu-selftest` only the options menu pages in the HQ, `--freebuild-dayend-selftest` only the end-of-day part (plays three short days), `--freebuild-swap-selftest` only the item swap (see ARCHITECTURE.md) / 合并为一个游戏内自测参数 `--freebuild-selftest`（编辑器、外形、集成、指针、镜头、碰撞、建造模式）；`--freebuild-pointer-selftest` 只跑指针部分，`--freebuild-softcore-selftest` 只跑软核模式部分（会结束当前存档），`--freebuild-menu-selftest` 只在 HQ 中检查选项菜单各页，`--freebuild-dayend-selftest` 只跑手动结束一天部分（会玩三个很短的天），`--freebuild-swap-selftest` 只测物品交换（见 ARCHITECTURE.md） |
 
 
-Merged into QoL / 合并进 QoL：options in F1 → Builder (not in the main / pause menu); `RestaurantFreeBuild.*` API names became `PlateUpQoL.Builder.*`; test flags unchanged. / 选项在 F1 → 建造（不再在主菜单 / 暂停菜单）；`RestaurantFreeBuild.*` 接口改为 `PlateUpQoL.Builder.*`；测试参数不变。
+Merged into QoL / 合并进 QoL：options in F1 → Character / Building / Gameplay (not in the main / pause menu); `RestaurantFreeBuild.*` API names became `PlateUpQoL.Builder.*`; test flags unchanged. / 选项在 F1 → 人物设置 / 建造设置 / 游戏玩法（不再在主菜单 / 暂停菜单）；`RestaurantFreeBuild.*` 接口改为 `PlateUpQoL.Builder.*`；测试参数不变。
 
 ### Picker — Dory's Appliance Picker
 | Area / 方面 | Original / 原作 | This version / 本版本 |
@@ -150,7 +155,7 @@ Merged into QoL / 合并进 QoL：options in F1 → Builder (not in the main / p
 | Performance / 性能 | — | The item catalog is built once per game-data load (not on every F6); no per-frame allocations from the status line or the local-player lookup / 物品目录只在游戏数据加载时构建一次（不是每次按 F6）；状态栏和本地玩家读取不再每帧分配内存 |
 
 
-Merged into QoL / 合并进 QoL：options in F1 → Appliances (not in the pause menu, no PreferenceSystem dependency); texts also in Russian and German. / 选项在 F1 → 家具（不再在暂停菜单，不再依赖 PreferenceSystem）；文本新增俄文、德文。
+Merged into QoL / 合并进 QoL：options in F1 → Building / Gameplay (not in the pause menu, no PreferenceSystem dependency); texts also in Russian and German. / 选项在 F1 → 建造设置 / 游戏玩法（不再在暂停菜单，不再依赖 PreferenceSystem）；文本新增俄文、德文。
 
 ### Cards — Cards Manager (Fix)
 | Area / 方面 | Change / 更新 |
@@ -181,9 +186,9 @@ Every player needs the same QoL version. Each F1 row shows a badge for how it is
 
 | Badge / 徽标 | Who decides / 谁决定 | Settings / 设置 |
 |---|---|---|
-| **Host** / 房主 | Host's value applies to everyone; clients see it read-only unless "Players may change host settings" is on<br>房主的值对所有人生效；客机只读，除非开启“客机可修改房主设置” | Module switches, softcore, manual day end, construction costs, layout backups, start in build mode, door stacking, starting loadout, night shop mode & limits, "players may change desk settings"<br>模块开关、软核、手动结束营业、施工收费、布局备份、准备阶段进入建造模式、门口堆叠、开局配置、夜间商店模式与上限、“客机可修改桌子设置” |
-| **Shared** / 共享 | Anyone may change it; the host stores and broadcasts it<br>任何人可改；房主保存并广播 | Collisions (4), card rules (mode, reset, groups, day interval, invalid combos) and the card list, all desk settings<br>碰撞 4 项、卡片规则（模式、恢复时机、卡组、发卡间隔、冲突组合）与卡片启用表、全部桌子设置 |
-| **Per player** / 每人 | Your own value, sent with your requests<br>各自的值，随请求发送 | Arm length, walls block reach, item swap, spawn price, deleter refund & size<br>手臂长度、墙壁阻挡、左键交换、生成价格、删除退款与大小 |
+| **Host** / 房主 | Host's value applies to everyone; clients see it read-only unless "Players may change host settings" is on<br>房主的值对所有人生效；客机只读，除非开启“客机可修改房主设置” | Module switches, softcore, manual day end, construction costs, layout backups, door stacking, starting loadout, original furniture, night shop mode & limits, "players may change desk settings"<br>模块开关、软核、手动结束营业、施工收费、布局备份、门口堆叠、开局配置、保留原版初始家具、夜间商店模式与上限、“客机可修改桌子设置” |
+| **Shared** / 共享 | Anyone may change it; the host stores and broadcasts it<br>任何人可改；房主保存并广播 | Collisions (players, customers, doors), card rules (mode, reset, groups, day interval, invalid combos) and the card list, all desk settings<br>碰撞 3 项、卡片规则（模式、恢复时机、卡组、发卡间隔、冲突组合）与卡片启用表、全部桌子设置 |
+| **Per player** / 每人 | Your own value, sent with your requests<br>各自的值，随请求发送 | Arm length, walls block reach, item swap, start in build mode, spawn price, deleter refund & size<br>手臂长度、墙壁阻挡、左键交换、准备阶段进入建造模式、生成价格、删除退款与大小 |
 | (none / 无) | This computer only / 仅本机 | Camera, hotkeys, interface, windows, favourites, editor layers, hold times / 镜头、热键、界面、窗口、收藏、编辑器图层、按住时长 |
 
 Every player can build (F8), spawn (F6), edit cards (F7) and desks (F5); the host applies the changes. After leaving a host's game, a client gets its own values back.
@@ -193,7 +198,7 @@ Every player can build (F8), spawn (F6), edit cards (F7) and desks (F5); the hos
 
 | What / 内容 | Where / 位置 |
 |---|---|
-| Settings / 设置 | `%USERPROFILE%\AppData\LocalLow\It's Happening\PlateUp\PlateUpQoL\settings.json` (F1 → General → Maintenance → Open settings folder / 打开设置文件夹) |
+| Settings / 设置 | `%USERPROFILE%\AppData\LocalLow\It's Happening\PlateUp\PlateUpQoL\settings.json` (F1 → System → Maintenance → Open settings folder / F1 → 系统设置 → 维护 → 打开设置文件夹) |
 | Picker / Cards data (favourites, loadout, card lists) / 收藏、开局配置、卡片表 | `picker.json`, `cards.json` in the same folder / 同一文件夹 |
 | Desks (priority, choices) / 桌子（优先级、指定结果） | Sidecar `PlateUpQoL\desks\restaurant-*.json` (beside the save, never inside it; last 3 days kept) / 附属文件（在存档之外，不写进存档；保留最近 3 天） |
 | Layout backups / 布局备份 | `...\PlateUp\FreeBuildBackups\*.layout` (all kept by default; F1 can limit to the newest N) / 默认全部保留，可在 F1 限制为最新 N 份 |
@@ -227,7 +232,7 @@ In-game self-tests (launch arguments) / 游戏内自测（启动参数）:
 
 | Module / 模块 | Flags / 参数 |
 |---|---|
-| Builder | `--freebuild-selftest` (all), `--freebuild-pointer-selftest`, `--freebuild-swap-selftest`, `--freebuild-softcore-selftest`, `--freebuild-dayend-selftest`, `--freebuild-menu-selftest`; `--freebuild-selftest-startrun`, `--freebuild-selftest-quit` |
+| Builder | `--freebuild-selftest` (all), `--freebuild-pointer-selftest`, `--freebuild-swap-selftest`, `--freebuild-softcore-selftest`, `--freebuild-dayend-selftest`, `--freebuild-menu-selftest`, `--qol-hotkeys-selftest`, `--qol-f1-selftest` (F1 tabs / every setting once / open buttons / build-mode speed / zoom); `--freebuild-selftest-startrun`, `--freebuild-selftest-quit` |
 | Picker | `--apcn-selftest`, `--apcn-selftest-freebuy-only`, `--apcn-selftest-stack-only`, `--apcn-selftest-original=off`; `--apcn-selftest-wait=SECONDS`, `--apcn-selftest-out=DIR`, `--apcn-selftest-startrun`, `--apcn-selftest-quit` |
 | Cards | `--cardsmgr-selftest`; `--cardsmgr-selftest-startrun`, `--cardsmgr-selftest-quit` |
 

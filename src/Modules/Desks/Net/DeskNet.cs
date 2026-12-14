@@ -33,8 +33,16 @@ public static class DeskNet
 
 	private static DeskModel _remote;
 
+	/// <summary>Client: the host's last snapshot as received (no optimistic edits in it).</summary>
+	private static DeskModel _confirmed;
+
+	private static readonly EditConfirm _confirm = new EditConfirm();
+
 	/// <summary>The view changed (new snapshot or local edit). Main thread.</summary>
 	public static event Action Changed;
+
+	/// <summary>Client: an edit was not confirmed by the host in time and was undone. Main thread.</summary>
+	public static event Action EditLost;
 
 	/// <summary>Last snapshot sent by the host (for the channel to replay to late joiners).</summary>
 	public static string LastSnapshot { get; private set; }
@@ -55,7 +63,20 @@ public static class DeskNet
 	}
 
 	/// <summary>What the F5 window shows: the host's live model, or the client's copy (null outside a restaurant / before the first snapshot).</summary>
-	public static DeskModel View => IsClient ? _remote : (DeskHost.Live ? DeskHost.Model : null);
+	public static DeskModel View => IsClient ? RemoteView() : (DeskHost.Live ? DeskHost.Model : null);
+
+	private static DeskModel RemoteView()
+	{
+		if (_confirm.Expired(UnityEngine.Time.realtimeSinceStartup))
+		{
+			// No snapshot since the edit: the host never applied it. Show what the host really has.
+			_remote = _confirmed?.Clone();
+			DesksModule.Warn("the host did not confirm a desk edit within " + EditConfirm.Timeout + " s: undone");
+			EditLost?.Invoke();
+			Changed?.Invoke();
+		}
+		return _remote;
+	}
 
 	public static bool CanEdit => !IsClient || (Transport != null && Transport.Connected);
 
@@ -74,6 +95,7 @@ public static class DeskNet
 		{
 			Changed?.Invoke();
 		}
+		_confirm.Sent(UnityEngine.Time.realtimeSinceStartup);
 		Transport?.SendToHost(DeskCodec.EncodeOp(op));
 	}
 
@@ -93,10 +115,21 @@ public static class DeskNet
 			}
 			return true;
 		}
-		if (DeskCodec.TryDecodeOp(payload, out var op) && DeskOps.Apply(DeskHost.Model, op))
+		bool applied = DeskCodec.TryDecodeOp(payload, out var op) && DeskOps.Apply(DeskHost.Model, op);
+		if (applied)
 		{
 			Changed?.Invoke();
+			if (op.Type == DeskOpType.Choose)
+			{
+				DesksModule.Log("client chose cabinet " + op.Cab + (op.Arg != 0 ? " enchant " : " upgrade ") + op.Arg2);
+			}
 		}
+		else
+		{
+			DesksModule.Log("client desk edit changed nothing: " + payload);
+		}
+		// Always answer: the snapshot confirms the edit (or undoes it on the client).
+		PublishFromHost(DeskHost.Model);
 		return true;
 	}
 
@@ -109,7 +142,9 @@ public static class DeskNet
 		}
 		if (DeskCodec.TryDecodeSnapshot(payload, out var model))
 		{
-			_remote = model;
+			_confirmed = model;
+			_remote = model.Clone();
+			_confirm.Confirmed();
 			Changed?.Invoke();
 		}
 		return true;
@@ -119,6 +154,8 @@ public static class DeskNet
 	public static void ClearRemote()
 	{
 		_remote = null;
+		_confirmed = null;
+		_confirm.Confirmed();
 		Changed?.Invoke();
 	}
 

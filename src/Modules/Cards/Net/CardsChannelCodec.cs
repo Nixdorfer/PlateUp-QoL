@@ -29,6 +29,9 @@ internal sealed class CardsRequest
 	/// <summary>Ask the host to send its current state again (a player's channel just came up).</summary>
 	internal const string OpSync = "sync";
 
+	/// <summary>Card choice screen: pay the reroll cost and replace the two cards on screen (<see cref="Ids" /> = that pair).</summary>
+	internal const string OpPickReroll = "pick.reroll";
+
 	internal string Op = "";
 
 	internal string RequestId = "";
@@ -100,6 +103,12 @@ internal sealed class CardsState
 
 	/// <summary>Shared settings (<see cref="SharedPrefs" />) as invariant text.</summary>
 	internal Dictionary<string, string> Prefs = new Dictionary<string, string>(StringComparer.Ordinal);
+
+	/// <summary>Card choice reroll: "" = possible, otherwise the QolText reason key (host's CardPickHost.Reason).</summary>
+	internal string PickReason = "";
+
+	/// <summary>Card choice reroll cost in coins (host setting cards.pick.rerollCost).</summary>
+	internal int PickCost;
 }
 
 /// <summary>The settings every player edits together (Cards window mode switch, Settings menu).</summary>
@@ -300,6 +309,11 @@ internal sealed class CardsMirror
 
 	internal bool InKitchen { get; private set; }
 
+	/// <summary>Host's card choice reroll status ("" = possible) and cost.</summary>
+	internal string PickReason { get; private set; } = "";
+
+	internal int PickCost { get; private set; }
+
 	internal bool RunKnown { get; private set; }
 
 	internal HashSet<int> Run { get; private set; } = new HashSet<int>();
@@ -336,6 +350,8 @@ internal sealed class CardsMirror
 		Enabled = new HashSet<int>(_host.Enabled);
 		AutoAdd = new HashSet<int>(_host.AutoAdd);
 		Prefs = new Dictionary<string, string>(_host.Prefs, StringComparer.Ordinal);
+		PickReason = _host.PickReason ?? "";
+		PickCost = _host.PickCost;
 	}
 
 	internal void Clear()
@@ -349,6 +365,8 @@ internal sealed class CardsMirror
 		Enabled.Clear();
 		AutoAdd.Clear();
 		Prefs.Clear();
+		PickReason = "";
+		PickCost = 0;
 	}
 
 	/// <summary>Shows a request's effect before the host confirms it.</summary>
@@ -529,7 +547,9 @@ internal static class CardsChannelCodec
 			Pair("run", CardRules.FormatIds(s.Run)),
 			Pair("pend", CardRules.FormatIds(s.Pending)),
 			Pair("en", CardRules.FormatIds(s.Enabled)),
-			Pair("auto", CardRules.FormatIds(s.AutoAdd))
+			Pair("auto", CardRules.FormatIds(s.AutoAdd)),
+			Pair("pickr", s.PickReason),
+			Pair("pickc", I(s.PickCost))
 		};
 		List<string> keys = new List<string>(s.Prefs.Keys);
 		keys.Sort(StringComparer.Ordinal);
@@ -619,7 +639,10 @@ internal static class CardsChannelCodec
 			Run = CardRules.ParseIds(Get(map, "run")),
 			Pending = CardRules.ParseIds(Get(map, "pend")),
 			Enabled = CardRules.ParseIds(Get(map, "en")),
-			AutoAdd = CardRules.ParseIds(Get(map, "auto"))
+			AutoAdd = CardRules.ParseIds(Get(map, "auto")),
+			// A host without the card choice reroll (older QoL) sends no "pickr": not "reroll possible".
+			PickReason = map.ContainsKey("pickr") ? Get(map, "pickr") : global::PlateUpQoL.Cards.Pick.CardPickRules.ReasonNoHost,
+			PickCost = ToInt(Get(map, "pickc"))
 		};
 		foreach (KeyValuePair<string, string> pair in map)
 		{
@@ -673,6 +696,12 @@ internal static class CardsChannelCodec
 			return null;
 		case CardsRequest.OpReset:
 		case CardsRequest.OpSync:
+			return null;
+		case CardsRequest.OpPickReroll:
+			if (r.Ids == null || r.Ids.Count != 2 || r.Ids.Contains(0) || r.Ids[0] == r.Ids[1])
+			{
+				return "net.invalid";
+			}
 			return null;
 		default:
 			return "net.invalid";

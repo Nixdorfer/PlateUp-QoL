@@ -16,8 +16,8 @@ namespace PlateUpQoL.Builder;
 /// <summary>
 /// <c>--qol-hotkeys-selftest</c>: the QoL window hotkeys pressed as REAL keys through the InputSystem
 /// (QueueStateEvent, like the P / K / X presses of the other self-tests), never by calling Open():
-/// F1 on the title screen, in the HQ, in the restaurant at night and during the day, over the F5 / F6 / F7
-/// windows and the F8 editor; the picker deleter keys blocked under F1 / F5; F1 / F5 hosts lost and recreated. Each F1 check: the sheet is open, the top QoL window, its root active, its
+/// F1 on the title screen, in the HQ, in the restaurant at night and during the day, replacing the F5 / F6 / F7
+/// windows and the F8 editor (one F-key window at a time); the picker deleter keys blocked under F1 / F5; F1 / F5 hosts lost and recreated. Each F1 check: the sheet is open, the top QoL window, its root active, its
 /// canvas above every other overlay canvas and visible in an offscreen render (PNG per scene).
 /// </summary>
 internal static class HotkeySelfTest
@@ -55,6 +55,10 @@ internal static class HotkeySelfTest
 		yield return DeleterBlocked();
 		yield return DesksLossWhileOpen();
 		yield return HostLoss();
+		if (Environment.GetCommandLineArgs().Contains(WindowsSelfTest.Argument))
+		{
+			yield return WindowsSelfTest.Run();
+		}
 		yield return DayEnd.DayEndSelfTest.StartDay("hotkeys");
 		Diag("kitchen-day");
 		yield return F1("kitchen-day");
@@ -90,7 +94,7 @@ internal static class HotkeySelfTest
 	}
 
 	/// <summary>Real press: key down for a few frames, then all keys up.</summary>
-	private static IEnumerator Press(Key key)
+	internal static IEnumerator Press(Key key)
 	{
 		Keyboard kb = Keyboard.current;
 		if (kb == null)
@@ -150,7 +154,10 @@ internal static class HotkeySelfTest
 		Check(prefix + ".f1-visible", changed > 0.5f, "pixels changed by the sheet=" + changed.ToString("0.00"));
 	}
 
-	/// <summary>Opens a module window with its real key, F1 over it (top, visible), F1 closes only F1, the key closes the window.</summary>
+	/// <summary>
+	/// Opens a module window with its real key; F1 then replaces it (one F-key window at a time: the window closes, the sheet is
+	/// top and visible); F1 closes the sheet (nothing open); the key opens the window again and closes it.
+	/// </summary>
 	private static IEnumerator Over(string scene, string name, Key key, Func<bool> isOpen)
 	{
 		string prefix = scene + "." + name;
@@ -164,14 +171,17 @@ internal static class HotkeySelfTest
 		}
 		yield return Press(Key.F1);
 		yield return OpenChecks(scene, name);
-		Check(prefix + ".stays-open-under-f1", Safe(isOpen));
+		Check(prefix + ".f1-replaces-window", !Safe(isOpen) && Sheet.IsOpen, "f1 open=" + Sheet.IsOpen + " window open=" + Safe(isOpen));
 		yield return Press(Key.F1);
-		Check(prefix + ".f1-closes-only-f1", !Sheet.IsOpen && Safe(isOpen), "f1 open=" + Sheet.IsOpen + " window open=" + Safe(isOpen));
+		Check(prefix + ".f1-closes-f1", !Sheet.IsOpen && !Safe(isOpen), "f1 open=" + Sheet.IsOpen + " window open=" + Safe(isOpen));
 		if (Sheet.IsOpen)
 		{
 			Sheet.Close();
 		}
 		yield return Wait(0.3f);
+		yield return Press(key);
+		yield return Wait(0.5f);
+		Check(prefix + ".key-reopens", Safe(isOpen));
 		yield return Press(key);
 		yield return Wait(0.5f);
 		Check(prefix + ".key-closes", !Safe(isOpen));
@@ -321,7 +331,7 @@ internal static class HotkeySelfTest
 		yield return F1("kitchen-night-after-host-loss");
 	}
 
-	private static void ForceClose(string name)
+	internal static void ForceClose(string name)
 	{
 		try
 		{
@@ -347,7 +357,7 @@ internal static class HotkeySelfTest
 		}
 	}
 
-	private static IEnumerator StartRestaurant(SelfTestRunner runner)
+	internal static IEnumerator StartRestaurant(SelfTestRunner runner)
 	{
 		IEnumerator routine = null;
 		try
@@ -374,7 +384,7 @@ internal static class HotkeySelfTest
 	}
 
 	/// <summary>Renders the main camera with the sheet's canvas on it and without; fraction of pixels the sheet changed. Saves the PNG.</summary>
-	private static float Render(Canvas canvas, string path)
+	internal static float Render(Canvas canvas, string path)
 	{
 		Camera cam = Camera.main ?? Camera.allCameras.OrderByDescending(c => c.depth).FirstOrDefault();
 		if (cam == null)

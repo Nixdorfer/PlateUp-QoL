@@ -335,6 +335,8 @@ internal static class CardsNet
 			state.Run = run;
 		}
 		state.Pending = new HashSet<int>(OperationLog.PendingIds);
+		state.PickReason = global::PlateUpQoL.Cards.Pick.CardPickHost.Reason ?? "";
+		state.PickCost = global::PlateUpQoL.Cards.Pick.CardPickHost.Cost;
 		foreach (Unlock unlock in UnlockHelpers.GetAllUnlocksEnumerable())
 		{
 			if (unlock == null)
@@ -778,6 +780,15 @@ public class CardsRequestHandler : ViewSystemBase, IModSystem, IHandleStateUpdat
 		case CardsRequest.OpSync:
 			result.Ok = true;
 			return;
+		case CardsRequest.OpPickReroll:
+		{
+			// The reason travels as a QolText key in Message (CardPickOverlay localises it).
+			global::PlateUpQoL.Cards.Pick.CardPickHost host = base.World.GetExistingSystem<global::PlateUpQoL.Cards.Pick.CardPickHost>();
+			string error = (host == null) ? global::PlateUpQoL.Cards.Pick.CardPickRules.ReasonNone : host.Execute(request.Ids[0], request.Ids[1]);
+			result.Ok = error == null;
+			result.Message = error ?? "";
+			return;
+		}
 		}
 		result.ErrorKey = "net.invalid";
 	}

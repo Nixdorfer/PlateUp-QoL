@@ -152,11 +152,19 @@ public sealed class DeskWindow : MonoBehaviour
 			_instance = this;
 		}
 		DeskNet.Changed += OnChanged;
+		DeskNet.EditLost += OnEditLost;
+	}
+
+	private void OnEditLost()
+	{
+		ShowMessage(DeskText.T("The host did not confirm the change; it was undone"));
+		_dirty = true;
 	}
 
 	private void OnDestroy()
 	{
 		DeskNet.Changed -= OnChanged;
+		DeskNet.EditLost -= OnEditLost;
 		// The canvas is its own DontDestroyOnLoad root and IsOpen is static: when the keeper replaces a lost host
 		// while the window is open, close it here (cursor, input blocker) and drop the canvas, or it would stay on
 		// screen blocking input with nothing left to close it.
@@ -204,20 +212,10 @@ public sealed class DeskWindow : MonoBehaviour
 				}
 				return;
 			}
-			// F1 (a QolWindow) sits on top: then neither F5 nor Esc is ours (Esc closes only the top window).
+			// F5 itself is read by Core (QolExclusiveWindows): one window at a time, F5 again closes. Esc is ours only
+			// when no QolWindow is on top (Esc closes only the top window).
 			bool keys = QolUiHost.ExternalKeysFree;
-			if (keys && QolKeys.KeyDown(DesksSettings.Hotkey) && !QolKeys.TextBlocks(DesksSettings.Hotkey))
-			{
-				if (IsOpen)
-				{
-					Close();
-				}
-				else
-				{
-					Open();
-				}
-			}
-			else if (keys && IsOpen && QolKeys.KeyDown(KeyCode.Escape))
+			if (keys && IsOpen && QolKeys.KeyDown(KeyCode.Escape))
 			{
 				if (_popup != null)
 				{
@@ -257,8 +255,12 @@ public sealed class DeskWindow : MonoBehaviour
 
 	// ------------------------------------------------------------------ open / close / build
 
-	private void Open()
+	internal void Open()
 	{
+		if (!IsOpen)
+		{
+			QolExclusiveWindows.Activating("desks");
+		}
 		EnsureEventSystem();
 		if (_root == null)
 		{
@@ -272,7 +274,7 @@ public sealed class DeskWindow : MonoBehaviour
 		QolInputBlocker.MoveToFront();
 	}
 
-	private void Close()
+	internal void Close()
 	{
 		ClosePopup();
 		_dragging = null;
@@ -817,6 +819,12 @@ public sealed class DeskWindow : MonoBehaviour
 		if (current.HasEnchantments)
 		{
 			PickerSection(panel.transform, y, cab, current.Enchantments, enchant: true, DeskText.T("Enchantments"));
+		}
+		if (current.HasUpgrades && current.HasEnchantments)
+		{
+			// The rule of UpgradeChoicePatch / DeskRules.LeftForOtherDesk, so the result is never a surprise.
+			Text note = MakeText(panel.transform, "Rule", 20f, 404f, 680f, 50f, 12, TextAnchor.MiddleLeft);
+			note.text = DeskText.T("One improvement per night: with only the upgrade chosen, enchanting desks skip this cabinet (and the other way round).");
 		}
 	}
 

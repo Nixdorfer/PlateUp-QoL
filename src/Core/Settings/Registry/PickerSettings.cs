@@ -30,7 +30,7 @@ public static class PickerSettings
 	public static SettingAction ClearFavourites;
 
 	// ---- picker/spawn
-	/// <summary>PS spawnAtOriginalPrice (the window's price button writes it); sent with each spawn request.</summary>
+	/// <summary>PS spawnAtOriginalPrice (the window's price button writes it); sent with each F6 spawn request.</summary>
 	public static BoolSetting OriginalPrice;
 
 	/// <summary>NEW switch over door-stack: when door area and inside are full, stack on door-front tiles (round-robin) instead of the old fallback.</summary>
@@ -52,6 +52,19 @@ public static class PickerSettings
 	// ---- picker/loadout (starting loadout, host)
 	/// <summary>NEW: starting loadout applied at a new run (ProvideStartingLoadout).</summary>
 	public static BoolSetting Loadout;
+
+	/// <summary>
+	/// The game's own starting furniture at a new run (was only the "orig:0" token of picker.json's loadout, edited in F6).
+	/// Default off (user 2026-12-14). Host value; StartingLoadout keeps the loadout's switch equal to it both ways.
+	/// </summary>
+	public static BoolSetting OriginalFurniture;
+
+	/// <summary>
+	/// Starting loadout blueprints cost the original price (user 2026-12-14: "no original furniture, original-price
+	/// blueprints"); with original furniture off the removed counters / tables / kitchen set also come as such
+	/// blueprints. Off = free (the earlier decision). Host value.
+	/// </summary>
+	public static BoolSetting LoadoutPaid;
 
 
 	/// <summary>NEW: LoadoutList.MaxPerEntry (20).</summary>
@@ -86,6 +99,8 @@ public static class PickerSettings
 		DeleterSize = Def.Int("picker.deleter.size", 3, 1, 5, "picker/deleter", PerPlayer, "picker.deleter.enabled", "const:TrashZone.ZoneTiles", step: 2, unit: "unit.tiles");
 
 		Loadout = Def.Bool("picker.loadout.enabled", true, "picker/loadout", Host);
+		OriginalFurniture = Def.Bool("picker.loadout.originalFurniture", false, "picker/loadout", Host, "picker.loadout.enabled", legacy: "picker.json loadout orig:0");
+		LoadoutPaid = Def.Bool("picker.loadout.paidBlueprints", true, "picker/loadout", Host, "picker.loadout.enabled");
 		LoadoutMaxPerEntry = Def.Int("picker.loadout.maxPerEntry", 20, 1, 50, "picker/loadout", Host, "picker.loadout.enabled", "const:LoadoutList.MaxPerEntry");
 		LoadoutMaxTotal = Def.Int("picker.loadout.maxTotal", 100, 10, 300, "picker/loadout", Host, "picker.loadout.enabled", "const:LoadoutList.MaxTotal", step: 10);
 

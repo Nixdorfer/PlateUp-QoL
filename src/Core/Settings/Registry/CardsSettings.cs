@@ -49,6 +49,14 @@ public static class CardsSettings
 
 	public static FloatSetting HoldAutoAdd;
 
+	// ---- cards/pick (card choice screen)
+	/// <summary>
+	/// NEW: coins one paid reroll of the card choice costs (grey middle card "Reroll"), default 10, 10-50 in steps of 5. Host's value applies.
+	/// F1: drawn under "Gameplay → General" (游戏玩法 → 通用, user 2026-12-14) through SettingsLayout.KeySections; the registry page
+	/// stays "cards/pick" so the row keeps the Cards module gate and module reset.
+	/// </summary>
+	public static IntSetting RerollCost;
+
 	// ---- cards/maintenance
 	/// <summary>Main.ResetAll equivalent: every card back to its default + rules to default (confirm).</summary>
 	public static SettingAction ResetCards;
@@ -69,6 +77,8 @@ public static class CardsSettings
 		HoldEnableDisable = Def.Float("cards.hold.enableDisable", 1.5f, 0.5f, 5f, 0.1f, "cards/hold", legacy: "PS:EnableDisableHoldDuration", unit: "unit.seconds");
 		HoldAddRemove = Def.Float("cards.hold.addRemove", 3f, 1f, 6f, 0.1f, "cards/hold", legacy: "PS:AddRemoveHoldDuration", unit: "unit.seconds");
 		HoldAutoAdd = Def.Float("cards.hold.autoAdd", 3f, 1f, 6f, 0.1f, "cards/hold", legacy: "PS:AutoAddHoldDuration", unit: "unit.seconds");
+
+		RerollCost = Def.Int("cards.pick.rerollCost", 10, 10, 50, "cards/pick", Host, step: 5, unit: "unit.coins");
 
 		ResetCards = Def.Action("cards.resetAll", "cards/maintenance", confirm: true);
 	}

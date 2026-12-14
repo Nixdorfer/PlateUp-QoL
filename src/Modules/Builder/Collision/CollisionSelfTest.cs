@@ -78,7 +78,8 @@ public sealed class CollisionSelfTest
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
 			all &= PointerOptions.GetCollisionPref((CollisionKind)i).HasValue;
-			defaults &= PointerOptions.CollisionDefault((CollisionKind)i) == ((CollisionKind)i == CollisionKind.Building);
+			// Building has no setting any more (removed 2026-12-14): always on.
+			defaults &= (PointerOptions.CollisionDefault((CollisionKind)i) ?? true) == ((CollisionKind)i == CollisionKind.Building);
 		}
 		Check("options_registered", all, "own=" + CollisionSync.OwnFlags());
 		Check("options_default_vanilla", defaults, "defaults: players / customers / doors off, building on");
@@ -111,7 +112,7 @@ public sealed class CollisionSelfTest
 		Check("originals_left_alone", owned, originals);
 		// The options now live in F1 (Core registry): the four switches are registered, labelled in both languages.
 		List<string> unlabelled = new List<string>();
-		foreach (string key in new[] { "builder.collision.players", "builder.collision.customers", "builder.collision.doors", "builder.collision.building" })
+		foreach (string key in new[] { "builder.collision.players", "builder.collision.customers", "builder.collision.doors", "builder.pointer.walkThroughWalls" })
 		{
 			string zh = global::PlateUpQoL.Core.L10n.QolText.T("set." + key, global::PlateUpQoL.Core.L10n.QolLang.ZhHans);
 			string en = global::PlateUpQoL.Core.L10n.QolText.T("set." + key, global::PlateUpQoL.Core.L10n.QolLang.En);
@@ -121,6 +122,7 @@ public sealed class CollisionSelfTest
 			}
 		}
 		Check("f1_options_registered_and_labelled", unlabelled.Count == 0, string.Join(", ", unlabelled));
+		Check("f1_building_switch_removed", global::PlateUpQoL.Core.Settings.QolSettings.Find("builder.collision.building") == null && PointerOptions.GetCollisionPref(CollisionKind.Building) != false, "building collision always on");
 		yield break;
 	}
 
@@ -142,25 +144,33 @@ public sealed class CollisionSelfTest
 		});
 		int pushesBefore = CollisionSync.PushCount;
 		NetMessage reply = null;
-		bool target = !own.Building;
-		CollisionSync.Request(CollisionKind.Building, target, delegate(NetMessage m)
+		// Doors (building collision has no switch any more and refuses "off").
+		bool target = !own.Doors;
+		CollisionSync.Request(CollisionKind.Doors, target, delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
-		CollisionFlags expected = CollisionSync.Session.Shared(own.With(CollisionKind.Building, target));
+		CollisionFlags expected = CollisionSync.Session.Shared(own.With(CollisionKind.Doors, target));
 		Check("request_set_replied", reply != null && reply.Ok && reply.Payload == expected.Encode(), reply == null ? "no reply" : (reply.Ok + " " + reply.Payload + " " + reply.Error));
-		Check("request_set_applies_on_host", CollisionSync.Effective.Equals(expected) && PointerOptions.GetCollisionPref(CollisionKind.Building) == target, CollisionSync.Effective.ToString());
+		Check("request_set_applies_on_host", CollisionSync.Effective.Equals(expected) && PointerOptions.GetCollisionPref(CollisionKind.Doors) == target, CollisionSync.Effective.ToString());
 		Check("request_set_pushed_to_players", CollisionSync.PushCount > pushesBefore && pushed == expected.Encode(), "pushes " + pushesBefore + "->" + CollisionSync.PushCount + " last=" + pushed);
 		yield return new WaitForSecondsRealtime(0.3f);
 		Check("driver_follows_shared_flags", CollisionRules.Instance.AppliedFlags.Equals(expected), CollisionRules.Instance.AppliedFlags.ToString());
 		reply = null;
-		CollisionSync.Request(CollisionKind.Building, own.Building, delegate(NetMessage m)
+		CollisionSync.Request(CollisionKind.Doors, own.Doors, delegate(NetMessage m)
 		{
 			reply = m;
 		});
 		yield return WaitFor(() => reply != null, 5f);
 		Check("request_set_restored", reply != null && reply.Ok && CollisionSync.Effective.Equals(CollisionSync.Session.Shared(own)), CollisionSync.Effective.ToString());
+		reply = null;
+		CollisionSync.Request(CollisionKind.Building, false, delegate(NetMessage m)
+		{
+			reply = m;
+		});
+		yield return WaitFor(() => reply != null, 5f);
+		Check("request_building_off_refused", reply != null && !reply.Ok && CollisionSync.Effective.Building, reply == null ? "no reply" : (reply.Ok + " " + reply.Error));
 		reply = null;
 		NetChannel.Send(CollisionSync.SetOp, "7=x", delegate(NetMessage m)
 		{
