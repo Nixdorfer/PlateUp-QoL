@@ -63,8 +63,14 @@ public static class QolCoreSelfTest
 			yield break;
 		}
 		bool wasOpen = sheet.IsOpen;
+		// One F-key window at a time (QolExclusiveWindows): F1 closes the module's window; it is opened again at the end.
+		bool moduleWasOpen = externalOpen != null && Safe(externalOpen);
 		sheet.Open();
 		yield return null;
+		if (moduleWasOpen)
+		{
+			check("f1.window.closes-module-window", !Safe(externalOpen), "module window open=" + Safe(externalOpen));
+		}
 		check("f1.window.opens", sheet.IsOpen && QolWindowStack.Top == sheet && QolInputBlocker.IsBlocking, "open=" + sheet.IsOpen + " top=" + (QolWindowStack.Top?.Id ?? "none") + " blocking=" + QolInputBlocker.IsBlocking);
 		string selected = sheet.SelectedPage;
 		List<string> empty = new List<string>();
@@ -94,6 +100,13 @@ public static class QolCoreSelfTest
 		if (wasOpen)
 		{
 			sheet.Open();
+		}
+		if (moduleWasOpen && !Safe(externalOpen))
+		{
+			string window = module == "builder" ? "editor" : module;
+			QolExclusiveWindows.Show(window);
+			yield return null;
+			check("f1.window.module-window-reopens", Safe(externalOpen), "window " + window + " open=" + Safe(externalOpen));
 		}
 	}
 

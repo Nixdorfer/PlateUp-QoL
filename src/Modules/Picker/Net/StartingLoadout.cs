@@ -130,7 +130,13 @@ public static class StartingLoadout
 		{
 			return;
 		}
-		_local.OriginalFurniture = s.Value;
+		if (_local.OriginalFurniture != s.Value)
+		{
+			// The F1 setting is the stored truth (e.g. a fresh install: default off, empty loadout text = on): the
+			// saved loadout text follows, so it never disagrees with the switch.
+			_local.OriginalFurniture = s.Value;
+			global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.Set(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout, _local.Encode());
+		}
 		if (_originalBound)
 		{
 			return;
