@@ -69,19 +69,9 @@ public static class FacingHotkey
 		return PointerL10n.Toggle("facingToast", on, PointerL10n.Current);
 	}
 
+	/// <summary>The facing hotkey (F1 → General → Hotkeys, default C), old + new input; nothing while the pointer master is off.</summary>
 	private static bool Pressed()
 	{
-		try
-		{
-			Keyboard keyboard = Keyboard.current;
-			if (keyboard != null)
-			{
-				return keyboard.cKey.wasPressedThisFrame;
-			}
-		}
-		catch
-		{
-		}
-		return Input.GetKeyDown(KeyCode.C);
+		return (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.Pointer?.On ?? true) && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.FacingPointer));
 	}
 }

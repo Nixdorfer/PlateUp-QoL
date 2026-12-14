@@ -65,7 +65,7 @@ public static class StartingLoadout
 		{
 			if (_local == null)
 			{
-				_local = LoadoutList.Parse(PlayerPrefs.GetString(PrefsKey, ""));
+				_local = LoadoutList.Parse(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.GetString(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout));
 			}
 			return _local;
 		}
@@ -216,8 +216,7 @@ public static class StartingLoadout
 
 	private static void Save()
 	{
-		PlayerPrefs.SetString(PrefsKey, Local.Encode());
-		PlayerPrefs.Save();
+		global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.Set(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout, Local.Encode());
 	}
 
 	/// <summary>Host: a player's request. Returns the loadout after it, which the reply carries to everyone.</summary>
@@ -331,7 +330,7 @@ public static class StartingLoadout
 
 	// ---------------------------------------------------------------- self-test hooks
 
-	internal static string SavedText => PlayerPrefs.GetString(PrefsKey, "");
+	internal static string SavedText => global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.GetString(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataLoadout);
 
 	/// <summary>The client-side copy (self-test of the refused-request path).</summary>
 	internal static LoadoutList SharedForTest => _shared;

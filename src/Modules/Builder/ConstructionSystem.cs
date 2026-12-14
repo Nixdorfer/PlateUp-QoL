@@ -232,9 +232,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			{
 				throw new InvalidOperationException("Ресторан загружается. Закрой панель и открой её снова через несколько секунд.");
 			}
-			string text = Path.Combine(Application.persistentDataPath, "FreeBuildBackups");
-			Directory.CreateDirectory(text);
-			File.WriteAllBytes(Path.Combine(text, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(before).Data);
+			WriteBackup(before);
 			cost = (job.Paid && !job.UndoAll) ? ConstructionCosts.Quote(before, next) : 0;
 			RoomPartition.Normalize(next);
 			Editing.Validate(next);
@@ -458,6 +456,35 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		base.TileManager.InvalidateTileCache();
 		view.UpdateNavmesh();
 		LayoutNetwork.Broadcast(base.EntityManager, LayoutEntity, Read(), base.Router);
+	}
+
+	/// <summary>
+	/// Layout backup before every applied change (FreeBuildBackups/*.layout), keeping the newest N files
+	/// (F1 → Builder → Layout editor → backups kept; 0 = no backups).
+	/// </summary>
+	private static void WriteBackup(LayoutBlueprint before)
+	{
+		int keep = global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BackupsKeep?.Value ?? 50;
+		if (keep <= 0)
+		{
+			return;
+		}
+		try
+		{
+			string dir = Path.Combine(Application.persistentDataPath, "FreeBuildBackups");
+			Directory.CreateDirectory(dir);
+			File.WriteAllBytes(Path.Combine(dir, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(before).Data);
+			string[] files = Directory.GetFiles(dir, "*.layout");
+			Array.Sort(files, StringComparer.Ordinal);
+			for (int i = 0; i < files.Length - keep; i++)
+			{
+				File.Delete(files[i]);
+			}
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[QoL/Builder] Layout backup failed: " + ex.Message);
+		}
 	}
 }
 

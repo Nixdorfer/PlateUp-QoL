@@ -580,7 +580,7 @@ public sealed class PointerCamera : MonoBehaviour
 
 	public void SetZoomTarget(float zoom)
 	{
-		ZoomTarget = Mathf.Clamp(zoom, PointerMath.MinZoom, PointerMath.MaxZoom);
+		ZoomTarget = Mathf.Clamp(zoom, PointerMath.WheelMinZoom, PointerMath.WheelMaxZoom);
 	}
 
 	private void Tick(float dt)
@@ -678,7 +678,7 @@ public sealed class PointerCamera : MonoBehaviour
 			float notches = ReadWheelNotches();
 			if (notches != 0f)
 			{
-				ZoomTarget = PointerMath.ZoomStep(ZoomTarget, notches);
+				ZoomTarget = PointerMath.ZoomStep(ZoomTarget, notches, PointerMath.WheelMinZoom, PointerMath.WheelMaxZoom);
 			}
 		}
 		CameraState state = Game.State;
@@ -1398,20 +1398,10 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 	}
 
+	/// <summary>The centring hotkey (F1 → General → Hotkeys, default X), old + new input.</summary>
 	private static bool XPressed()
 	{
-		try
-		{
-			Keyboard keyboard = Keyboard.current;
-			if (keyboard != null)
-			{
-				return keyboard.xKey.wasPressedThisFrame;
-			}
-		}
-		catch
-		{
-		}
-		return Input.GetKeyDown(KeyCode.X);
+		return global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.CentreCamera));
 	}
 
 	private static float ReadWheelNotches()

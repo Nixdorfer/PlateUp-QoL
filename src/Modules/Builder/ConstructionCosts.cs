@@ -11,7 +11,8 @@ namespace PlateUpQoL.Builder;
 
 public static class ConstructionCosts
 {
-	public static bool Enabled => PlayerPrefs.GetInt("FreeBuild.Costs", 0) == 1;
+	/// <summary>F1 → Builder → Layout editor → Charge for construction (host value; was PlayerPrefs FreeBuild.Costs).</summary>
+	public static bool Enabled => global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.ChargeCosts?.Value ?? false;
 
 	public static void Toggle()
 	{
@@ -20,8 +21,7 @@ public static class ConstructionCosts
 
 	public static void Set(bool enabled)
 	{
-		PlayerPrefs.SetInt("FreeBuild.Costs", enabled ? 1 : 0);
-		PlayerPrefs.Save();
+		global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.ChargeCosts?.Set(enabled);
 	}
 
 	/// <summary>Gives coins back (used by "Undo all" for tonight's construction spending).</summary>

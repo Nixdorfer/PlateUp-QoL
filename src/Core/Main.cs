@@ -20,7 +20,11 @@ public class Main : BaseMod
 	protected override void OnPostActivate(Mod mod)
 	{
 		Core.Net.AssemblyResolve.Install();
+		// Settings first: module start-up and the gates read them.
+		Core.Settings.QolSettingsRuntime.Init();
 		ModuleRegistry.PostActivate(this, mod);
+		Core.Settings.Runtime.QolSettingsBindings.Install();
+		Core.UI.QolUiHost.Ensure();
 	}
 
 	protected override void OnInitialise()

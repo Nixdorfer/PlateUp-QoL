@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of the Core settings library (registry, store, sync messages, F1 tree, key bindings, texts). No game assemblies. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Settings\*.cs" Exclude="..\..\..\src\Core\Settings\QolSettingsRuntime.cs" Link="Settings\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\src\Core\Settings\Registry\*.cs" Link="Registry\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\src\Core\L10n\QolText*.cs" Link="L10n\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\src\Core\Input\QolKeyBindings.cs" Link="Input\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

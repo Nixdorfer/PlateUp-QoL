@@ -512,7 +512,7 @@ public static class FloorGraph
 public static class ToastTiming
 {
 	/// <summary>Seconds from appearing to gone.</summary>
-	public const float Lifetime = 3f;
+	public static float Lifetime = 3f;
 
 	/// <summary>Length of the fade at the end.</summary>
 	public const float Fade = 0.6f;

@@ -2,7 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using PreferenceSystem;
+using PlateUpQoL.Core;
+using PlateUpQoL.Core.Settings;
 using PlateUpQoL.Builder.CameraControl;
 using PlateUpQoL.Builder.Collision;
 using PlateUpQoL.Builder.Pointer;
@@ -357,7 +358,7 @@ public static class PointerOptions
 			BuiltFor = PointerL10n.Current;
 			Backend.Build(BuiltFor);
 			Available = true;
-			Debug.Log("[FreeBuild] Pointer options registered with PreferenceSystem.");
+			Debug.Log("[QoL/Builder] Options bound to the F1 settings registry.");
 			MigrateBuildCentre();
 		}
 		catch (Exception ex)
@@ -502,464 +503,181 @@ public static class PointerOptions
 	}
 
 	/// <summary>
-	/// Everything that touches PreferenceSystem types lives here, so a missing PreferenceSystem
-	/// only fails these calls (caught above) instead of the whole mod.
-	/// The menu is split into pages (<see cref="OptionLayout"/>) with PreferenceSystem's own
-	/// sub-menus (<c>AddSubmenu</c> … <c>SubmenuDone</c>; every page gets PreferenceSystem's Back button).
+	/// Storage of the options: the Core settings registry (F1, settings.json; WP-4a). The old PreferenceSystem
+	/// keys stay as this class's API keys and are mapped to the registry keys here, so every caller and
+	/// self-test keeps working. There is no options menu any more: menu-only calls return null / do nothing.
+	/// Hot (decision 7): every read goes to the registry; switching the builder module or the pointer master
+	/// off gives the vanilla value.
 	/// </summary>
 	private static class Backend
 	{
-		/// <summary>One menu line: the element list it lives in (top page or a sub-page) and its index there.</summary>
-		private struct Entry
+		private static readonly Dictionary<string, string> Map = new Dictionary<string, string>
 		{
-			public IList List;
+			[KeyFacing] = "builder.pointer.facing",
+			[KeyArm] = "builder.pointer.armLength",
+			[KeyObstacles] = "builder.pointer.wallsBlockReach",
+			[KeyWalkThrough] = "builder.pointer.walkThroughWalls",
+			[KeyCentred] = "builder.camera.playerCentredFeature",
+			[KeyZoom] = "builder.camera.wheelZoom",
+			[OptionLayout.KeyItemSwap] = "builder.itemSwap.enabled",
+			[Softcore.SoftcoreRules.Key] = "builder.softcore.enabled",
+			[DayEnd.DayEndRules.Key] = "builder.dayEnd.manual",
+			[OptionLayout.KeyCentrePlay] = "builder.camera.centre.play",
+			[OptionLayout.KeyCentreEditor] = "builder.camera.centre.editor",
+			["collisionPlayers"] = "builder.collision.players",
+			["collisionCustomers"] = "builder.collision.customers",
+			["collisionDoors"] = "builder.collision.doors",
+			["collisionBuilding"] = "builder.collision.building"
+		};
 
-			public int Index;
+		/// <summary>Value of a key while its feature is switched off (module off or the pointer master off) = vanilla.</summary>
+		private static readonly Dictionary<string, object> VanillaWhenOff = new Dictionary<string, object>
+		{
+			[KeyFacing] = false,
+			[KeyArm] = PointerMath.MinArm,
+			[KeyObstacles] = true,
+			[KeyWalkThrough] = false,
+			[KeyCentred] = false,
+			[KeyZoom] = false,
+			[OptionLayout.KeyItemSwap] = false,
+			[Softcore.SoftcoreRules.Key] = false,
+			[DayEnd.DayEndRules.Key] = false,
+			["collisionPlayers"] = true,
+			["collisionCustomers"] = true,
+			["collisionDoors"] = true,
+			["collisionBuilding"] = true
+		};
 
-			public OptionItem Item;
-		}
+		/// <summary>Build mode's centring has no setting (always building-centred): kept in memory for the old API.</summary>
+		private static readonly Dictionary<string, int> Memory = new Dictionary<string, int>();
 
-		private static PreferenceSystemManager Manager;
-
-		private static readonly List<Entry> Entries = new List<Entry>();
-
-		/// <summary>Element list of every page ("" = top page), the same lists the menus read when they open.</summary>
-		private static readonly Dictionary<string, IList> PageLists = new Dictionary<string, IList>();
+		private static bool _hooked;
 
 		public static void Build(PointerL10n.Lang lang)
 		{
-			Manager = new PreferenceSystemManager(ModGuid, ModName);
-			PageLists[""] = CurrentList();
-			foreach (OptionItem item in OptionLayout.Top)
+			if (_hooked)
 			{
-				if (item.Kind != OptionKind.Page)
+				return;
+			}
+			_hooked = true;
+			QolSettings.Changed += OnSettingChanged;
+		}
+
+		private static void OnSettingChanged(string newKey)
+		{
+			foreach (string oldKey in CollisionMath.OptionKeys)
+			{
+				if (Map.TryGetValue(oldKey, out string k) && k == newKey)
 				{
-					Add(item, lang);
-					continue;
+					OnCollisionOption(oldKey, QolSettings.GetBool(newKey));
 				}
-				OptionPage page = OptionLayout.Page(item.Key);
-				Add(item, lang);
-				PageLists[page.Id] = CurrentList();
-				foreach (OptionItem inner in page.Items)
-				{
-					Add(inner, lang);
-				}
-				Manager.SubmenuDone();
 			}
-			// Build-8's build-mode centring: no menu option any more, kept as a hidden property so the
-			// stored value loads (and is migrated to Map) instead of warning about an unknown key.
-			Manager.AddProperty(OptionLayout.KeyCentreBuild, (int)CentreSetting.Map);
-			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
-			RenameMenu(lang);
 		}
 
-		private static string PageButtonText(string pageId, PointerL10n.Lang lang)
+		private static bool Off(string oldKey)
 		{
-			return PointerL10n.T(OptionLayout.Page(pageId)?.ButtonKey ?? pageId, lang);
-		}
-
-		private static void Add(OptionItem item, PointerL10n.Lang lang)
-		{
-			IList list = CurrentList();
-			string key = item.Key;
-			if (item.IsOption)
+			if (!QolGate.Builder || !QolSettings.ModuleOn("builder"))
 			{
-				// Vanilla style: the option's name as a label above a box that shows only the value.
-				OptionItem name = new OptionItem(OptionKind.Label, OptionLayout.NameKey(item));
-				Record(list, list?.Count ?? -1, name);
-				Manager.AddLabel(PointerL10n.T(name.Key, lang));
+				return true;
 			}
-			int index = list?.Count ?? -1;
-			switch (item.Kind)
-			{
-			case OptionKind.Label:
-				Manager.AddLabel(PointerL10n.T(key, lang));
-				break;
-			case OptionKind.Info:
-				Manager.AddInfo(PointerL10n.T(key, lang));
-				break;
-			case OptionKind.Originals:
-				if (string.IsNullOrEmpty(CollisionOriginalsInfo?.Invoke(lang)))
-				{
-					return;
-				}
-				Manager.AddInfo(OriginalsText(key, lang));
-				break;
-			case OptionKind.Page:
-				// Opens the page's own element list; everything added until SubmenuDone goes there.
-				Manager.AddSubmenu(PageButtonText(key, lang), key);
-				break;
-			case OptionKind.Toggle:
-				Manager.AddOption(key, DefaultFor(key), new bool[2] { false, true }, ToggleStrings(key, lang));
-				break;
-			case OptionKind.Arm:
-				Manager.AddOption(key, DefaultArm, ArmValues(), ArmStrings(lang));
-				break;
-			case OptionKind.Collision:
-				Manager.AddOption(key, true, new bool[2] { false, true }, ToggleStrings(key, lang), (Action<bool>)delegate(bool v)
-				{
-					OnCollisionOption(key, v);
-				});
-				break;
-			case OptionKind.Centre:
-				Manager.AddOption(key, (int)CentreMath.Default(ModeOf(key)), new int[3] { 0, 1, 2 }, CentreStrings(lang));
-				break;
-			}
-			Record(list, index, item);
-		}
-
-		private static void Record(IList list, int index, OptionItem item)
-		{
-			if (list != null && index >= 0)
-			{
-				Entries.Add(new Entry
-				{
-					List = list,
-					Index = index,
-					Item = item
-				});
-			}
-		}
-
-		/// <summary>Original-mod element: heading + the groups the original mods run.</summary>
-		private static string OriginalsText(string key, PointerL10n.Lang lang)
-		{
-			return OptionLayout.OriginalsText(PointerL10n.T(key, lang), CollisionOriginalsInfo?.Invoke(lang) ?? "");
+			SettingDescriptor d = QolSettings.Find(Map[oldKey]);
+			return d?.Requires != null && !QolSettings.GetBool(d.Requires);
 		}
 
 		public static bool GetBool(string key, bool fallback)
 		{
-			if (Manager == null)
+			if (!Map.TryGetValue(key, out string k) || QolSettings.Find(k) == null)
 			{
 				return fallback;
 			}
-			return Manager.TryGet<bool>(key, out var value) ? value : fallback;
-		}
-
-		public static object DefaultOf(string key)
-		{
-			return Manager != null && Manager.Defaults != null && Manager.Defaults.TryGetValue(key, out object v) ? v : null;
-		}
-
-		public static void SetBool(string key, bool value)
-		{
-			Manager?.Set(key, value);
-		}
-
-		public static void SetInt(string key, int value)
-		{
-			Manager?.Set(key, value);
-		}
-
-		private static CameraMode ModeOf(string key)
-		{
-			foreach (CameraMode mode in CentreMath.Modes)
+			if (Off(key) && VanillaWhenOff.TryGetValue(key, out object v) && v is bool vb)
 			{
-				if (CentreMath.Key(mode) == key)
-				{
-					return mode;
-				}
+				return vb;
 			}
-			return CameraMode.Normal;
-		}
-
-		/// <summary>Values of a centring option: Auto / Map / Player (stored 0 / 1 / 2).</summary>
-		private static string[] CentreStrings(PointerL10n.Lang lang)
-		{
-			string[] strings = new string[OptionLayout.CentreValueKeys.Length];
-			for (int i = 0; i < strings.Length; i++)
-			{
-				strings[i] = PointerL10n.T(OptionLayout.CentreValueKeys[i], lang);
-			}
-			return strings;
+			return QolSettings.GetBool(k);
 		}
 
 		public static int GetInt(string key, int fallback)
 		{
-			if (Manager == null)
+			if (Memory.TryGetValue(key, out int m))
+			{
+				return m;
+			}
+			if (!Map.TryGetValue(key, out string k))
 			{
 				return fallback;
 			}
-			return Manager.TryGet<int>(key, out var value) ? value : fallback;
-		}
-
-		public static bool RegisteredDefault(string key) => DefaultFor(key);
-
-		private static bool DefaultFor(string key)
-		{
-			return key switch
+			SettingDescriptor d = QolSettings.Find(k);
+			if (d == null)
 			{
-				KeyFacing => DefaultFacing,
-				KeyCentred => DefaultCentred,
-				KeyZoom => DefaultZoom,
-				KeyObstacles => DefaultObstacles,
-				KeyWalkThrough => DefaultWalkThrough,
-				OptionLayout.KeyItemSwap => ItemSwap.ItemSwapRules.DefaultOn,
-				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
-				DayEnd.DayEndRules.Key => DayEnd.DayEndRules.Default,
-				_ when Array.IndexOf(CollisionMath.OptionKeys, key) >= 0 => true,
-				_ => false,
-			};
-		}
-
-		/// <summary>Values of an on / off option (its name is the label above it).</summary>
-		private static string[] ToggleStrings(string key, PointerL10n.Lang lang)
-		{
-			return new string[2]
-			{
-				PointerL10n.T("off", lang),
-				PointerL10n.T("on", lang)
-			};
-		}
-
-		private static int[] ArmValues()
-		{
-			int[] values = new int[PointerMath.MaxArm - PointerMath.MinArm + 1];
-			for (int i = 0; i < values.Length; i++)
-			{
-				values[i] = PointerMath.MinArm + i;
+				return fallback;
 			}
-			return values;
-		}
-
-		private static string[] ArmStrings(PointerL10n.Lang lang)
-		{
-			int[] values = ArmValues();
-			string[] strings = new string[values.Length];
-			for (int i = 0; i < values.Length; i++)
+			if (d.Type == SettingType.Choice)
 			{
-				strings[i] = PointerL10n.Arm(values[i], lang);
+				return Array.IndexOf(d.Choices, QolSettings.GetString(k)) is int i && i >= 0 ? i : fallback;
 			}
-			return strings;
+			if (Off(key) && VanillaWhenOff.TryGetValue(key, out object v) && v is int vi)
+			{
+				return vi;
+			}
+			return QolSettings.GetInt(k);
 		}
 
-		private static object DataOf(Entry e)
+		public static void SetBool(string key, bool value)
 		{
-			if (e.List == null || e.Index < 0 || e.Index >= e.List.Count)
+			if (Map.TryGetValue(key, out string k))
+			{
+				QolSettings.Set(k, value);
+			}
+		}
+
+		public static void SetInt(string key, int value)
+		{
+			if (!Map.TryGetValue(key, out string k))
+			{
+				Memory[key] = value;
+				return;
+			}
+			SettingDescriptor d = QolSettings.Find(k);
+			if (d?.Type == SettingType.Choice)
+			{
+				if (value >= 0 && value < d.Choices.Length)
+				{
+					QolSettings.Set(k, d.Choices[value]);
+				}
+				return;
+			}
+			QolSettings.Set(k, (long)value);
+		}
+
+		/// <summary>Registry default in the old API's type (centring = int index).</summary>
+		public static object DefaultOf(string key)
+		{
+			if (!Map.TryGetValue(key, out string k) || QolSettings.Find(k) is not SettingDescriptor d)
 			{
 				return null;
 			}
-			object tuple = e.List[e.Index];
-			return tuple?.GetType().GetField("Item2")?.GetValue(tuple);
+			return d.Type switch
+			{
+				SettingType.Choice => Array.IndexOf(d.Choices, (string)d.Default),
+				SettingType.Int => (int)(long)d.Default,
+				_ => d.Default
+			};
 		}
 
-		private static FieldInfo FieldOf(object data, string name)
-		{
-			return data?.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-		}
+		public static bool RegisteredDefault(string key) => DefaultOf(key) is bool b && b;
 
-		/// <summary>
-		/// PreferenceSystem copies texts into private element structs when the menu is built. The
-		/// menus read them again every time they open, so updating those structs in place re-labels
-		/// them (top page, page buttons and every sub-page).
-		/// </summary>
 		public static void Relabel(PointerL10n.Lang lang)
 		{
-			RenameMenu(lang);
-			foreach (Entry e in Entries)
-			{
-				object data = DataOf(e);
-				if (data == null)
-				{
-					continue;
-				}
-				switch (e.Item.Kind)
-				{
-				case OptionKind.Label:
-				case OptionKind.Info:
-					FieldOf(data, "Text")?.SetValue(data, PointerL10n.T(e.Item.Key, lang));
-					break;
-				case OptionKind.Originals:
-					FieldOf(data, "Text")?.SetValue(data, OriginalsText(e.Item.Key, lang));
-					break;
-				case OptionKind.Page:
-					FieldOf(data, "ButtonText")?.SetValue(data, PageButtonText(e.Item.Key, lang));
-					break;
-				case OptionKind.Toggle:
-				case OptionKind.Collision:
-					ReplaceStrings(data, ToggleStrings(e.Item.Key, lang));
-					break;
-				case OptionKind.Arm:
-					ReplaceStrings(data, ArmStrings(lang));
-					break;
-				case OptionKind.Centre:
-					ReplaceStrings(data, CentreStrings(lang));
-					break;
-				}
-			}
 		}
 
-		/// <summary>Shown text of the first label / info line / page button registered under <paramref name="key"/>.</summary>
-		public static string TextOf(string key)
-		{
-			foreach (Entry e in Entries)
-			{
-				if (e.Item.Key != key || e.Item.IsOption)
-				{
-					continue;
-				}
-				object data = DataOf(e);
-				return (FieldOf(data, "Text") ?? FieldOf(data, "ButtonText"))?.GetValue(data) as string;
-			}
-			return null;
-		}
+		public static string TextOf(string key) => null;
 
-		/// <summary>Self-test: what PreferenceSystem actually holds for each page.</summary>
-		public static MenuReport Report()
-		{
-			MenuReport r = new MenuReport();
-			foreach (KeyValuePair<string, IList> page in PageLists)
-			{
-				r.PageElements[page.Key] = page.Value?.Count ?? -1;
-				if (page.Value == null)
-				{
-					continue;
-				}
-				foreach (object tuple in page.Value)
-				{
-					object kind = tuple?.GetType().GetField("Item1")?.GetValue(tuple);
-					object data = tuple?.GetType().GetField("Item2")?.GetValue(tuple);
-					string k = FieldOf(data, "Key")?.GetValue(data) as string;
-					if (k != null && FieldOf(data, "Strings") != null)
-					{
-						r.KeyCounts[k] = (r.KeyCounts.TryGetValue(k, out int n) ? n : 0) + 1;
-						r.KeyPage[k] = page.Key;
-					}
-					if (page.Key == "" && kind != null && kind.ToString() == "SubmenuButton")
-					{
-						r.PageButtons.Add(FieldOf(data, "ButtonText")?.GetValue(data) as string);
-					}
-				}
-			}
-			try
-			{
-				object prefs = typeof(PreferenceSystemManager).GetField("_prefManager", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
-				r.SavedFile = FieldOf(prefs, "preferenceFilePath")?.GetValue(prefs) as string;
-				if (!string.IsNullOrEmpty(r.SavedFile) && System.IO.File.Exists(r.SavedFile))
-				{
-					r.Saved = ParseSaved(System.IO.File.ReadAllText(r.SavedFile));
-				}
-			}
-			catch (Exception ex)
-			{
-				r.SavedError = ex.GetType().Name + ": " + ex.Message;
-			}
-			foreach (string key in OptionLayout.AllKeys())
-			{
-				bool isInt = key == KeyArm || Array.IndexOf(OptionLayout.CentreKeys, key) >= 0;
-				r.Current[key] = isInt ? (Manager != null && Manager.TryGet<int>(key, out int n) ? n.ToString() : null) : (Manager != null && Manager.TryGet<bool>(key, out bool b) ? b.ToString() : null);
-			}
-			return r;
-		}
+		public static MenuReport Report() => null;
 
-		/// <summary>PreferenceSystem's saved file: a JSON list of { Key, Value, Type } (values as strings).</summary>
-		private static Dictionary<string, string> ParseSaved(string json)
-		{
-			Dictionary<string, string> saved = new Dictionary<string, string>();
-			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(json ?? "", "\\{[^{}]*\\}"))
-			{
-				System.Text.RegularExpressions.Match k = System.Text.RegularExpressions.Regex.Match(m.Value, "\"Key\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
-				System.Text.RegularExpressions.Match v = System.Text.RegularExpressions.Regex.Match(m.Value, "\"Value\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
-				if (k.Success && v.Success)
-				{
-					saved[k.Groups[1].Value] = v.Groups[1].Value;
-				}
-			}
-			return saved;
-		}
+		public static Type TopMenuType() => null;
 
-		private static void ReplaceStrings(object optionData, string[] strings)
-		{
-			if (FieldOf(optionData, "Strings")?.GetValue(optionData) is List<string> list && list.Count == strings.Length)
-			{
-				for (int i = 0; i < strings.Length; i++)
-				{
-					list[i] = strings[i];
-				}
-			}
-		}
-
-		/// <summary>
-		/// The button in PreferenceSystem's mod list shows the name given to the manager's constructor
-		/// (English). PreferenceSystem keeps it in the private static
-		/// <c>PreferenceSystemMenu&lt;MenuAction&gt;.RegisteredMenus[(topLevelTypeKey, typeof(MenuAction))]</c>
-		/// and reads it on every redraw, so replacing that value renames the button the next time the list
-		/// opens. The manager's own MOD_NAME (also its type key) is left alone. Fail-safe: the English name stays.
-		/// </summary>
-		private static void RenameMenu(PointerL10n.Lang lang)
-		{
-			try
-			{
-				IDictionary menus = RegisteredMenus();
-				object topKey = Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
-				if (menus == null || !(topKey is Type top))
-				{
-					return;
-				}
-				string name = PointerL10n.T("menuName", lang);
-				List<object> keys = new List<object>();
-				foreach (object key in menus.Keys)
-				{
-					if (key is ValueTuple<Type, Type> k && k.Item1 == top)
-					{
-						keys.Add(key);
-					}
-				}
-				foreach (object key in keys)
-				{
-					menus[key] = name;
-				}
-			}
-			catch (Exception ex)
-			{
-				Debug.LogWarning("[FreeBuild] Could not rename the options menu button: " + ex.Message);
-			}
-		}
-
-		public static Type TopMenuType()
-		{
-			return Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager) as Type;
-		}
-
-		/// <summary>The menu button text PreferenceSystem shows for this mod (self-test), or null.</summary>
-		public static string MenuButtonName()
-		{
-			IDictionary menus = RegisteredMenus();
-			object topKey = Manager == null ? null : typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
-			if (menus == null || !(topKey is Type top))
-			{
-				return null;
-			}
-			foreach (DictionaryEntry e in menus)
-			{
-				if (e.Key is ValueTuple<Type, Type> k && k.Item1 == top)
-				{
-					return e.Value as string;
-				}
-			}
-			return null;
-		}
-
-		private static IDictionary RegisteredMenus()
-		{
-			Type open = typeof(PreferenceSystemManager).Assembly.GetType("PreferenceSystem.Menus.PreferenceSystemMenu`1");
-			Type closed = open?.MakeGenericType(typeof(Kitchen.MenuAction));
-			return closed?.GetField("RegisteredMenus", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(null) as IDictionary;
-		}
-
-		/// <summary>The element list PreferenceSystem is adding to right now (top page or the open sub-page).</summary>
-		private static IList CurrentList()
-		{
-			try
-			{
-				object stack = typeof(PreferenceSystemManager).GetField("_elements", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Manager);
-				return stack?.GetType().GetMethod("Peek")?.Invoke(stack, null) as IList;
-			}
-			catch
-			{
-				return null;
-			}
-		}
+		public static string MenuButtonName() => null;
 	}
 }
 

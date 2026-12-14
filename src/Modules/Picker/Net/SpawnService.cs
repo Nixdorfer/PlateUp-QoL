@@ -268,6 +268,10 @@ public static class SpawnService
 	/// </summary>
 	internal static void ShowToast(int id, int count, Placement kind, int requester = 0, float delay = 0f)
 	{
+		if (!(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.SpawnToasts?.On ?? true))
+		{
+			return;
+		}
 		if (!ApplianceRegistry.IsReady)
 		{
 			ApplianceRegistry.Build();

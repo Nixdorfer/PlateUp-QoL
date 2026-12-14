@@ -64,18 +64,18 @@ internal class PlayerUpdatePatch
 		{
 			return;
 		}
-		if (Input.GetKeyDown(KeyCode.Home))
+		if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.DeleterZone)))
 		{
 			if (!NativeMenu.IsDeleterEnabled)
 			{
-				Debug.Log("[Dory's Appliance Picker] Appliance Deleter is off — enable it in the pause menu under Dev Options first.");
+				Debug.Log("[Dory's Appliance Picker] Appliance Deleter is off: enable it in F1 → Appliances → Deleter.");
 			}
 			else
 			{
 				TrashZone.SetAtPosition(__instance.transform.position);
 			}
 		}
-		if (!Input.GetKeyDown(KeyCode.Delete))
+		if (!global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.DeleterDelete)))
 		{
 			return;
 		}
