@@ -18,6 +18,7 @@ namespace PlateUpQoL.Picker;
 /// reports itself to the host, the category sidebar (F6 categories; a category click while searching clears the
 /// search), the hover card under a simulated mouse shows the game's appliance description, Ready closes the window and
 /// spawns the letters, and the fallbacks: a window closed unexpectedly / a window that stops reporting counts as ready.
+/// Then the host's "Finish now" with a fake second player that is not ready (FinishNowChecks).
 /// </summary>
 public partial class SelfTest
 {
@@ -80,9 +81,12 @@ public partial class SelfTest
 			yield return UnexpectedClose(day);
 			// 3) A window that stops reporting counts as ready after LostTimeout.
 			yield return SilentWindow(day);
+			// 4) The host's "Finish now" while another (fake) player is not ready.
+			yield return FinishNowChecks(day);
 		}
 		finally
 		{
+			FreeBuyNet.TestExtraMachines.Clear();
 			SetLocale(originalLocale);
 			NativeMenu.SetNightShop(originalMode);
 			FreeBuyShop.TestMode = null;
@@ -349,6 +353,111 @@ public partial class SelfTest
 		yield return null;
 		Check("shop lock silent: no report for LostTimeout -> counts as ready, the shop finishes (empty cart: no letters)", session.Done && session.Lost.Contains(FreeBuyNet.LocalMachine) && session.Spawned == 0 && !earlyLost && session.LastLostReason.Contains("no report"), "done " + session.Done + " after " + took.ToString("0.0") + " s (" + session.LastLostReason + ")");
 		Check("shop lock silent: the window closes once the shop is done", !FreeBuyWindow.IsOpen);
+	}
+
+	/// <summary>A fake second machine (never a real InputSourceIdentifier of this test).</summary>
+	private const int FakeShopMachine = 7770001;
+
+	/// <summary>Frames during which the fake machine's window "heartbeats" (so it stays a not-ready, shown player).</summary>
+	private static IEnumerator FakeShopFrames(FreeBuySession session, int frames)
+	{
+		for (int i = 0; i < frames; i++)
+		{
+			if (session.Open && !session.Done)
+			{
+				FreeBuyNet.Send(FreeBuyOps.Shown, FakeShopMachine, session.Id);
+			}
+			yield return null;
+		}
+	}
+
+	private static IEnumerator FakeShopSeconds(FreeBuySession session, float seconds)
+	{
+		float until = Time.realtimeSinceStartup + seconds;
+		while (Time.realtimeSinceStartup < until)
+		{
+			yield return FakeShopFrames(session, 1);
+		}
+	}
+
+	/// <summary>
+	/// The host's "Finish now" (user decision: an idle player must not hold everyone in the shop): hidden alone; with a
+	/// fake second machine that never readies the host sees it with the not-ready count; that machine's FinishNow request
+	/// through the host's channel handler is ignored; a pointer click arms it (confirmation names who is not ready), the
+	/// arming expires, a second click within the time ends the shop for everyone and spawns the cart's letters.
+	/// </summary>
+	private IEnumerator FinishNowChecks(int day)
+	{
+		FreeBuyNet.TestExtraMachines.Clear();
+		SetLocale(Locale.ChineseSimplified);
+		FreeBuyNet.TestStart(day);
+		yield return WaitShopWindow("finish", 20f);
+		FreeBuySession session = FreeBuyNet.Session;
+		FreeBuyWindow window = FreeBuyWindow.Instance;
+		if (session == null || window == null || !FreeBuyWindow.IsOpen)
+		{
+			yield break;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			yield return null;
+		}
+		window.TestRefresh();
+		int machine = FreeBuyNet.LocalMachine;
+		Check("shop finish: single player: no Finish now button (Ready ends it)", !window.FinishShown && session.Present.Count == 1);
+		FreeBuyNet.TestExtraMachines.Add(FakeShopMachine);
+		yield return FakeShopFrames(session, 3);
+		Check("shop finish: the fake second player is in the session (window shown)", session.Present.Contains(FakeShopMachine) && session.HasShown(FakeShopMachine) && session.Present.Count == 2, string.Join(",", session.Present.Select((int m) => m.ToString()).ToArray()));
+		List<FreeBuyWindow.Cell> visible = VisibleShopCells(window);
+		window.TestClickAdd(visible[0].Id);
+		window.TestClickAdd(visible[0].Id);
+		window.TestClickAdd(visible[visible.Count - 1].Id);
+		yield return FakeShopFrames(session, 2);
+		window.TestToggleReady();
+		yield return FakeShopFrames(session, 3);
+		window.TestRefresh();
+		List<int> expected = session.Cart.Expand();
+		Check("shop finish: host ready, the other player not -> the shop stays open (1/2)", session.Ready.Contains(machine) && !session.Ready.Contains(FakeShopMachine) && !session.Lost.Contains(FakeShopMachine) && session.Open && !session.Done && FreeBuyWindow.IsOpen && expected.Count == 3, "ready " + string.Join(",", session.Ready.Select((int m) => m.ToString()).ToArray()) + ", cart " + expected.Count);
+		string idle = FreeBuyText.F(FreeBuyLabels.FinishNowButton(armed: false), 1);
+		Check("shop finish: the host sees Finish now with the not-ready count", window.FinishShown && window.FinishButton.interactable && window.FinishLabel == idle, "\"" + window.FinishLabel + "\" vs \"" + idle + "\"");
+		// The other player asks for it over the channel: the host's handler ignores it.
+		int finished = FreeBuyNet.Finished;
+		int byHost = FreeBuyNet.FinishedByHost;
+		string reply = FreeBuyNet.HostExecute(new PickerRequest
+		{
+			Op = FreeBuyOps.FinishNow,
+			RequestId = "selftest-finish",
+			Id = FakeShopMachine,
+			Count = session.Id
+		});
+		yield return FakeShopFrames(session, 5);
+		Check("shop finish: a client's FinishNow request is ignored by the host", session.Open && !session.Done && !session.FinishRequested && FreeBuyWindow.IsOpen && FreeBuyNet.Finished == finished && FreeBuyState.TryDecode(reply, out var replyState) && replyState.Open && !replyState.Done, "open " + session.Open + ", requested " + session.FinishRequested);
+		// First click: only arms (the confirmation names who is not ready).
+		bool clicked = window.TestPointerClickFinish();
+		yield return FakeShopFrames(session, 3);
+		string armed = FreeBuyText.T(FreeBuyLabels.FinishNowButton(armed: true));
+		Check("shop finish: the first click (pointer) only asks for confirmation", clicked && session.Open && !session.Done && !session.FinishRequested && window.FinishLabel == armed && window.StatusText.Contains(FreeBuyText.T("Player")), "clicked " + clicked + ", label \"" + window.FinishLabel + "\", status \"" + window.StatusText.Replace("\n", " / ") + "\"");
+		window.TestRenderPictures();
+		yield return CaptureCanvas(window.RootObject.GetComponent<Canvas>(), "shopfinish_confirm_zh");
+		// The confirmation expires: the label returns, the next click arms again.
+		yield return FakeShopSeconds(session, FinishNowConfirm.Seconds + 0.6f);
+		Check("shop finish: the confirmation expires", window.FinishLabel == idle && session.Open && !session.FinishRequested, "\"" + window.FinishLabel + "\"");
+		window.TestPointerClickFinish();
+		yield return FakeShopFrames(session, 3);
+		Check("shop finish: a click after the expiry arms again (no finish)", session.Open && !session.FinishRequested && window.FinishLabel == armed);
+		// Confirm.
+		bool confirmed = window.TestPointerClickFinish();
+		float until = Time.realtimeSinceStartup + 5f;
+		while (!session.Done && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		yield return null;
+		Check("shop finish: the second click ends the shop for everyone (the other player still not ready)", confirmed && session.Done && !session.Open && session.EndedByHost && !session.Ready.Contains(FakeShopMachine) && !session.Lost.Contains(FakeShopMachine) && FreeBuyNet.Finished == finished + 1 && FreeBuyNet.FinishedByHost == byHost + 1, "done " + session.Done + ", ended by host " + session.EndedByHost);
+		Check("shop finish: every window closes (state Done, ended by the host)", !FreeBuyWindow.IsOpen && FreeBuyNet.State != null && FreeBuyNet.State.Done && FreeBuyNet.State.EndedByHost);
+		Check("shop finish: ... and generates the cart's letters (same as all ready)", session.Spawned == expected.Count && FreeBuyShop.LastIds.SequenceEqual(expected), session.Spawned + " letters, cart " + expected.Count);
+		yield return LetterChecks("shopfinish");
+		FreeBuyNet.TestExtraMachines.Clear();
 	}
 
 	/// <summary>Moves the Input System mouse to a screen point (pixels), as a real mouse move.</summary>

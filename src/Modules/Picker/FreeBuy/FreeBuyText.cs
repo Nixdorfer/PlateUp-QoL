@@ -42,7 +42,10 @@ public static class FreeBuyText
 		["The cart changed: check it and press Ready again."] = "购物车有变动：请确认后再次点击就绪。",
 		["The cart changed: check it and press Skip again."] = "购物车有变动：请确认后再次点击跳过。",
 		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "手柄：方向键选择 · A 加入 · X 减少一张 · Start 就绪/跳过",
-		["{0} (no window: counts as ready)"] = "{0}（窗口未显示，视为就绪）"
+		["{0} (no window: counts as ready)"] = "{0}（窗口未显示，视为就绪）",
+		["Finish now ({0} not ready)"] = "立即结束（{0} 人未就绪）",
+		["Click again: finish for everyone"] = "再点一次：为所有人结束",
+		["End the shop for everyone now with the current cart? Not ready: {0}. Click again within {1} s to confirm."] = "用当前购物车为所有人立即结束商店？未就绪：{0}。{1} 秒内再点一次确认。"
 	};
 
 	internal static readonly Dictionary<string, string> Russian = new Dictionary<string, string>
@@ -78,7 +81,10 @@ public static class FreeBuyText
 		["The cart changed: check it and press Ready again."] = "Корзина изменилась: проверьте и снова нажмите Готов.",
 		["The cart changed: check it and press Skip again."] = "Корзина изменилась: проверьте и снова нажмите Пропуск.",
 		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "Геймпад: D-pad выбор · A добавить · X убрать · Start Готов/Пропуск",
-		["{0} (no window: counts as ready)"] = "{0} (нет окна: считается готовым)"
+		["{0} (no window: counts as ready)"] = "{0} (нет окна: считается готовым)",
+		["Finish now ({0} not ready)"] = "Завершить сейчас (не готовы: {0})",
+		["Click again: finish for everyone"] = "Ещё раз: завершить для всех",
+		["End the shop for everyone now with the current cart? Not ready: {0}. Click again within {1} s to confirm."] = "Завершить магазин для всех с текущей корзиной? Не готовы: {0}. Нажмите ещё раз в течение {1} с."
 	};
 
 	internal static readonly Dictionary<string, string> German = new Dictionary<string, string>
@@ -114,7 +120,10 @@ public static class FreeBuyText
 		["The cart changed: check it and press Ready again."] = "Korb geändert: prüfen und erneut Bereit drücken.",
 		["The cart changed: check it and press Skip again."] = "Korb geändert: prüfen und erneut Passen drücken.",
 		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip"] = "Controller: D-pad wählen · A hinzu · X eins weg · Start Bereit/Passen",
-		["{0} (no window: counts as ready)"] = "{0} (kein Fenster: gilt als bereit)"
+		["{0} (no window: counts as ready)"] = "{0} (kein Fenster: gilt als bereit)",
+		["Finish now ({0} not ready)"] = "Jetzt beenden ({0} nicht bereit)",
+		["Click again: finish for everyone"] = "Nochmal: für alle beenden",
+		["End the shop for everyone now with the current cart? Not ready: {0}. Click again within {1} s to confirm."] = "Laden jetzt für alle mit dem aktuellen Korb beenden? Nicht bereit: {0}. Innerhalb von {1} s erneut klicken."
 	};
 
 	public static string T(string english)

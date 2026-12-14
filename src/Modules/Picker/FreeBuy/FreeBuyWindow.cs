@@ -21,7 +21,8 @@ namespace PlateUpQoL.Picker.FreeBuy;
 /// "+" (hovering one shows the game's appliance info); right: the shared cart with − / + / × per blueprint, the total
 /// price (information only) and who is ready. Bottom: Ready (toggles; labelled Skip while the shared cart is empty:
 /// everyone ready on an empty cart closes the shop and spawns nothing). There is no Cancel / close: the window closes
-/// for everyone when everyone is ready. A window that is closed unexpectedly or fails to show counts as ready
+/// for everyone when everyone is ready, or when the host presses "Finish now" twice (host only, shown when more than
+/// one machine is in the game; the same letters from the current cart). A window that is closed unexpectedly or fails to show counts as ready
 /// (heartbeats to the host, see FreeBuySession). Opens by itself for every player when the night's session starts
 /// (also on a night loaded from a save); if it was lost it can be reopened from the F6 picker's sidebar.
 /// Game input is blocked while it is open (InputBlocker); controllers (and the keyboard's menu keys) drive it through
@@ -145,6 +146,21 @@ public partial class FreeBuyWindow : MonoBehaviour
 	private Text _readyText;
 
 	private Button _clearButton;
+
+	/// <summary>The host's "Finish now" (bottom bar, left of Ready): hidden for clients and when the host is alone.</summary>
+	private Button _finishButton;
+
+	private Image _finishBackground;
+
+	private Text _finishText;
+
+	private string _finishKey;
+
+	private readonly FinishNowConfirm _finishConfirm = new FinishNowConfirm();
+
+	private const float StatusWidth = 760f;
+
+	private const float FinishWidth = 196f;
 
 	private readonly List<Cell> _cells = new List<Cell>();
 
@@ -518,6 +534,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 		_catalogKey = null;
 		_cartKey = null;
 		_readyKey = null;
+		_finishKey = null;
 	}
 
 	private static void EnsureEventSystem()
@@ -638,6 +655,15 @@ public partial class FreeBuyWindow : MonoBehaviour
 		_readyText.resizeTextMaxSize = 19;
 		_readyBackground = _readyButton.GetComponent<Image>();
 		_readyButton.onClick.AddListener(ToggleReady);
+		// Host only: ends the shop for everyone now (an idle player must not hold everyone); two clicks to confirm.
+		_finishButton = MakeButton(w, "FinishNow", CartX - FinishWidth - 10f, 604f, FinishWidth, 44f, Danger, out _finishText, 16);
+		_finishText.resizeTextForBestFit = true;
+		_finishText.resizeTextMinSize = 10;
+		_finishText.resizeTextMaxSize = 16;
+		_finishBackground = _finishButton.GetComponent<Image>();
+		_finishButton.onClick.AddListener(ClickFinishNow);
+		_finishButton.gameObject.SetActive(value: false);
+		_finishKey = null;
 		BuildHover();
 		_root.SetActive(value: false);
 	}
@@ -658,6 +684,58 @@ public partial class FreeBuyWindow : MonoBehaviour
 			_readySentStamp = 0;
 			ShowMessage(FreeBuyText.T("The host doesn't run the same version of this mod."));
 		}
+	}
+
+	/// <summary>
+	/// The host's "Finish now": the first click asks for confirmation (and names who is not ready), a second click
+	/// within FinishNowConfirm.Seconds ends the shop for everyone with the current cart.
+	/// </summary>
+	private void ClickFinishNow()
+	{
+		FreeBuyState state = FreeBuyNet.State;
+		if (state == null || state.Blocked || !FreeBuyLabels.ShowFinishNow(FreeBuyNet.IsHost, state))
+		{
+			return;
+		}
+		if (!_finishConfirm.Click(state.Session, Time.unscaledTime))
+		{
+			ShowMessage(FreeBuyText.F(FreeBuyLabels.FinishNowConfirmNote, NotReadyNames(state), (int)FinishNowConfirm.Seconds));
+			_finishKey = null;
+			return;
+		}
+		_messageUntil = 0f;
+		_finishKey = null;
+		FreeBuyNet.HostFinishNow();
+	}
+
+	private static string NotReadyNames(FreeBuyState state)
+	{
+		List<int> waiting = state.NotReady;
+		return (waiting.Count > 0) ? string.Join(", ", waiting.Select(MachineName).ToArray()) : "–";
+	}
+
+	/// <summary>Shows / hides the host's "Finish now" (the status text makes room for it) and its label.</summary>
+	private void ShowFinishNow(FreeBuyState state)
+	{
+		bool show = FreeBuyLabels.ShowFinishNow(FreeBuyNet.IsHost, state);
+		bool armed = show && _finishConfirm.Armed(state.Session, Time.unscaledTime);
+		int waiting = show ? state.NotReady.Count : 0;
+		string key = show + "|" + armed + "|" + waiting + "|" + state.Blocked + "|" + Localisation.CurrentLocale;
+		if (key == _finishKey)
+		{
+			return;
+		}
+		_finishKey = key;
+		_finishButton.gameObject.SetActive(show);
+		RectTransform status = _status.rectTransform;
+		status.sizeDelta = new Vector2(show ? (CartX - FinishWidth - 10f - 20f - 10f) : StatusWidth, status.sizeDelta.y);
+		if (!show)
+		{
+			return;
+		}
+		_finishText.text = FreeBuyText.F(FreeBuyLabels.FinishNowButton(armed), waiting);
+		_finishBackground.color = state.Blocked ? Grey : (armed ? Orange : Danger);
+		_finishButton.interactable = !state.Blocked;
 	}
 
 	private void ShowMessage(string text)
@@ -730,6 +808,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 			_readyButton.interactable = !state.Blocked;
 			_readyInfo.text = ReadyText(state);
 		}
+		ShowFinishNow(state);
 		string status = (Time.unscaledTime < _messageUntil) ? _message : (state.Blocked ? FreeBuyText.T("Waiting for the game's popup / card choice…") : FreeBuyText.T("Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."));
 		if (ShowControllerHint)
 		{
@@ -1409,6 +1488,27 @@ public partial class FreeBuyWindow : MonoBehaviour
 	}
 
 	internal bool HasCloseControls => _root != null && (_root.transform.Find("Window/Close") != null || _root.transform.Find("Window/Cancel") != null);
+
+	internal Button FinishButton => _finishButton;
+
+	internal bool FinishShown => _finishButton != null && _finishButton.gameObject.activeInHierarchy;
+
+	internal string FinishLabel => (_finishText != null) ? _finishText.text : "";
+
+	/// <summary>Self-test: a pointer click on "Finish now" through the EventSystem (as the mouse delivers it: Button.OnPointerClick).</summary>
+	internal bool TestPointerClickFinish()
+	{
+		if (_finishButton == null || !_finishButton.gameObject.activeInHierarchy || EventSystem.current == null)
+		{
+			return false;
+		}
+		PointerEventData data = new PointerEventData(EventSystem.current)
+		{
+			button = PointerEventData.InputButton.Left,
+			position = RectTransformUtility.WorldToScreenPoint(null, _finishButton.transform.position)
+		};
+		return ExecuteEvents.Execute(_finishButton.gameObject, data, ExecuteEvents.pointerClickHandler);
+	}
 
 	internal void TestToggleReady()
 	{

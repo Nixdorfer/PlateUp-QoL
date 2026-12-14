@@ -112,8 +112,17 @@ public static class FreeBuyNet
 	/// <summary>Requests the host applied (self-test).</summary>
 	public static int HostHandled { get; private set; }
 
-	/// <summary>Sessions finished with every player ready (self-test).</summary>
+	/// <summary>Sessions finished with every player ready, or ended by the host (self-test).</summary>
 	public static int Finished { get; private set; }
+
+	/// <summary>Sessions the host ended before everyone was ready ("Finish now", self-test).</summary>
+	public static int FinishedByHost { get; private set; }
+
+	/// <summary>Self-test: extra (fake) machines counted as players in the game.</summary>
+	internal static readonly List<int> TestExtraMachines = new List<int>();
+
+	/// <summary>This machine runs the shop (host / single player): only the host sees "Finish now".</summary>
+	public static bool IsHost => !PickerNet.IsClient;
 
 	/// <summary>This game instance (InputSourceIdentifier); local co-op players share it.</summary>
 	public static int LocalMachine => InputSourceIdentifier.Identifier.Value;
@@ -220,6 +229,27 @@ public static class FreeBuyNet
 			return "";
 		}
 		return HostState()?.Encode() ?? "";
+	}
+
+	/// <summary>
+	/// The host's "Finish now": ends tonight's shop for everyone with the current cart (the next host frame spawns the
+	/// letters and closes every window, as when everyone is ready). Host only: false on a client (a client's
+	/// <see cref="FreeBuyOps.FinishNow" /> request is ignored by the host) or when there is nothing to end.
+	/// </summary>
+	public static bool HostFinishNow()
+	{
+		if (PickerNet.IsClient || !global::PlateUpQoL.Core.QolGate.Picker || Session == null)
+		{
+			return false;
+		}
+		Session.SetClock(Time.unscaledTime);
+		if (!Session.HostFinishNow())
+		{
+			return false;
+		}
+		Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + ": the host ends it now (not ready: " + string.Join(",", Session.Present.Where((int m) => !Session.Ready.Contains(m) && !Session.Lost.Contains(m)).Select((int m) => m.ToString()).ToArray()) + ")");
+		MarkDirty();
+		return true;
 	}
 
 	/// <summary>This machine's window is shown for <paramref name="session" /> (heartbeat) or was lost (counts as ready).</summary>
@@ -416,7 +446,7 @@ public static class FreeBuyNet
 		{
 			return;
 		}
-		bool changed = Session.SetPresent(machines);
+		bool changed = Session.SetPresent((TestExtraMachines.Count > 0) ? machines.Concat(TestExtraMachines) : machines);
 		changed |= Session.SetBlocked(blocked);
 		// Fallbacks: a window that never showed / stopped reporting counts as ready.
 		if (Session.Tick(Time.unscaledTime))
@@ -438,7 +468,7 @@ public static class FreeBuyNet
 				Debug.LogWarning("[Dory's Appliance Picker] Night shop catalog failed: " + ex.Message);
 			}
 		}
-		if (Session.AllReady)
+		if (Session.ShouldFinish)
 		{
 			int spawned = 0;
 			List<int> letters = Session.Cart.Expand();
@@ -455,7 +485,11 @@ public static class FreeBuyNet
 			LastFinishAfterNightSave = nightSaved;
 			Completed.Add(RestaurantDayKey(Session.Day), !nightSaved);
 			Finished++;
-			Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " done: everyone ready (" + string.Join(",", Session.Present.Select((int m) => m.ToString()).ToArray()) + (Session.Lost.Count > 0 ? "; lost windows " + string.Join(",", Session.Lost.Select((int m) => m.ToString()).ToArray()) : "") + "), " + spawned + " / " + letters.Count + " letters");
+			if (Session.EndedByHost)
+			{
+				FinishedByHost++;
+			}
+			Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " done: " + (Session.EndedByHost ? "ended by the host" : "everyone ready") + " (" + string.Join(",", Session.Present.Select((int m) => m.ToString()).ToArray()) + (Session.Lost.Count > 0 ? "; lost windows " + string.Join(",", Session.Lost.Select((int m) => m.ToString()).ToArray()) : "") + "), " + spawned + " / " + letters.Count + " letters");
 			changed = true;
 		}
 		if (changed)
