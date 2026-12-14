@@ -212,6 +212,9 @@ public class ConveyorsHostSystem : GenericSystemBase, IModSystem
 
 	private bool? _shopOn;
 
+	/// <summary>Shop rebuild requests sent after a gate change (self-test: the hot path really ran).</summary>
+	public static int ShopRebuilds { get; private set; }
+
 	internal TileManager HostTiles => TileManager;
 
 	protected override void Initialise()
@@ -240,6 +243,7 @@ public class ConveyorsHostSystem : GenericSystemBase, IModSystem
 		if (SmartCornerShop.Apply(on))
 		{
 			Set<Kitchen.ShopBuilder.CreateShopOptions.SRequestRebuild>();
+			ShopRebuilds++;
 		}
 		_shopOn = on;
 	}

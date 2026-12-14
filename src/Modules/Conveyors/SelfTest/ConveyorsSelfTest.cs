@@ -400,6 +400,7 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			yield break;
 		}
 		PingChecks(src);
+		yield return ShopGateChecks();
 		StateChecks();
 		yield return ApplyChecks();
 		yield return FunctionalChecks(src, dst, cw, cn, ss, sw);
@@ -422,10 +423,63 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		bool pad = Kind(_smart) != ConveyorsHost.PingKind;
 		QolPingRouter.LastViaGamepad = false;
 		Check("ping.gamepad-keeps-vanilla", pad);
+		// A remote player (another game instance): the host knows the input only through QolPingRouter.RemoteUsesGamepad, which the
+		// Builder module answers from its keyboard heartbeat; an id without heartbeat plays with a gamepad (vanilla card for them).
+		const int remote = 987654;
+		bool? hooked = QolPingRouter.RemoteUsesGamepad(remote);
+		bool hookOk = QolGate.Builder ? hooked == true : hooked == null;
+		Func<int, bool?> realHook = QolPingRouter.RemoteUsesGamepad;
+		QolPingRouter.RemoteUsesGamepad = id => id == remote ? true : (bool?)false;
+		bool known = QolPingRouter.IsGamepad(remote) && !QolPingRouter.IsGamepad(remote + 1);
+		QolPingRouter.RemoteUsesGamepad = realHook;
+		QolPingRouter.LastViaGamepad = known;
+		bool remotePad = Kind(_smart) != ConveyorsHost.PingKind;
+		QolPingRouter.LastViaGamepad = false;
+		Check("ping.remote-gamepad-keeps-vanilla", hookOk && known && remotePad, "builder " + QolGate.Builder + " hook " + (hooked?.ToString() ?? "null") + " known " + known + " vanilla " + remotePad);
 		QolGate.Conveyors = false;
 		bool off = Kind(_smart) != ConveyorsHost.PingKind;
 		QolGate.Conveyors = true;
 		Check("ping.module-off-vanilla", off);
+	}
+
+	/// <summary>
+	/// The real hot path of "module off = out of the shop": the gate change is seen by ConveyorsHostSystem.OnUpdate, which asks the
+	/// vanilla CreateShopOptions to rebuild; once rebuilt no CShopBuilderOption of the smart corner is left (on again: it comes back).
+	/// </summary>
+	private IEnumerator ShopGateChecks()
+	{
+		GameData.Main.TryGet<Appliance>(SmartCornerAppliance.FixedId, out Appliance mine, warn_if_fail: false);
+		int r0 = ConveyorsHostSystem.ShopRebuilds;
+		QolGate.Conveyors = false;
+		yield return WaitFor(() => ConveyorsHostSystem.ShopRebuilds > r0, 5f);
+		yield return Frames(5);
+		bool offAsked = ConveyorsHostSystem.ShopRebuilds == r0 + 1;
+		bool offFlag = mine != null && !mine.IsPurchasable;
+		bool offPending = Count(typeof(Kitchen.ShopBuilder.CreateShopOptions.SRequestRebuild)) > 0;
+		List<int> offIds = ShopOptionIds();
+		bool offGone = offPending || !offIds.Contains(SmartCornerAppliance.FixedId);
+		int r1 = ConveyorsHostSystem.ShopRebuilds;
+		QolGate.Conveyors = true;
+		yield return WaitFor(() => ConveyorsHostSystem.ShopRebuilds > r1, 5f);
+		yield return Frames(5);
+		bool onAsked = ConveyorsHostSystem.ShopRebuilds == r1 + 1;
+		bool onFlag = mine != null && mine.IsPurchasable;
+		bool onPending = Count(typeof(Kitchen.ShopBuilder.CreateShopOptions.SRequestRebuild)) > 0;
+		List<int> onIds = ShopOptionIds();
+		bool onBack = onPending || onIds.Contains(SmartCornerAppliance.FixedId);
+		Check("gate.shop-rebuild-hot", offAsked && offFlag && offGone && onAsked && onFlag && onBack, "off: asked " + offAsked + " flag " + offFlag + " pending " + offPending + " options " + offIds.Count + " has " + offIds.Contains(SmartCornerAppliance.FixedId) + "; on: asked " + onAsked + " flag " + onFlag + " pending " + onPending + " options " + onIds.Count + " has " + onIds.Contains(SmartCornerAppliance.FixedId));
+	}
+
+	private List<int> ShopOptionIds()
+	{
+		using EntityQuery q = _em.CreateEntityQuery(typeof(Kitchen.ShopBuilder.CShopBuilderOption));
+		using NativeArray<Kitchen.ShopBuilder.CShopBuilderOption> options = q.ToComponentDataArray<Kitchen.ShopBuilder.CShopBuilderOption>(Allocator.Temp);
+		List<int> ids = new List<int>(options.Length);
+		foreach (Kitchen.ShopBuilder.CShopBuilderOption o in options)
+		{
+			ids.Add(o.Appliance);
+		}
+		return ids;
 	}
 
 	private void StateChecks()
@@ -649,7 +703,7 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		grid.Choose(_a);
 		yield return WaitFor(() => grid.StatusText.Length > 1, 5f);
 		QolGate.Conveyors = true;
-		Check("ui.module-off-refused", grid.IsOpen && _em.GetComponentData<CConveyPushItems>(_smart).SpecificType == 0 && grid.StatusText.Contains(QolNet.ModuleOffError), grid.StatusText);
+		Check("ui.module-off-refused", grid.IsOpen && _em.GetComponentData<CConveyPushItems>(_smart).SpecificType == 0 && ConveyorWire.ModuleOffCode == QolNet.ModuleOffError && grid.StatusText == QolText.T("conv.err.moduleOff") && !grid.StatusText.Contains(QolNet.ModuleOffError), grid.StatusText);
 		grid.Close();
 		// corner bubble
 		ConveyorsHost.Apply(_em, _tiles, DirSet(_corner, CornerMath.South, CornerMath.North));
@@ -673,14 +727,47 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		ConveyorState after = ConveyorsHost.StateOf(ctx, null, _corner);
 		CornerMath.ToInOut(after.Facing, after.Target, out int ai, out int ao);
 		Check("ui.bubble-ok-sends", !bubble.IsOpen && ai == CornerMath.West && ao == CornerMath.North, ai + ">" + ao + " " + ConveyorsHost.LastApply);
-		// smart corner: bubble + filter square → grid in pick mode → OK sends both
+		// smart corner: bubble + filter square → grid in pick mode (cancel / cell / clear / right click) → OK sends both
 		ConveyorsHost.Apply(_em, _tiles, FilterSet(_smartCorner, null));
 		ConveyorUi.OpenFor(_cross2.x, _cross2.y, ConveyorsHost.StateOf(ctx, _em, _smartCorner));
 		yield return Frames(3);
 		Check("ui.smart-bubble-filter-square", bubble.IsOpen && !bubble.PendingFilter.HasValue, "pending " + bubble.PendingFilter);
 		cov = RenderCanvas(bubble.WindowCanvas, "conveyors_bubble_smart.png");
 		Check("ui.smart-bubble-png", cov > 0.01f, "changed " + cov.ToString("0.000", CultureInfo.InvariantCulture));
-		bubble.SetFilter(_a);
+		// filter square → grid in pick mode (over the bubble); Cancel keeps the pending filter
+		bubble.TestFilterClick(right: false);
+		yield return Frames(2);
+		Check("ui.smart-bubble-grid-pick", grid.IsOpen && grid.Picking && bubble.IsOpen && QolWindowStack.Top == grid, "grid " + grid.IsOpen + " picking " + grid.Picking + " top " + QolWindowStack.Top?.Id);
+		bool pressed = grid.PressButton("Cancel");
+		yield return Frames(2);
+		Check("ui.smart-bubble-grid-cancel", pressed && !grid.IsOpen && !grid.Picking && bubble.IsOpen && QolWindowStack.Top == bubble && !bubble.FilterChanged && !bubble.PendingFilter.HasValue, "pressed " + pressed + " grid " + grid.IsOpen + " changed " + bubble.FilterChanged);
+		// a cell hands the item back (nothing is sent yet)
+		int applied0 = ConveyorsHost.Applied;
+		bubble.TestFilterClick(right: false);
+		yield return Frames(2);
+		grid.Choose(_b);
+		yield return Frames(2);
+		Check("ui.smart-bubble-grid-choose", !grid.IsOpen && bubble.IsOpen && QolWindowStack.Top == bubble && bubble.FilterChanged && bubble.PendingFilter.HasValue && bubble.PendingFilter.Value.Equals(_b) && ConveyorsHost.Applied == applied0 && _em.GetComponentData<CConveyPushItems>(_smartCorner).SpecificType == 0, "pending " + bubble.PendingFilter + " applied " + (ConveyorsHost.Applied - applied0));
+		// the grid's own Clear button in pick mode = pending "no filter", still marked as a change
+		bubble.TestFilterClick(right: false);
+		yield return Frames(2);
+		pressed = grid.PressButton("Clear");
+		yield return Frames(2);
+		Check("ui.smart-bubble-grid-clear", pressed && !grid.IsOpen && bubble.IsOpen && bubble.FilterChanged && !bubble.PendingFilter.HasValue && ConveyorsHost.Applied == applied0, "pressed " + pressed + " pending " + bubble.PendingFilter);
+		// right click on the square clears; then pick A again: its picture shows in the square once the grid is gone
+		bubble.TestFilterClick(right: false);
+		yield return Frames(2);
+		grid.Choose(_b);
+		yield return Frames(1);
+		bubble.TestFilterClick(right: true);
+		bool rightCleared = !bubble.PendingFilter.HasValue && bubble.FilterChanged && !grid.IsOpen;
+		bubble.TestFilterClick(right: false);
+		yield return Frames(2);
+		grid.Choose(_a);
+		yield return WaitFor(() => bubble.FilterPictureShown, 5f);
+		Check("ui.smart-bubble-right-clears-picture-back", rightCleared && bubble.PendingFilter.HasValue && bubble.PendingFilter.Value.Equals(_a) && bubble.FilterPictureShown && ConveyorUi.PendingIcons == 0, "right cleared " + rightCleared + " picture " + bubble.FilterPictureShown + " pending icons " + ConveyorUi.PendingIcons);
+		cov = RenderCanvas(bubble.WindowCanvas, "conveyors_bubble_smart_picked.png");
+		Info("smart bubble with picked filter: changed " + cov.ToString("0.000", CultureInfo.InvariantCulture));
 		bubble.TestClick(CornerMath.West, right: true);
 		bubble.TestClick(CornerMath.South, right: false);
 		bubble.Confirm();
@@ -1082,12 +1169,14 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		yield return new WaitForEndOfFrame();
 		Vector3 focus = new Vector3((_row.x + _cross.x + _cross2.x) / 3f + 0.5f, 0f, (_row.y + _cross.y + _cross2.y) / 3f);
 		float spread = Mathf.Max(4f, Mathf.Max(Mathf.Abs(_row.x - _cross2.x), Mathf.Abs(_row.y - _cross2.y)) * 0.8f + 2f);
-		float cov = ShootWorld(focus, spread, "conveyors_world");
-		Check("shot.world", cov >= 0f, "focus " + focus + " spread " + spread);
+		float cov = ShootWorld(focus, spread, "conveyors_world", out int inView);
+		Check("shot.world", cov > 0.3f && inView == 3, "lit " + cov.ToString("0.000", CultureInfo.InvariantCulture) + ", test grabbers in view " + inView + "/3, focus " + focus + " spread " + spread);
 	}
 
-	private float ShootWorld(Vector3 focus, float spread, string name)
+	/// <summary>World picture: fraction of lit pixels (-1 = no camera / failed) and how many of the three test grabbers are in frame.</summary>
+	private float ShootWorld(Vector3 focus, float spread, string name, out int inView)
 	{
+		inView = 0;
 		Camera main = Camera.main;
 		if (main == null)
 		{
@@ -1102,7 +1191,20 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			camera.fieldOfView = 45f;
 			camera.transform.position = focus + new Vector3(0f, spread * 2.2f, -spread * 0.6f);
 			camera.transform.LookAt(focus);
-			return RenderTo(camera, name, null);
+			camera.aspect = 1280f / 720f;
+			foreach (Entity e in new[] { _smart, _corner, _smartCorner })
+			{
+				if (e == Entity.Null || !_em.HasComponent<CPosition>(e))
+				{
+					continue;
+				}
+				Vector3 v = camera.WorldToViewportPoint(_em.GetComponentData<CPosition>(e).Position);
+				if (v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f)
+				{
+					inView++;
+				}
+			}
+			return RenderTo(camera, name, Color.black);
 		}
 		finally
 		{

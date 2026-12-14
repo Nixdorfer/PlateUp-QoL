@@ -148,7 +148,7 @@ public class QolPingSystem : InteractionSystem, IModSystem
 	{
 		try
 		{
-			return QolPingRouter.IsLocalGamepad(playerId);
+			return QolPingRouter.IsGamepad(playerId);
 		}
 		catch (Exception)
 		{

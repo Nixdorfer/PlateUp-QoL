@@ -152,6 +152,9 @@ public static class ConveyorRuleChecks
 		check("wire.set-rejects-invalid", bad.All(b => !ConveyorWire.TryParseSet(b, out _, out _)), string.Join(" | ", bad.Where(b => ConveyorWire.TryParseSet(b, out _, out _))));
 		check("wire.set-accepts-15-components", ConveyorWire.TryParseSet("c1;x=1;z=2;f=5;fc=" + string.Join(".", Enumerable.Range(1, 15)), out ConveyorSet c15, out _) && c15.FilterComps.Length == 15);
 		check("wire.entry-key-order-free", new FilterEntry(9, new[] { 3, 1, 2 }).Key == new FilterEntry(9, new[] { 2, 3, 1 }).Key && new FilterEntry(9, null).IsPlain && new FilterEntry(9, new int[0]).Key == "9");
+		// Every refusal the host / QolNet / the client can give has its own localized text (no raw English code in the status line).
+		string[] codes = { "gone", "not-smart", "not-corner", "bad-item", "bad-direction", "bad direction", "bad request", "bad filter", "bad filter components", "nothing to set", ConveyorWire.ModuleOffCode, "no game", "no connection", "timeout" };
+		check("wire.error-codes-localized", codes.All(c => ConveyorWire.ErrorKey(c) != null && ConveyorWire.ErrorKey(c).StartsWith("conv.err.", StringComparison.Ordinal)) && ConveyorWire.ErrorKey("something else") == null && ConveyorWire.ErrorKey(null) == null, string.Join(",", codes.Where(c => ConveyorWire.ErrorKey(c) == null)));
 	}
 
 	private static void Catalog(CheckFn check)

@@ -79,6 +79,8 @@ public sealed class CornerBubbleWindow : QolWindow
 
 	internal bool FilterChanged => _filterChanged;
 
+	internal bool FilterPictureShown => _filterPicture != null && _filterPicture.texture != null;
+
 	internal Vector2 PanelPosition => Panel != null ? ((RectTransform)Panel).anchoredPosition : Vector2.zero;
 
 	public void Show(int x, int z, ConveyorState state)
@@ -166,6 +168,12 @@ public sealed class CornerBubbleWindow : QolWindow
 
 	public override void Tick()
 	{
+		// The filter grid opened over the bubble clears the shared picture queue (Fill / OnHidden): queue the filter picture again
+		// once the grid is gone (cached pictures are set at once, a failed one stays empty without queueing).
+		if (_filterPicture != null && _filter.HasValue && _filterPicture.texture == null && !ConveyorUi.Grid.IsOpen && !ConveyorUi.IsQueued(_filterPicture))
+		{
+			ConveyorUi.QueueIcon(_filterPicture, _filter.Value);
+		}
 		ConveyorUi.RenderIcons();
 	}
 
@@ -215,6 +223,9 @@ public sealed class CornerBubbleWindow : QolWindow
 		_status.text = "";
 		Refresh();
 	}
+
+	/// <summary>Self-test: the same as a click on the filter square (left = the grid in pick mode, right = clear).</summary>
+	internal void TestFilterClick(bool right) => FilterClick(right ? PointerEventData.InputButton.Right : PointerEventData.InputButton.Left);
 
 	/// <summary>Self-test: the same as a click on a side.</summary>
 	internal void TestClick(int side, bool right) => Click(side, right ? PointerEventData.InputButton.Right : PointerEventData.InputButton.Left);

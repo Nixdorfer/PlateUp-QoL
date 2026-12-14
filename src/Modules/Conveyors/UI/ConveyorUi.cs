@@ -87,13 +87,11 @@ public static class ConveyorUi
 		}
 	}
 
+	/// <summary>Host refusal code → text in the game's language; an unknown code keeps the generic line with the code.</summary>
 	internal static string ErrorText(string error)
 	{
-		if (error == "gone")
-		{
-			return QolText.T("conv.err.gone");
-		}
-		return QolText.F("conv.err.failed", error ?? "?");
+		string key = ConveyorWire.ErrorKey(error);
+		return key != null ? QolText.T(key) : QolText.F("conv.err.failed", error ?? "?");
 	}
 
 	// ------------------------------------------------------------------ item pictures
@@ -140,6 +138,19 @@ public static class ConveyorUi
 			}
 			SetIcon(image, texture);
 		}
+	}
+
+	/// <summary>True while the picture waits in the queue.</summary>
+	internal static bool IsQueued(RawImage image)
+	{
+		foreach ((RawImage queued, FilterEntry _) in IconQueue)
+		{
+			if (queued == image)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static void ClearIconQueue()

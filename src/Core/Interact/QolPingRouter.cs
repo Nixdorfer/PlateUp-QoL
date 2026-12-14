@@ -91,9 +91,26 @@ public static class QolPingRouter
 	/// <summary>
 	/// Host: the ping being handled right now comes from a player of this game instance who plays with a gamepad (valid inside
 	/// Matches / Open). A handler whose window needs the mouse returns false from Matches then, so that player keeps the vanilla info
-	/// card. Remote players are unknown here (false); their own instance drops the window (keyboard-only listeners).
+	/// card. Remote players: <see cref="RemoteUsesGamepad"/> (unknown = false; their own instance still drops the window through the
+	/// keyboard-only listeners, but then nobody shows the vanilla card).
 	/// </summary>
 	public static bool LastViaGamepad { get; internal set; }
+
+	/// <summary>
+	/// Host: the input of a player of another game instance as some module knows it: true = gamepad, false = keyboard + mouse,
+	/// null = unknown (default; counts as keyboard). The Builder module answers from the keyboard heartbeat its clients send.
+	/// </summary>
+	public static Func<int, bool?> RemoteUsesGamepad = _ => null;
+
+	/// <summary>Host: true when the player plays with a gamepad: a local one by the input source, a remote one by <see cref="RemoteUsesGamepad"/>.</summary>
+	public static bool IsGamepad(int playerId)
+	{
+		if (IsLocalPlayer(playerId))
+		{
+			return UsesGamepad(playerId);
+		}
+		return RemoteUsesGamepad(playerId) == true;
+	}
 
 	/// <summary>Controller check of a local player (true = gamepad). Default: the game's input source.</summary>
 	public static Func<int, bool> UsesGamepad = DefaultUsesGamepad;

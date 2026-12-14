@@ -81,6 +81,21 @@ public sealed class FilterGridWindow : QolWindow
 
 	internal bool ShowingAll => _showAll;
 
+	/// <summary>Pick mode (opened from the smart corner's bubble): the choice goes back to the bubble.</summary>
+	internal bool Picking => _pick != null;
+
+	/// <summary>Self-test: presses the window's own button ("Clear" / "Cancel"), as a click would.</summary>
+	internal bool PressButton(string name)
+	{
+		Button b = RootObject != null ? RootObject.GetComponentsInChildren<Button>(true).FirstOrDefault(x => x.name == name) : null;
+		if (b == null)
+		{
+			return false;
+		}
+		b.onClick.Invoke();
+		return true;
+	}
+
 	internal string StatusText => _status != null ? _status.text : "";
 
 	internal IReadOnlyList<FilterEntry> Entries => _cells.Select(c => c.Entry).ToList();

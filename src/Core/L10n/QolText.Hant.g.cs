@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 875;
+	public const int HantSourceCount = 884;
 
-	public const string HantSourceHash = "ca3cc534c8aff5cea3c0e02c5653a874b95d1e36eb9ea1999c19fa9c7c9bd872";
+	public const string HantSourceHash = "c3822472208a779f2adbbec181661b4af759f3bcdf49753cbc6aa1da3eeb3d17";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(718, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(727, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -60,11 +60,13 @@ public static partial class QolText
 		["与本局卡片冲突："] = "與本局卡片衝突：",
 		["临街一侧不能移动。"] = "臨街一側不能移動。",
 		["临街一侧固定；−/+ 调整用地。"] = "臨街一側固定；−/+ 調整用地。",
+		["主机上没有这个物品。"] = "主機上沒有這個物品。",
 		["主机不允许客机修改桌子设置"] = "主機不允許客機修改桌子設定",
 		["主机已清空删除区域"] = "主機已清空刪除區域",
 		["主机拒绝了对开局配置的更改。"] = "主機拒絕了對開局配置的更改。",
 		["主机无法生成 {0}：{1}"] = "主機無法生成 {0}：{1}",
 		["主机未确认此修改，已撤销"] = "主機未確認此修改，已撤銷",
+		["主机没有响应。"] = "主機沒有響應。",
 		["主机没有安装相同版本的本 mod，无法在这局游戏中修改开局配置。"] = "主機沒有安裝相同版本的本 mod，無法在這局遊戲中修改開局配置。",
 		["主机没有安装相同版本的本 mod，无法在这局游戏中生成。"] = "主機沒有安裝相同版本的本 mod，無法在這局遊戲中生成。",
 		["主机没有运行相同版本的本模组。"] = "主機沒有運行相同版本的本模組。",
@@ -87,6 +89,7 @@ public static partial class QolText
 		["任何一天失败都不再结束存档，\n可像前三天一样从当天重来。"] = "任何一天失敗都不再結束存檔，\n可像前三天一樣從當天重來。",
 		["传菜口"] = "傳菜口",
 		["传送带"] = "傳送帶",
+		["传送带模块已关闭。"] = "傳送帶模組已關閉。",
 		["传送带（筛选网格、拐弯方向、智能拐角）"] = "傳送帶（篩選網格、拐彎方向、智能拐角）",
 		["余额 {0}"] = "餘額 {0}",
 		["作用于 F1、F5、F6、F7。\n1.0 = 按屏幕自动。"] = "作用於 F1、F5、F6、F7。\n1.0 = 按螢幕自動。",
@@ -308,6 +311,7 @@ public static partial class QolText
 		["开门角度"] = "開門角度",
 		["当前卡片"] = "當前卡片",
 		["当前卡片状态已改变或存在重复，未执行删除。"] = "當前卡片狀態已改變或存在重複，未執行刪除。",
+		["当前没有进行中的游戏。"] = "當前沒有進行中的遊戲。",
 		["当前没有选卡。"] = "當前沒有選卡。",
 		["当前：{0}"] = "當前：{0}",
 		["必须与室内格子相邻"] = "必須與室內格子相鄰",
@@ -412,6 +416,7 @@ public static partial class QolText
 		["无法缩小：会切断外墙。请先把这些格子改为室外。"] = "無法縮小：會切斷外牆。請先把這些格子改為室外。",
 		["无法缩小：要移除的格子上有设备。"] = "無法縮小：要移除的格子上有設備。",
 		["无法自动添加该卡片。"] = "無法自動添加該卡片。",
+		["无法识别这次修改。"] = "無法識別這次修改。",
 		["无法重做：{0}"] = "無法重做：{0}",
 		["无筛选"] = "無篩選",
 		["无预览"] = "無預覽",
@@ -442,6 +447,7 @@ public static partial class QolText
 		["未应用：{0}"] = "未應用：{0}",
 		["未找到模组卡片 {moddedUnlockID}，请在游戏数据初始化后注册卡片页。"] = "未找到模組卡片 {moddedUnlockID}，請在遊戲資料初始化後註冊卡片頁。",
 		["未记录修改前的组人数。"] = "未記錄修改前的組人數。",
+		["未连接到主机。"] = "未連接到主機。",
 		["末尾启用"] = "末尾啟用",
 		["本局尚未启用此卡片："] = "本局尚未啟用此卡片：",
 		["本局物品过多：已列出全部物品。"] = "本局物品過多：已列出全部物品。",
@@ -613,7 +619,9 @@ public static partial class QolText
 		["设置保存失败，已取消此次修改。"] = "設定儲存失敗，已取消此次修改。",
 		["设置（本窗口）"] = "設定（本視窗）",
 		["诊断"] = "診斷",
+		["该传送带不能拐弯。"] = "該傳送帶不能拐彎。",
 		["该传送带已不在原处。"] = "該傳送帶已不在原處。",
+		["该传送带没有筛选功能。"] = "該傳送帶沒有篩選功能。",
 		["详细日志"] = "詳細記錄",
 		["请为缺少的前置卡启用自动添加："] = "請為缺少的前置卡啟用自動添加：",
 		["请先关闭其他菜单或输入框。"] = "請先關閉其他選單或輸入框。",
@@ -625,6 +633,7 @@ public static partial class QolText
 		["请等待上一个操作完成"] = "請等待上一個操作完成",
 		["请进入餐厅后再修改卡片。"] = "請進入餐廳後再修改卡片。",
 		["请选一个红色入口和一个蓝色出口"] = "請選一個紅色入口和一個藍色出口",
+		["请选一个红色入口和一个蓝色出口。"] = "請選一個紅色入口和一個藍色出口。",
 		["豪华地毯"] = "豪華地毯",
 		["购物车 · {0} 张蓝图"] = "購物車 · {0} 張藍圖",
 		["购物车已满（最多 {0} 张，每种最多 {1} 张）"] = "購物車已滿（最多 {0} 張，每種最多 {1} 張）",
@@ -735,7 +744,7 @@ public static partial class QolText
 	};
 
 	/// <summary>Per-character fallback for texts composed at run time (characters that are valid Traditional too are left out).</summary>
-	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(254)
+	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(256)
 	{
 		['万'] = '萬',
 		['与'] = '與',
@@ -767,6 +776,7 @@ public static partial class QolText
 		['击'] = '擊',
 		['则'] = '則',
 		['删'] = '刪',
+		['别'] = '別',
 		['务'] = '務',
 		['动'] = '動',
 		['励'] = '勵',
@@ -920,6 +930,7 @@ public static partial class QolText
 		['记'] = '記',
 		['许'] = '許',
 		['设'] = '設',
+		['识'] = '識',
 		['诊'] = '診',
 		['试'] = '試',
 		['该'] = '該',

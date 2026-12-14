@@ -349,4 +349,45 @@ public static class ConveyorWire
 		}
 		return true;
 	}
+
+	/// <summary>The same text as QolNet.ModuleOffError (Core; this file stays free of game / Core references for the offline tests).</summary>
+	public const string ModuleOffCode = "module off";
+
+	/// <summary>
+	/// L10n key of a refusal code: host Apply ("gone", "not-smart", "not-corner", "bad-item", "bad-direction"), TryParseSet, the
+	/// host handler ("no game"), QolNet ("module off", "timeout") and the client ("no connection"). Null = unknown (the UI then shows
+	/// the generic line with the code).
+	/// </summary>
+	public static string ErrorKey(string error)
+	{
+		switch (error)
+		{
+			case "gone":
+				return "conv.err.gone";
+			case "not-smart":
+				return "conv.err.notSmart";
+			case "not-corner":
+				return "conv.err.notCorner";
+			case "bad-item":
+				return "conv.err.badItem";
+			case "bad-direction":
+			case "bad direction":
+				return "conv.err.badDirection";
+			case "bad request":
+			case "bad filter":
+			case "bad filter components":
+			case "nothing to set":
+				return "conv.err.badRequest";
+			case ModuleOffCode:
+				return "conv.err.moduleOff";
+			case "no game":
+				return "conv.err.noGame";
+			case "no connection":
+				return "conv.err.noConnection";
+			case "timeout":
+				return "conv.err.timeout";
+			default:
+				return null;
+		}
+	}
 }

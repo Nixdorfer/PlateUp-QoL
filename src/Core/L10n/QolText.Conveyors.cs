@@ -29,6 +29,15 @@ public static partial class QolText
 		Def("conv.bubble.filter", "Filter", "筛选", "Filter");
 
 		Def("conv.err.gone", "The conveyor is no longer there.", "该传送带已不在原处。", "Das Förderband ist nicht mehr da.");
+		Def("conv.err.notSmart", "This grabber has no filter.", "该传送带没有筛选功能。", "Dieser Greifer hat keinen Filter.");
+		Def("conv.err.notCorner", "This grabber cannot turn.", "该传送带不能拐弯。", "Dieser Greifer kann nicht abbiegen.");
+		Def("conv.err.badItem", "The host does not know this item.", "主机上没有这个物品。", "Der Host kennt dieses Teil nicht.");
+		Def("conv.err.badDirection", "Pick one red and one blue side.", "请选一个红色入口和一个蓝色出口。", "Je eine rote und blaue Seite wählen.");
+		Def("conv.err.badRequest", "The change was not understood.", "无法识别这次修改。", "Die Änderung war ungültig.");
+		Def("conv.err.moduleOff", "The conveyors module is off.", "传送带模块已关闭。", "Das Förderband-Modul ist aus.");
+		Def("conv.err.noGame", "No game is running.", "当前没有进行中的游戏。", "Kein Spiel läuft.");
+		Def("conv.err.noConnection", "No connection to the host.", "未连接到主机。", "Keine Verbindung zum Host.");
+		Def("conv.err.timeout", "The host did not answer.", "主机没有响应。", "Der Host antwortet nicht.");
 		Def("conv.err.failed", "Could not change the conveyor: {0}", "无法修改传送带：{0}", "Förderband nicht geändert: {0}");
 
 		Def("conv.app.name", "Smart Corner Grabber", "智能筛选拐弯传送带", "Smarter Eckgreifer");
