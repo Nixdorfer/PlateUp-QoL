@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of the ping route (batch 3 WP10): ping.open wire format, handler choice (module gate, priority, registration
+       order, faulty handlers), the per-player guard and the client listener table, end to end over QolNet with a fake host.
+       No game assemblies. Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Interact\QolPingRules.cs" Link="QolPingRules.cs" />
+    <Compile Include="..\..\..\src\Core\Settings\MiniJson.cs" Link="MiniJson.cs" />
+    <Compile Include="..\..\..\src\Core\Net\QolNet.cs" Link="QolNet.cs" />
+    <Compile Include="..\..\..\src\Core\Net\QolChannels.cs" Link="QolChannels.cs" />
+    <Compile Include="..\..\..\src\Core\QolGate.cs" Link="QolGate.cs" />
+  </ItemGroup>
+</Project>

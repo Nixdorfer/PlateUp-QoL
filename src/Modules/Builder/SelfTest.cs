@@ -78,6 +78,9 @@ public static class SelfTest
 	/// <summary><c>--qol-f1-selftest</c>: offline checks + the F1 layout phase (title, HQ, restaurant night).</summary>
 	public static bool F1LayoutOnly { get; private set; }
 
+	/// <summary><c>--qol-ping-selftest</c> (WP10): offline checks + the ping phase (L at the pointer, ping route; restaurant night).</summary>
+	public static bool PingOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -89,7 +92,8 @@ public static class SelfTest
 		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
 		bool hotkeys = args.Contains(HotkeySelfTest.Argument);
 		bool f1Layout = args.Contains(F1LayoutSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout)
+		bool ping = args.Contains(Pointer.PingSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping)
 		{
 			return;
 		}
@@ -101,13 +105,14 @@ public static class SelfTest
 		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
 		HotkeysOnly = hotkeys && !full && !pointer && !softcore && !menu && !swap && !dayEnd;
 		F1LayoutOnly = f1Layout && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys;
+		PingOnly = ping && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -969,6 +974,13 @@ public class SelfTestRunner : MonoBehaviour
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
 			yield return StartRun();
+		}
+		if (SelfTest.PingOnly)
+		{
+			yield return Crane.CraneSelfTest.EnsureCharacter();
+			yield return new Pointer.PingSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
 		}
 		if (SelfTest.PointerOnly)
 		{

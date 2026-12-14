@@ -285,7 +285,8 @@ public sealed class LocalPointer : MonoBehaviour
 			TopZ = Top.z,
 			Arm = PointerOptions.ArmLength,
 			Obstacles = PointerOptions.Obstacles,
-			WalkThrough = PointerOptions.WalkThroughWalls
+			WalkThrough = PointerOptions.WalkThroughWalls,
+			PingAtPointer = PointerOptions.PingAtPointer
 		};
 	}
 

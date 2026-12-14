@@ -61,6 +61,8 @@ public static class PointerOptions
 
 	public static bool? TestWalkThrough;
 
+	public static bool? TestPingAtPointer;
+
 	private static bool Registered;
 
 	private static bool Available;
@@ -200,6 +202,9 @@ public static class PointerOptions
 	public static bool Obstacles => TestObstacles ?? GetBool(KeyObstacles, DefaultObstacles);
 
 	public static bool WalkThroughWalls => TestWalkThrough ?? GetBool(KeyWalkThrough, DefaultWalkThrough);
+
+	/// <summary>L pings at the pointer (F1 builder.pointer.pingAtPointer, per player; on while the pointer master and the Builder module are on).</summary>
+	public static bool PingAtPointer => TestPingAtPointer ?? (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.PingAtPointer?.On ?? true);
 
 	public static bool PreferenceSystemAvailable => Available;
 
