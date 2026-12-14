@@ -202,6 +202,8 @@ public static partial class QolText
 		R("set.picker.loadout.enabled", "Стартовый набор", "Startausstattung");
 		R("set.picker.loadout.enabled.info", "Каждый забег начинается с этих чертежей.\nСписок — в F6.", "Jeder Lauf startet mit diesen Bauplänen.\nListe in F6 bearbeiten.");
 		R("set.picker.loadout.originalFurniture", "Оставить исходную мебель", "Original-Startmöbel behalten");
+		R("set.picker.loadout.paidBlueprints", "Чертежи по исходной цене", "Baupläne zum Originalpreis");
+		R("set.picker.loadout.paidBlueprints.info", "Чертежи набора стоят исходную цену; без исходной мебели\nеё стойки, столы … приходят такими чертежами. Выкл = бесплатно.", "Startbaupläne kosten den Originalpreis; ohne Original-Möbel\nkommen deren Theken, Tische … als solche Baupläne. Aus = gratis.");
 		R("set.picker.loadout.maxPerEntry", "Макс. на предмет", "Max. pro Gerät");
 		R("set.picker.loadout.maxTotal", "Макс. всего", "Max. insgesamt");
 		R("set.picker.nightShop.mode", "Ночные чертежи", "Nächtliche Baupläne");

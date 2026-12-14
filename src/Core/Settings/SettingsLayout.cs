@@ -75,15 +75,12 @@ public static class SettingsLayout
 	public static readonly Dictionary<string, string> KeySections = new Dictionary<string, string>(StringComparer.Ordinal)
 	{
 		// User: walk through walls belongs to the collision section (the building collision toggle was removed).
-		["builder.pointer.walkThroughWalls"] = "character/collision",
-		// User: "start: no original furniture, original-price blueprints" are the start configuration's defaults.
-		["picker.spawn.originalPrice"] = "gameplay/loadout"
+		["builder.pointer.walkThroughWalls"] = "character/collision"
 	};
 
 	/// <summary>Row order inside a section: this key is drawn right after that one (default: registration order).</summary>
 	public static readonly Dictionary<string, string> KeyAfter = new Dictionary<string, string>(StringComparer.Ordinal)
 	{
-		["picker.spawn.originalPrice"] = "picker.loadout.originalFurniture"
 	};
 
 	/// <summary>Section of a registry page nobody mapped yet (never empty; flagged by the offline test).</summary>

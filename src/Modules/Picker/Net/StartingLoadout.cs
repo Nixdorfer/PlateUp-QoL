@@ -425,6 +425,8 @@ public static class StartingLoadout
 	internal static void RestoreSaved(string text)
 	{
 		_local = LoadoutList.Parse(text);
+		// The F1 setting is the stored truth of the original-furniture switch: it follows the restored text.
+		PushOriginalSetting();
 		Save();
 		_broadcastPending = true;
 		Changed?.Invoke();

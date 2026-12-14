@@ -115,7 +115,7 @@ internal static class F1LayoutSelfTest
 		Check(scene + ".every-setting-exactly-once", missing.Count == 0 && twice.Count == 0 && where.Count == visible.Count, visible.Count + " settings, shown " + where.Count + (missing.Count > 0 ? ", missing " + string.Join(",", missing) : "") + (twice.Count > 0 ? ", more than once " + string.Join(",", twice) : ""));
 		Check(scene + ".placement", Page(where, "builder.pointer.walkThroughWalls") == "character/collision" && Page(where, "builder.itemSwap.enabled") == "character/pointer"
 			&& Page(where, "builder.softcore.enabled") == "gameplay/general" && Page(where, "builder.dayEnd.manual") == "gameplay/general"
-			&& Page(where, "picker.loadout.originalFurniture") == "gameplay/loadout" && Page(where, "picker.spawn.originalPrice") == "gameplay/loadout"
+			&& Page(where, "picker.loadout.originalFurniture") == "gameplay/loadout" && Page(where, "picker.loadout.paidBlueprints") == "gameplay/loadout" && Page(where, "picker.spawn.originalPrice") == "build/picker"
 			&& Page(where, "picker.nightShop.mode") == "gameplay/nightShop" && Page(where, "general.module.picker") == "system/modules" && Page(where, "builder.buildMode.autoEnter") == "build/buildMode"
 			&& !where.ContainsKey("builder.collision.building"), "walk=" + Page(where, "builder.pointer.walkThroughWalls") + " swap=" + Page(where, "builder.itemSwap.enabled") + " originalFurniture=" + Page(where, "picker.loadout.originalFurniture"));
 		Check(scene + ".start-defaults", !PickerSettings.OriginalFurniture.Value && PickerSettings.OriginalPrice.Value, "original furniture=" + PickerSettings.OriginalFurniture.Value + " original price=" + PickerSettings.OriginalPrice.Value);
@@ -260,9 +260,13 @@ internal static class F1LayoutSelfTest
 		BuilderSettings.BuildModeAutoEnter.Set(true);
 		yield return Wait(0.5f);
 		Check("night.auto-enter.own-value-follows-setting", off && CraneAutoPref.Known(id) == true, "after off=" + off + " now=" + CraneAutoPref.Known(id));
-		// A remote player's own value (as its game instance would send it): stored per player id, not the host's.
-		CraneAutoPref.Receive(Crane.AutoEnterPref.Format(id + 1000, false), "f1-selftest-remote");
+		// A remote player's own value, delivered as the client's notification would arrive on the host (the channel's
+		// dispatch: the op must be registered and the sender must own the player id): stored per player id, not the host's.
+		NetChannel.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, false), Sender = "f1-selftest-remote" });
 		Check("night.auto-enter.remote-value-separate", CraneAutoPref.Known(id + 1000) == false && CraneAutoPref.Known(id) == true, "remote=" + CraneAutoPref.Known(id + 1000) + " own=" + CraneAutoPref.Known(id));
+		// Another machine may not overwrite a player id it does not own.
+		NetChannel.Dispatch(new NetMessage { Kind = NetMessage.Request, Op = Crane.AutoEnterPref.Op, Payload = Crane.AutoEnterPref.Format(id + 1000, true), Sender = "f1-selftest-other" });
+		Check("night.auto-enter.remote-value-owner-only", CraneAutoPref.Known(id + 1000) == false, "remote=" + CraneAutoPref.Known(id + 1000));
 	}
 
 	private static IEnumerator BuildModeSpeedAndZoom()
@@ -313,9 +317,10 @@ internal static class F1LayoutSelfTest
 		yield return Wait(0.3f);
 		speeds.Sort();
 		float median = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0f;
-		float expected = CraneMath.PanSpeed(distance);
+		// Reference: the shipped speed before the change, written out (not derived from CraneMath): max(4, 0.7 d).
 		float old = Math.Max(4f, distance * 0.7f);
-		Check("build.wasd-speed-half", speeds.Count >= 5 && Math.Abs(median - expected) < expected * 0.12f && Math.Abs(median - old * 0.5f) < old * 0.12f, "median=" + median.ToString("0.00") + " m/s over " + speeds.Count + " frames, camera distance=" + distance.ToString("0.0") + ", expected 0.35×d=" + expected.ToString("0.00") + ", old 0.7×d=" + old.ToString("0.00"));
+		float expected = old * 0.5f;
+		Check("build.wasd-speed-half", speeds.Count >= 5 && distance > 6f && Math.Abs(median - expected) < expected * 0.12f && median < old * 0.75f, "median=" + median.ToString("0.00") + " m/s over " + speeds.Count + " frames, camera distance=" + distance.ToString("0.0") + ", expected 0.35×d=" + expected.ToString("0.00") + ", old 0.7×d=" + old.ToString("0.00"));
 		cam.CranePan = Vector3.zero;
 		// Real mouse wheel: 40 notches out, then 40 in.
 		Check("build.zoom-range-setting", Math.Abs(PointerMath.WheelMinZoom - 0.5f) < 1e-4f && Math.Abs(PointerMath.WheelMaxZoom - 2f) < 1e-4f, "wheel range " + PointerMath.WheelMinZoom + "-" + PointerMath.WheelMaxZoom);

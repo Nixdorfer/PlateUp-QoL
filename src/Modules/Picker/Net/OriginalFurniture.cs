@@ -72,6 +72,21 @@ public class TrimOriginalFurniture : GenericSystemBase, IModSystem
 	/// <summary>New restaurants this host looked at (self-test).</summary>
 	public static int Runs { get; private set; }
 
+	/// <summary>
+	/// The generic furniture the last trim took out (appliance -> copies), handed out as blueprints by the starting
+	/// loadout in the same frame (<see cref="ProvideStartingLoadout"/>, user 2026-12-14: "no original furniture,
+	/// original-price blueprints"). Taken once.
+	/// </summary>
+	private static Dictionary<int, int> _replacements = new Dictionary<int, int>();
+
+	/// <summary>The removed furniture of the new restaurant this frame (empty when nothing was removed); clears it.</summary>
+	public static Dictionary<int, int> TakeReplacements()
+	{
+		Dictionary<int, int> r = _replacements;
+		_replacements = new Dictionary<int, int>();
+		return r;
+	}
+
 	protected override void Initialise()
 	{
 		base.Initialise();
@@ -92,7 +107,10 @@ public class TrimOriginalFurniture : GenericSystemBase, IModSystem
 		}
 		try
 		{
-			Trim(scene, StartingLoadout.Local.OriginalFurniture);
+			// Part of the starting loadout: with the loadout off a new run is vanilla (original furniture kept).
+			_replacements = new Dictionary<int, int>();
+			bool loadoutOn = global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Loadout?.On ?? true;
+			Trim(scene, StartingLoadout.Local.OriginalFurniture || !loadoutOn);
 		}
 		catch (Exception ex)
 		{
@@ -159,6 +177,11 @@ public class TrimOriginalFurniture : GenericSystemBase, IModSystem
 				if (verdicts[k] != OriginalFurnitureRules.Verdict.Removed)
 				{
 					buffer.Add(placements[k]);
+				}
+				else if (GameData.Main.TryGet<Appliance>(placements[k].Appliance, out var removed, warn_if_fail: false) && removed != null)
+				{
+					_replacements.TryGetValue(removed.ID, out var n);
+					_replacements[removed.ID] = n + 1;
 				}
 			}
 		}

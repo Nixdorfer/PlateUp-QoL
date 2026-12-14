@@ -316,6 +316,9 @@ public partial class SelfTest
 			Check("original furniture off: generic pieces taken out of the layout before creation", bufferLength == report.Items.Count - removed && removed > 0, bufferLength + " left of " + report.Items.Count + ", " + removed + " removed");
 			Check("original furniture off: no generic counter / sink / table / cabinet created", present.Count == 0, string.Join(" ", present.ToArray()) + ((storageThere.Count > 0) ? (" (HQ storage item opened on a removed piece's tile: " + string.Join(" ", storageThere.ToArray()) + ")") : ""));
 			Check("original furniture off: dish needs and scenery created where the game put them", missing.Count == 0, string.Join(" ", missing.ToArray()));
+			int replaceable = report.Items.Count((FurnitureReport.Item i) => i.Verdict == OriginalFurnitureRules.Verdict.Removed);
+			int handedOut = ProvideStartingLoadout.LastReplacements.Values.Sum();
+			Check("original furniture off: the removed pieces come as " + (ProvideStartingLoadout.Paid ? "original-price" : "free") + " blueprints at the door", handedOut == replaceable && ProvideStartingLoadout.LastReplacements.All((KeyValuePair<int, int> p) => FreeLetters(em, p.Key).Count((ValueTuple<Vector3, int> l) => l.Item2 == (ProvideStartingLoadout.Paid ? GameData.Main.Get<Appliance>(p.Key).PurchaseCost : 0)) >= p.Value), handedOut + "/" + replaceable + ": " + string.Join(", ", ProvideStartingLoadout.LastReplacements.Select((KeyValuePair<int, int> p) => TrimOriginalFurniture.Name(p.Key) + "x" + p.Value + " letters " + FreeLetters(em, p.Key).Count).ToArray()));
 			List<string> tables = report.Items.Where((FurnitureReport.Item i) => i.Verdict == OriginalFurnitureRules.Verdict.Removed && SpawnPlacer.IsTable(i.Appliance)).Select((FurnitureReport.Item i) => Key(i.Position)).ToList();
 			Info("original furniture off: removed tables at " + string.Join(" ", tables.ToArray()));
 		}
@@ -377,7 +380,10 @@ public partial class SelfTest
 			if (StartingLoadout.Local.IsBlueprint(item.Key))
 			{
 				List<(Vector3 position, int price)> letters = FreeLetters(em, item.Key);
-				Check("blueprint mode: " + name + " ×" + item.Value + " as blueprint letters, cost 0", letters.Count == item.Value && letters.All(((Vector3 position, int price) l) => l.price == 0), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position) + "$" + l.price).ToArray()));
+				// Removed original furniture of the same appliance also comes as letters (original furniture off).
+				ProvideStartingLoadout.LastReplacements.TryGetValue(item.Key, out var replaced);
+				int price = ProvideStartingLoadout.Paid ? entry.Appliance.PurchaseCost : 0;
+				Check("blueprint mode: " + name + " ×" + item.Value + (replaced > 0 ? (" (+" + replaced + " replacing original furniture)") : "") + " as blueprint letters, cost " + price, letters.Count == item.Value + replaced && letters.All(((Vector3 position, int price) l) => l.price == price), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position) + "$" + l.price).ToArray()));
 				Check("blueprint mode: " + name + " letters on the game's post tiles (where its own deliveries go)", letters.Count > 0 && letters.All(((Vector3 position, int price) l) => post.Contains(PlacementPlanner.Key(l.position.x, l.position.z))), string.Join(" ", letters.Select(((Vector3 position, int price) l) => Key(l.position)).ToArray()));
 				Check("blueprint mode: " + name + " not placed in the restaurant", StartingLoadout.LastPlaced.All(((int id, Vector3 position) p) => p.id != item.Key));
 			}

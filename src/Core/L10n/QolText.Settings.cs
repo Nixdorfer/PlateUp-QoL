@@ -119,6 +119,8 @@ public static partial class QolText
 		I("picker.loadout.enabled", "Every new run starts with these blueprints.\nEdit the list in F6.", "每局开始时送这些蓝图。\n在 F6 里编辑列表。");
 		S("picker.loadout.originalFurniture", "Keep the original starting furniture", "保留原版初始家具");
 		I("picker.loadout.originalFurniture", "Off = a new run gets no counters, tables …\n(the dish's own appliances stay).", "关闭 = 新开局不生成原本的台面、桌子等\n（菜品必需的家具保留）。");
+		S("picker.loadout.paidBlueprints", "Original-price blueprints", "生成原价蓝图");
+		I("picker.loadout.paidBlueprints", "Loadout blueprints cost the original price; without the original\nfurniture its counters, tables … come as such blueprints. Off = free.", "开局配置的蓝图按原价出售；不保留原版家具时，\n原本的台面、桌子等也改为原价蓝图发放。关闭 = 免费。");
 		S("picker.loadout.maxPerEntry", "Max per appliance", "每种上限");
 		S("picker.loadout.maxTotal", "Max in total", "总数上限");
 		S("picker.nightShop.mode", "Night blueprints", "夜间蓝图");

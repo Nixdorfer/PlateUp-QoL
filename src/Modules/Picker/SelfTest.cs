@@ -895,12 +895,14 @@ public partial class SelfTest : MonoBehaviour
 		_providedBefore = StartingLoadout.ProvidedRuns;
 		Info("starting loadout before the test: \"" + _savedLoadout + "\"");
 		// The original-furniture switch is a setting that Clear keeps. Switch it off first (as a player may have left
-		// it), so the checks below never depend on the tester's saved state, then back to the default (on).
+		// it), so the checks below never depend on the tester's saved state; on for the empty-text check, then back to the
+		// default (off since 2026-12-14).
 		StartingLoadout.SetOriginalFurniture(on: false);
 		StartingLoadout.Clear();
 		Check("loadout: clear keeps the original-furniture switch (a setting, not an entry)", StartingLoadout.Current.Total == 0 && !StartingLoadout.OriginalFurniture && StartingLoadout.SavedText == "orig:0", StartingLoadout.SavedText);
 		StartingLoadout.SetOriginalFurniture(on: true);
 		Check("loadout: clear", StartingLoadout.Current.Total == 0 && StartingLoadout.SavedText == "", StartingLoadout.SavedText);
+		StartingLoadout.SetOriginalFurniture(on: false);
 		StartingLoadout.Add(hob.Id, 1);
 		StartingLoadout.Add(hob.Id, 1);
 		StartingLoadout.Add(belt.Id, 1);
