@@ -130,6 +130,10 @@ internal static partial class CraneSelfTest
 		yield return Wait(0.3f);
 		SelfTest.Check("cam.modes.x-in-build-changes-build-only", cam.XToggles == x0 + 1 && SettingsAre(CentreSetting.Player, CentreSetting.Player, CentreSetting.Player) && cam.ActiveCentred, CamState(cam));
 		// Player-centred build mode: a crane at the edge of the screen pulls the view along.
+		// Zoomed in for these two checks: the view follows only while the lot reaches past the screen edge,
+		// after the day-end phase's days the whole lot fit on a 1280x720 screen at zoom 1 (frames=0).
+		cam.SetZoomTarget(0.5f);
+		yield return Wait(1.5f);
 		Camera main = Camera.main;
 		Vector3 right = main != null ? main.transform.right : Vector3.right;
 		right.y = 0f;
@@ -150,6 +154,8 @@ internal static partial class CraneSelfTest
 		SelfTest.Check("cam.modes.build-player-centred-stops-off-edge", cam.CraneFollowFrames == follow2 && FlatDistance(cam.CraneFocus, focus2) < 0.05f, "pointer at 78% / 20%: frames=" + (cam.CraneFollowFrames - follow2) + " moved=" + FlatDistance(cam.CraneFocus, focus2).ToString("0.00"));
 		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
 		yield return Wait(0.8f);
+		cam.SetZoomTarget(1f);
+		yield return Wait(1.5f);
 		// X again: build mode back on the map, the view no longer follows.
 		yield return Keys(0f, Key.X);
 		yield return Wait(0.3f);
