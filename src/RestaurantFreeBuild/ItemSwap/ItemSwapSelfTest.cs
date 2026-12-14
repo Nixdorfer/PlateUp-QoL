@@ -407,6 +407,21 @@ internal sealed class ItemSwapSelfTest
 		}
 		int available = Em.GetComponentData<CItemProvider>(s.Appliance).Available;
 		Info("coffee machine components: " + string.Join(",", Components(s.Appliance)));
+		// The case is about priority, not about a machine that happens to be unusable (run4: "target blocked").
+		List<string> cleared = new List<string>();
+		foreach (ComponentType t in new[] { ComponentType.ReadWrite<CIsBroken>(), ComponentType.ReadWrite<CDisableAppliance>(), ComponentType.ReadWrite<CIsOnFire>(), ComponentType.ReadWrite<CPreventUse>(), ComponentType.ReadWrite<CPreventItemTransfer>() })
+		{
+			if (Em.HasComponent(s.Appliance, t))
+			{
+				Em.RemoveComponent(s.Appliance, t);
+				cleared.Add(t.GetManagedType().Name);
+			}
+		}
+		if (cleared.Count > 0)
+		{
+			Info("coffee machine was unusable, cleared " + string.Join(",", cleared));
+			yield return null;
+		}
 		int before = ItemCount();
 		int swaps = ItemSwapSystem.SwapCount;
 		ItemSwapSystem.LastPress.Remove(Chef);
