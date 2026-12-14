@@ -1247,10 +1247,12 @@ public class SelfTestRunner : MonoBehaviour
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
+		yield return Crane.CraneSelfTest.QuickTransitions();
 		// Plays three short days, ends at night (preparation).
 		yield return DayEnd.DayEndSelfTest.Run();
 		// Last: ends with a real day start from build mode.
 		yield return Crane.CraneSelfTest.CameraModes();
+		Crane.CraneSelfTest.QuickDayStartCheck();
 		SelfTest.Finish();
 	}
 }
