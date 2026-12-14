@@ -16,4 +16,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- WP03: the runtime models (models/out, WP04) and the axis probe fixture, read by Core/Models/QolObjLoader as resources PlateUpQoL.Models.<file> -->
+    <EmbeddedResource Include="..\models\out\*.obj;..\models\out\*.anchors.json" LogicalName="PlateUpQoL.Models.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\models\tools\fixtures\axis_probe.obj;..\models\tools\fixtures\axis_probe.anchors.json" LogicalName="PlateUpQoL.Models.Fixtures.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
