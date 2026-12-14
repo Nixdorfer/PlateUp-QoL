@@ -23,10 +23,13 @@ namespace RestaurantFreeBuild.DayEnd;
 /// "End the day manually" part of the FreeBuild self-test (results in <see cref="SelfTest"/>'s result.txt).
 /// <see cref="PureChecks"/> runs in every self-test. <see cref="Run"/> needs the host / single player in a
 /// restaurant at night; it plays three short days (the day timer is moved to closing time, the day's
-/// scheduled customers are removed first so nobody arrives):
-/// 1) on: the day becomes "closed" (no night, banner, chef moves), the real K readies up, the night starts
-///    with vanilla's end-of-day popup and build mode;
-/// 2) on, then the option is switched off while closed: the night starts at once (hot toggle);
+/// scheduled customers are removed first):
+/// 1) on: one last group is scheduled just before closing time, arrives and stays past it (overtime,
+///    vanilla); once it has left the day becomes "closed" (no night, clock frozen so a customer scheduled
+///    just after it never arrives, banner, chef moves), the real K readies up, the night starts with
+///    vanilla's end-of-day popup and build mode, the banner's late answers are not left in vanilla's list;
+/// 2) on, then the option is switched off in PreferenceSystem (as the menu does) while closed: the night
+///    starts at once (hot toggle);
 /// 3) off: vanilla, the night starts at once and no closed state appears.
 /// <c>--freebuild-dayend-selftest</c> (+ <c>--freebuild-selftest-startrun</c>) runs only this phase.
 /// </summary>
@@ -41,8 +44,10 @@ public static class DayEndSelfTest
 	public static void PureChecks()
 	{
 		Check("patches-applied", DayEndMode.Patched.Count == DayEndMode.PatchCount, string.Join(",", DayEndMode.Patched));
-		bool registered = PointerOptions.RegisteredDefault(DayEndRules.Key);
-		Check("default-on", DayEndRules.Default && registered, "registered default=" + registered + " current=" + DayEndMode.LocalOption);
+		// The default PreferenceSystem really holds for the key (registered on the options page), not the mod's own constant.
+		object registered = PointerOptions.PreferenceSystemDefault(DayEndRules.Key);
+		bool registeredOn = PointerOptions.PreferenceSystemAvailable ? registered is bool b && b : DayEndRules.Default;
+		Check("default-on", DayEndRules.Default && registeredOn, "PreferenceSystem default=" + (registered ?? "none") + " available=" + PointerOptions.PreferenceSystemAvailable + " current=" + DayEndMode.LocalOption);
 		bool l10n = true;
 		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
 		{
@@ -89,6 +94,7 @@ public static class DayEndSelfTest
 		}
 		Check("game-state-ready", ok: true, "day=" + Day() + " option=" + DayEndMode.LocalOption);
 		Check("systems-exist", GameWorldHas<DayEndHoldSystem>() && GameWorldHas<DayEndViewSystem>(), "world=" + (GameWorld?.Name ?? "-"));
+		StoredOption = DayEndMode.LocalOption;
 		try
 		{
 			yield return NightViewReference();
@@ -99,7 +105,30 @@ public static class DayEndSelfTest
 		finally
 		{
 			DayEndMode.TestOverride = null;
+			if (PointerOptions.PreferenceSystemAvailable)
+			{
+				PointerOptions.SetOption(DayEndRules.Key, StoredOption);
+			}
 		}
+	}
+
+	/// <summary>The player's stored option before the test (written back afterwards).</summary>
+	private static bool StoredOption = DayEndRules.Default;
+
+	/// <summary>
+	/// Sets the option the way the options menu does (PreferenceSystem's stored value, read live by
+	/// <see cref="DayEndMode.Enabled"/>); without PreferenceSystem the test override stands in.
+	/// </summary>
+	private static bool SetRealOption(bool value)
+	{
+		if (!PointerOptions.PreferenceSystemAvailable)
+		{
+			DayEndMode.TestOverride = value;
+			return false;
+		}
+		DayEndMode.TestOverride = null;
+		PointerOptions.SetOption(DayEndRules.Key, value);
+		return true;
 	}
 
 	// ---- 0) reference: vanilla's start-day view at night ----
@@ -135,7 +164,17 @@ public static class DayEndSelfTest
 		int released = DayEndMode.ReleasedCount;
 		int autoCrane = CraneHost.AutoEntered;
 		int day = Day();
-		yield return ToClosingTime();
+		// A real last group: scheduled just before closing time, it arrives, the clock runs past closing
+		// time while it is there (overtime, vanilla), the day closes only once it has left.
+		yield return ToClosingTime(0.985f);
+		Entity lastGroup = Schedule(0.988f);
+		yield return WaitUntil(() => Count<CCustomerGroup>() > 0 || DayEndMode.Entered > entered || Has<SIsNightTime>(), 10f);
+		int arrived = Count<CCustomerGroup>();
+		Check("on.last-group-arrives", arrived > 0 && !Exists(lastGroup), "groups=" + arrived + " scheduled left=" + Exists(lastGroup) + " type=" + CustomerTypeId);
+		yield return WaitUntil(() => TimeNow() >= 1.003f || DayEndMode.Entered > entered || Has<SIsNightTime>(), 15f);
+		Check("on.overtime-not-closed", arrived > 0 && Count<CCustomerGroup>() > 0 && TimeNow() >= 1f && !Has<SDayEndClosed>() && !Has<SIsNightTime>() && DayEndMode.Entered == entered && DayEndMode.LastStep == DayEndStep.Vanilla, "time=" + TimeNow().ToString("0.0000") + " groups=" + Count<CCustomerGroup>() + " step=" + DayEndMode.LastStep + " entered=" + (DayEndMode.Entered - entered));
+		SelfTest.Line("INFO the last group leaves (removed) at time " + TimeNow().ToString("0.0000"));
+		RemoveCustomers();
 		yield return WaitUntil(() => DayEndMode.Entered > entered || Has<SIsNightTime>(), 15f);
 		Check("on.closed-instead-of-night", DayEndMode.Entered == entered + 1 && Has<SDayEndClosed>() && Has<SIsDayTime>() && !Has<SIsNightTime>(), "entered=" + (DayEndMode.Entered - entered) + " day=" + Has<SIsDayTime>() + " night=" + Has<SIsNightTime>() + " step=" + DayEndMode.LastStep);
 		if (!Has<SDayEndClosed>())
@@ -143,10 +182,13 @@ public static class DayEndSelfTest
 			yield break;
 		}
 		STime t0 = Get<STime>();
+		// A customer scheduled just after the frozen time: with a running clock it would arrive within ~0.2 s.
+		Entity late = Schedule(t0.TimeOfDayUnbounded + 0.002f);
 		yield return Wait(3f);
 		STime t1 = Get<STime>();
 		Check("on.stays-closed-without-k", Has<SDayEndClosed>() && Has<SIsDayTime>() && !Has<SIsNightTime>() && Day() == day, "step=" + DayEndMode.LastStep);
-		Check("on.time-frozen-no-customers", Mathf.Approximately(t0.TimeOfDayUnbounded, t1.TimeOfDayUnbounded) && Count<CCustomerGroup>() == 0 && t1.TimeOfDay >= 0.99f, t0.TimeOfDayUnbounded + " -> " + t1.TimeOfDayUnbounded + " groups=" + Count<CCustomerGroup>());
+		Check("on.time-frozen-no-customers", Mathf.Approximately(t0.TimeOfDayUnbounded, t1.TimeOfDayUnbounded) && Count<CCustomerGroup>() == 0 && Exists(late) && t1.TimeOfDay >= 0.99f, t0.TimeOfDayUnbounded + " -> " + t1.TimeOfDayUnbounded + " groups=" + Count<CCustomerGroup>() + " late customer still scheduled=" + Exists(late));
+		Destroy(late);
 		Check("on.no-prep-yet", !CraneHost.Preparation && !GameInfo.IsPreparationTime && CraneHost.AutoEntered == autoCrane, "prep=" + CraneHost.Preparation + " auto=" + (CraneHost.AutoEntered - autoCrane));
 		// The banner: vanilla's start-day view, active, with the closed texts.
 		StartDayWarningView view = Views().FirstOrDefault(v => DayEndBanner.IsClosed(v));
@@ -194,6 +236,12 @@ public static class DayEndSelfTest
 		yield return WaitUntil(() => Has<CPopupEndDayData>(), 3f);
 		Check("on.vanilla-end-of-day-popup", Has<CPopupEndDayData>(), "popups=" + Count<CPopup>());
 		Check("on.closed-state-gone", !Has<SDayEndClosed>() && !Has<SDayEndReleased>());
+		// The gone banner's late answers do not stay in vanilla's answer list.
+		yield return Wait(1.5f);
+		ViewIdentifier closedId = DayEndViewSystem.LastClosedView;
+		List<KeyValuePair<ViewIdentifier, StartDayWarningView.ResponseData>> answers = DayEndViewSystem.VanillaAnswers(GameWorld);
+		int stale = answers == null ? -1 : answers.Count(a => a.Key == closedId);
+		Check("on.no-late-answers-left", !closedId.IsNullEntity && stale == 0, "view=" + closedId.Identifier + " left=" + stale + " vanilla list=" + (answers?.Count ?? -1) + " late removed=" + DayEndViewSystem.LateAnswersRemoved);
 		yield return WaitUntil(() => Views().Any(v => v.gameObject.activeInHierarchy && !DayEndBanner.IsClosed(v)), 3f);
 		StartDayWarningView nightView = Views().FirstOrDefault(v => v.gameObject.activeInHierarchy && !DayEndBanner.IsClosed(v));
 		string nightTitle = nightView != null ? DayEndBanner.TitleText(nightView)?.text : null;
@@ -208,7 +256,8 @@ public static class DayEndSelfTest
 
 	private static IEnumerator DayHotToggle()
 	{
-		DayEndMode.TestOverride = true;
+		bool real = SetRealOption(true);
+		Check("hot.option-on-read-live", real ? DayEndMode.LocalOption && DayEndMode.Enabled : DayEndMode.Enabled, "real option=" + real + " local=" + DayEndMode.LocalOption);
 		yield return StartDay("hot");
 		if (!Has<SIsDayTime>())
 		{
@@ -221,7 +270,9 @@ public static class DayEndSelfTest
 		yield return WaitUntil(() => DayEndMode.Entered > entered || Has<SIsNightTime>(), 15f);
 		yield return Wait(1f);
 		Check("hot.closed", Has<SDayEndClosed>() && !Has<SIsNightTime>());
-		DayEndMode.TestOverride = false;
+		// Switched off like in the options menu (the stored PreferenceSystem value).
+		SetRealOption(false);
+		Check("hot.option-off-read-live", !DayEndMode.Enabled && (!real || !DayEndMode.LocalOption), "real option=" + real + " local=" + DayEndMode.LocalOption);
 		float t = Time.realtimeSinceStartup;
 		yield return WaitUntil(() => Has<SIsNightTime>(), 3f);
 		Check("hot.off-ends-day-at-once", Has<SIsNightTime>() && !Has<SDayEndClosed>() && DayEndMode.Dropped == dropped + 1, "after " + (Time.realtimeSinceStartup - t).ToString("0.00") + " s dropped=" + (DayEndMode.Dropped - dropped));
@@ -234,7 +285,7 @@ public static class DayEndSelfTest
 
 	private static IEnumerator DayOff()
 	{
-		DayEndMode.TestOverride = false;
+		SetRealOption(false);
 		yield return StartDay("off");
 		if (!Has<SIsDayTime>())
 		{
@@ -276,8 +327,9 @@ public static class DayEndSelfTest
 	}
 
 	/// <summary>Removes the day's scheduled customers, then moves the timer just before closing time.</summary>
-	private static IEnumerator ToClosingTime()
+	private static IEnumerator ToClosingTime(float at = 0.995f)
 	{
+		RememberCustomerType();
 		int removed = 0;
 		for (int i = 0; i < 3; i++)
 		{
@@ -291,11 +343,89 @@ public static class DayEndSelfTest
 			RemoveCustomers();
 		}
 		STime time = Get<STime>();
-		time.TimeOfDayUnbounded = 0.995f;
-		time.TimeOfDay = 0.995f;
-		time.SecondsSinceDayBegan = 0.995f * time.DayLength;
+		time.TimeOfDayUnbounded = at;
+		time.TimeOfDay = at;
+		time.SecondsSinceDayBegan = at * time.DayLength;
 		Put(time);
 		SelfTest.Line("INFO closing time: scheduled customers removed=" + removed + " day length=" + time.DayLength);
+	}
+
+	/// <summary>Customer type of the day's schedule (for <see cref="Schedule"/>).</summary>
+	private static int CustomerTypeId;
+
+	private static void RememberCustomerType()
+	{
+		try
+		{
+			EntityManager em = GameWorld.EntityManager;
+			using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CScheduledCustomer>(), ComponentType.ReadOnly<CCustomerType>());
+			using NativeArray<CCustomerType> types = q.ToComponentDataArray<CCustomerType>(Allocator.Temp);
+			foreach (CCustomerType t in types)
+			{
+				if (GameData.Main.TryGet<CustomerType>(t.Type, out CustomerType _))
+				{
+					CustomerTypeId = t.Type;
+					return;
+				}
+			}
+			if (CustomerTypeId == 0)
+			{
+				CustomerTypeId = GameData.Main.Get<CustomerType>().FirstOrDefault()?.ID ?? 0;
+			}
+		}
+		catch (Exception ex)
+		{
+			SelfTest.Line("INFO customer type lookup failed: " + ex.Message);
+		}
+	}
+
+	/// <summary>Schedules one customer (group of 1) like vanilla's schedule does; vanilla spawns it once the clock passes it.</summary>
+	private static Entity Schedule(float timeOfDay)
+	{
+		EntityManager em = GameWorld.EntityManager;
+		Entity e = em.CreateEntity(typeof(CScheduledCustomer), typeof(CCustomerType));
+		em.SetComponentData(e, new CScheduledCustomer
+		{
+			GroupSize = 1,
+			TimeOfDay = timeOfDay
+		});
+		em.SetComponentData(e, new CCustomerType
+		{
+			Type = CustomerTypeId
+		});
+		return e;
+	}
+
+	private static bool Exists(Entity e)
+	{
+		try
+		{
+			return GameWorld.EntityManager.Exists(e);
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	private static void Destroy(Entity e)
+	{
+		if (Exists(e))
+		{
+			GameWorld.EntityManager.DestroyEntity(e);
+		}
+	}
+
+	private static float TimeNow()
+	{
+		try
+		{
+			return Get<STime>().TimeOfDayUnbounded;
+		}
+		catch
+		{
+			return -1f;
+		}
 	}
 
 	private static void RemoveCustomers()

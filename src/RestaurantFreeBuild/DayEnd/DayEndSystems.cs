@@ -185,28 +185,57 @@ public class DayEndHoldSystem : RestaurantSystem, IModSystem
 /// <see cref="DayEndRules.ClosedMarker"/> so <see cref="DayEndBanner"/> shows the closed texts.
 /// The view's answers arrive at vanilla's <c>UpdateView</c> (the only handler of that answer type);
 /// vanilla only reads answers of its own entities, the ones of the closed banner are taken from its
-/// list here.
+/// list here. After the closed banner is gone its view keeps answering until its destruction reaches it
+/// (in multiplayer for a client's latency); those late answers are taken out for
+/// <see cref="RetireSeconds"/> so vanilla's list never keeps them (vanilla only clears its own ids).
+/// Always updates: the clean-up must run on the frames after the closed entity is gone.
 /// </summary>
+[AlwaysUpdateSystem]
 public class DayEndViewSystem : IncrementalViewSystemBase<StartDayWarningView.ViewData>, IModSystem
 {
+	/// <summary>How long late answers of a gone closed banner are removed (real seconds).</summary>
+	public const float RetireSeconds = 10f;
+
 	private EntityQuery Views;
 
 	private EntityQuery HoldingSomething;
 
+	private EntityQuery VanillaWarnings;
+
 	private HashSet<int> ClearReady = new HashSet<int>();
+
+	/// <summary>Closed banners' view ids served by this system -> last real time they were live.</summary>
+	private readonly Dictionary<ViewIdentifier, float> Served = new Dictionary<ViewIdentifier, float>();
+
+	private readonly List<ViewIdentifier> Retire = new List<ViewIdentifier>();
 
 	private static FieldInfo UpdatesField;
 
 	private static bool UpdatesBroken;
+
+	/// <summary>Self-test: view id of the last closed banner, and late answers removed after it was gone.</summary>
+	public static ViewIdentifier LastClosedView;
+
+	public static int LateAnswersRemoved;
 
 	protected override void Initialise()
 	{
 		base.Initialise();
 		Views = GetEntityQuery(typeof(SDayEndClosed), typeof(CLinkedView), typeof(CCapturedUserInput));
 		HoldingSomething = GetEntityQuery(typeof(CHeldAppliance), typeof(CHeldBy));
+		VanillaWarnings = GetEntityQuery(typeof(SStartDayWarnings), typeof(CLinkedView));
 	}
 
 	protected override void OnUpdate()
+	{
+		if (Views.IsEmpty && HoldingSomething.IsEmpty && Served.Count == 0)
+		{
+			return;
+		}
+		UpdateClosed();
+	}
+
+	private void UpdateClosed()
 	{
 		HashSet<int> clear = new HashSet<int>();
 		using (NativeArray<CHeldBy> held = HoldingSomething.ToComponentDataArray<CHeldBy>(Allocator.Temp))
@@ -224,11 +253,14 @@ public class DayEndViewSystem : IncrementalViewSystemBase<StartDayWarningView.Vi
 			ClearReady = clear;
 		}
 		bool release = false;
+		float now = UnityEngine.Time.realtimeSinceStartup;
 		using (NativeArray<Entity> entities = Views.ToEntityArray(Allocator.Temp))
 		{
 			foreach (Entity e in entities)
 			{
 				CLinkedView linked = base.EntityManager.GetComponentData<CLinkedView>(e);
+				Served[linked.Identifier] = now;
+				LastClosedView = linked.Identifier;
 				DynamicBuffer<CCapturedUserInput> captured = base.EntityManager.GetBuffer<CCapturedUserInput>(e);
 				List<PlayerInputData> inputs = base.EntityManager.GatherInputs(captured);
 				SendUpdate(linked.Identifier, new StartDayWarningView.ViewData
@@ -253,22 +285,98 @@ public class DayEndViewSystem : IncrementalViewSystemBase<StartDayWarningView.Vi
 		{
 			(DayEndHoldSystem.Current ?? base.World.GetExistingSystem<DayEndHoldSystem>())?.Release();
 		}
+		RemoveLateAnswers(now);
+	}
+
+	/// <summary>
+	/// Late answers of closed banners that are gone (released, dropped, night began): removed from vanilla's
+	/// list for <see cref="RetireSeconds"/>. View ids only grow, so a gone id is never vanilla's own; the
+	/// ids of vanilla's live start-day entities are skipped anyway.
+	/// </summary>
+	private void RemoveLateAnswers(float now)
+	{
+		if (Served.Count == 0)
+		{
+			return;
+		}
+		HashSet<ViewIdentifier> live = new HashSet<ViewIdentifier>();
+		using (NativeArray<CLinkedView> linked = Views.ToComponentDataArray<CLinkedView>(Allocator.Temp))
+		{
+			foreach (CLinkedView l in linked)
+			{
+				live.Add(l.Identifier);
+			}
+		}
+		using (NativeArray<CLinkedView> linked = VanillaWarnings.ToComponentDataArray<CLinkedView>(Allocator.Temp))
+		{
+			foreach (CLinkedView l in linked)
+			{
+				live.Add(l.Identifier);
+			}
+		}
+		Retire.Clear();
+		foreach (KeyValuePair<ViewIdentifier, float> s in Served)
+		{
+			if (live.Contains(s.Key))
+			{
+				continue;
+			}
+			LateAnswersRemoved += RemoveAnswers(s.Key, out _);
+			if (now - s.Value > RetireSeconds)
+			{
+				Retire.Add(s.Key);
+			}
+		}
+		foreach (ViewIdentifier id in Retire)
+		{
+			Served.Remove(id);
+		}
 	}
 
 	/// <summary>Takes the closed banner's answers out of vanilla's answer list (last one wins, as in vanilla).</summary>
 	private bool TakeAnswer(ViewIdentifier id, out bool complete)
 	{
+		return RemoveAnswers(id, out complete) > 0;
+	}
+
+	/// <summary>Removes every answer of a view from vanilla's list; <paramref name="complete"/> = the last one's IsComplete.</summary>
+	private int RemoveAnswers(ViewIdentifier id, out bool complete)
+	{
 		complete = false;
-		if (UpdatesBroken)
+		List<KeyValuePair<ViewIdentifier, StartDayWarningView.ResponseData>> updates = VanillaAnswers(base.World);
+		if (updates == null)
 		{
-			return false;
+			return 0;
+		}
+		int removed = 0;
+		for (int i = updates.Count - 1; i >= 0; i--)
+		{
+			if (updates[i].Key == id)
+			{
+				if (removed == 0)
+				{
+					complete = updates[i].Value.IsComplete;
+				}
+				updates.RemoveAt(i);
+				removed++;
+			}
+		}
+		return removed;
+	}
+
+	/// <summary>Answers of vanilla's <c>StartDayWarningView.UpdateView</c> (its protected list), null when unreadable.</summary>
+	public static List<KeyValuePair<ViewIdentifier, StartDayWarningView.ResponseData>> VanillaAnswers(World world)
+	{
+		if (UpdatesBroken || world == null)
+		{
+			return null;
 		}
 		try
 		{
-			StartDayWarningView.UpdateView vanilla = base.World.GetExistingSystem<StartDayWarningView.UpdateView>();
+			StartDayWarningView.UpdateView vanilla = world.GetExistingSystem<StartDayWarningView.UpdateView>();
 			if (vanilla == null)
 			{
-				return false;
+				return null;
 			}
 			if (UpdatesField == null)
 			{
@@ -278,27 +386,14 @@ public class DayEndViewSystem : IncrementalViewSystemBase<StartDayWarningView.Vi
 			{
 				throw new MissingFieldException("ResponsiveViewSystemBase.Updates");
 			}
-			bool found = false;
-			for (int i = updates.Count - 1; i >= 0; i--)
-			{
-				if (updates[i].Key == id)
-				{
-					if (!found)
-					{
-						complete = updates[i].Value.IsComplete;
-						found = true;
-					}
-					updates.RemoveAt(i);
-				}
-			}
-			return found;
+			return updates;
 		}
 		catch (Exception ex)
 		{
 			UpdatesBroken = true;
 			Debug.LogError("[FreeBuild] Day end: cannot read the ready answers, the closed state ends at once: " + ex.Message);
 			DayEndMode.AnswersBroken = true;
-			return false;
+			return null;
 		}
 	}
 }
