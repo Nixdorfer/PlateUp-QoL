@@ -1340,7 +1340,11 @@ public sealed class PointerSelfTest
 
 	internal static IEnumerator Teleport(PlayerView view, Vector2Int t)
 	{
-		Vector3 p = new Vector3(t.x, 0f, t.y);
+		return Teleport(view, new Vector3(t.x, 0f, t.y));
+	}
+
+	internal static IEnumerator Teleport(PlayerView view, Vector3 p)
+	{
 		PlayerMovementComponent movement = LocalPlayers.Movement(view);
 		Rigidbody body = FacingPatch.Body(movement);
 		Transform root = FacingPatch.Root(movement);

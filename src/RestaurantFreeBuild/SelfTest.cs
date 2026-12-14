@@ -1259,8 +1259,10 @@ public class SelfTestRunner : MonoBehaviour
 		yield return pointerTest.Run();
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
-		yield return Crane.CraneSelfTest.Run();
+		// Before build mode: the build mode phase hands its exact state (crane position) to the quick camera
+		// phase, so nothing may run in between.
 		yield return new ItemSwap.ItemSwapSelfTest().Run();
+		yield return Crane.CraneSelfTest.Run();
 		yield return Crane.CraneSelfTest.QuickTransitions();
 		// Plays three short days, ends at night (preparation).
 		yield return DayEnd.DayEndSelfTest.Run();

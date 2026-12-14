@@ -137,6 +137,11 @@ internal sealed class ItemSwapSelfTest
 		PlayerId = LocalPlayers.PlayerId(View);
 		Chef = PlayerEntity();
 		ItemQuery = Em.CreateEntityQuery(typeof(CItem));
+		HashSet<Entity> itemsAtStart;
+		using (NativeArray<Entity> startItems = ItemQuery.ToEntityArray(Allocator.Temp))
+		{
+			itemsAtStart = new HashSet<Entity>(startItems);
+		}
 		Dump();
 		Check("system-registered", W.GetExistingSystem<ItemSwapSystem>() != null);
 		Check("option-default-on", ItemSwapRules.DefaultOn && PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey), "registered default=" + PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey) + " current=" + ItemSwapSettings.LocalEnabled);
@@ -156,7 +161,7 @@ internal sealed class ItemSwapSelfTest
 		PointerInteractionSystem.TestNoFeedback = true;
 		// Later phases (quick camera changes walk the chef from where they find it) must see the chef where
 		// this phase found it, with empty hands.
-		Vector2Int startTile = Tile(LocalPlayers.Position(View));
+		Vector3 startPos = LocalPlayers.Position(View);
 		try
 		{
 			yield return new WaitForSecondsRealtime(0.5f);
@@ -203,9 +208,23 @@ internal sealed class ItemSwapSelfTest
 				Em.DestroyEntity(left);
 			}
 		}
-		yield return PointerSelfTest.Teleport(View, startTile);
+		yield return PointerSelfTest.Teleport(View, startPos);
 		yield return new WaitForSecondsRealtime(0.3f);
-		Info("chef back at " + Tile(LocalPlayers.Position(View)) + " (phase start " + startTile + "), hand emptied=" + (left != Entity.Null));
+		// Later phases must not inherit test items (e.g. ones stored in a destroyed test appliance).
+		int leftover = 0;
+		using (NativeArray<Entity> now = ItemQuery.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in now)
+			{
+				if (!itemsAtStart.Contains(e) && Em.Exists(e))
+				{
+					Em.DestroyEntity(e);
+					leftover++;
+				}
+			}
+		}
+		Check("cleanup.items-as-before", ItemCount() == itemsAtStart.Count, "items at start=" + itemsAtStart.Count + " now=" + ItemCount() + " leftover test items destroyed=" + leftover);
+		Info("chef back " + Vector3.Distance(LocalPlayers.Position(View), startPos).ToString("0.00") + " m from where the phase found it, hand emptied=" + (left != Entity.Null));
 		if (wasBuildMode)
 		{
 			yield return Crane.CraneSelfTest.ReturnToBuildMode();
