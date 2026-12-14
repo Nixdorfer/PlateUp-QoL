@@ -134,7 +134,7 @@ internal static class UpgradeChoicePatch
 
 	private static void Postfix(Swap __state)
 	{
-		if (__state.Appliance == null || _system == null)
+		if (!DesksModule.Active || __state.Appliance == null || _system == null)
 		{
 			return;
 		}
@@ -157,6 +157,7 @@ internal static class UpgradeChoicePatch
 		}
 	}
 
+	[global::PlateUpQoL.Core.QolGateExempt("Safety: puts back the GameData upgrade/enchantment list the prefix swapped; no-op when the prefix did nothing (module off).")]
 	private static Exception Finalizer(Exception __exception, Swap __state)
 	{
 		Restore(ref __state);

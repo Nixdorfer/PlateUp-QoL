@@ -9,6 +9,7 @@ namespace PlateUpQoL.Builder;
 [HarmonyPatch(typeof(LayoutBuilder), "BuildFloor")]
 public static class FloorRenderPatch
 {
+	[global::PlateUpQoL.Core.QolGateExempt("Save-data compat: only acts on tiles carrying this module's floor markers; no-op on vanilla layouts.")]
 	public static void Prefix(LayoutBuilder __instance, LayoutPosition __0, ref Room __1)
 	{
 		if (!__instance.Blueprint.Features.Any((Feature f) => Floors.Marker(f) && f.Tile1 == __0))

@@ -33,11 +33,11 @@ public struct SCardsManagerChannel : IComponentData, IModComponent
 
 internal static class CardsNet
 {
-	internal const string Key = "PlateUpQoL.Cards.Channel.v1";
+	internal const string Key = global::PlateUpQoL.Core.Net.QolChannels.CardsKey;
 
 	internal const float ReplyTimeout = 15f;
 
-	internal static readonly ViewType ChannelViewType = (ViewType)CardsChannelCodec.StableId(Key);
+	internal static readonly ViewType ChannelViewType = (ViewType)global::PlateUpQoL.Core.Net.QolChannels.Cards;
 
 	/// <summary>Random per game instance; identifies this player as the sender of requests.</summary>
 	internal static readonly string LocalSender = Guid.NewGuid().ToString("N").Substring(0, 12);
@@ -375,6 +375,7 @@ internal static class CardsChannelPrefabPatch
 	private static GameObject _prefab;
 
 	[HarmonyPrefix]
+	[global::PlateUpQoL.Core.QolGateExempt("Network compat: only supplies the prefab for this mod's own channel ViewType (vanilla has none for it); no-op for every vanilla ViewType.")]
 	private static bool Prefix(ViewType view_type, ref GameObject __result)
 	{
 		if (view_type != CardsNet.ChannelViewType)

@@ -43,6 +43,7 @@ internal class PlayerUpdatePatch
 	[HarmonyPrefix]
 	public static void Prefix(PlayerView __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!IsMyPlayer(__instance))
 		{
 			return;

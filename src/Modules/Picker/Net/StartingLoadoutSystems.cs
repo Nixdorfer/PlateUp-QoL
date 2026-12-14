@@ -168,6 +168,7 @@ internal static class BookingDeskTilePatch
 
 	private static void Postfix(ProvideStartingEnvelopes __instance, ref int placed_tile, List<Vector3> floor_tiles, ref Vector3 candidate, ref bool __result)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (_searching || !__result)
 		{
 			return;

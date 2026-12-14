@@ -320,6 +320,7 @@ internal static class CreateShopRequestsPatch
 	[HarmonyPostfix]
 	private static void Postfix(CreateShopRequests __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		try
 		{
 			if (_queryWorld != __instance.World || !_queryWorld.IsCreated)
@@ -342,6 +343,7 @@ internal static class CreateShopRequestsPatch
 	[HarmonyPrefix]
 	private static bool Prefix(CreateShopRequests __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return true;
 		try
 		{
 			return !FreeBuyShop.ShouldSuppress(__instance.EntityManager);

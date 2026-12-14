@@ -77,7 +77,7 @@ public static class CraneFeature
 		}
 		Initialized = true;
 		Harmony harmony = new Harmony(HarmonyId);
-		Patch(harmony, "CreateCraneExplainer.OnUpdate", () => AccessTools.DeclaredMethod(typeof(CreateCraneExplainer), "OnUpdate"), prefix: Method(nameof(SkipExplainer)));
+		Patch(harmony, "CreateCraneExplainer.OnUpdate", () => AccessTools.DeclaredMethod(typeof(CreateCraneExplainer), "OnUpdate"), prefix: Method(nameof(SkipExplainerPrefix)));
 		Patch(harmony, "ActivateCraneModeViaPing.OnUpdate", () => AccessTools.DeclaredMethod(typeof(ActivateCraneModeViaPing), "OnUpdate"), prefix: Method(nameof(HoldPrefix)), postfix: Method(nameof(HoldPostfix)));
 		Patch(harmony, "PlayerCraneMovementComponent.UpdateMovement", () => AccessTools.DeclaredMethod(typeof(PlayerCraneMovementComponent), nameof(PlayerCraneMovementComponent.UpdateMovement)), prefix: Method(nameof(CraneMovementPrefix)));
 		Patch(harmony, "StartDayWarningView.UpdateData", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "UpdateData", new Type[1] { typeof(StartDayWarningView.ViewData) }), prefix: Method(nameof(ReadyPrefix)), postfix: Method(nameof(ReadyPostfix)));
@@ -117,8 +117,9 @@ public static class CraneFeature
 	/// <summary>Counts skipped explainer updates (self-test: the excavator is never created).</summary>
 	public static int ExplainerSkips;
 
-	public static bool SkipExplainer()
+	public static bool SkipExplainerPrefix()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		ExplainerSkips++;
 		return false;
 	}
@@ -148,6 +149,7 @@ public static class CraneFeature
 	public static void HoldPrefix(ComponentSystemBase __instance, out HashSet<Entity> __state)
 	{
 		__state = null;
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		try
 		{
 			EntityManager em = __instance.EntityManager;
@@ -190,6 +192,7 @@ public static class CraneFeature
 	/// </summary>
 	public static void HoldPostfix(ActivateCraneModeViaPing __instance, HashSet<Entity> __state)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (__state == null || HoldRefsBroken)
 		{
 			return;
@@ -242,6 +245,7 @@ public static class CraneFeature
 	/// </summary>
 	public static bool CraneMovementPrefix(PlayerCraneMovementComponent __instance, bool is_my_player, int player_id, ref CInputData inputs)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		if (!is_my_player)
 		{
 			// Someone else's keyboard crane: their WASD pans their camera; vanilla would push this copy
@@ -299,6 +303,7 @@ public static class CraneFeature
 	public static void ReadyPrefix(StartDayWarningView __instance, StartDayWarningView.ViewData view_data, out List<int> __state)
 	{
 		__state = null;
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		try
 		{
 			LastView = __instance;
@@ -326,6 +331,7 @@ public static class CraneFeature
 
 	public static void ReadyPostfix(StartDayWarningView __instance, StartDayWarningView.ViewData view_data, List<int> __state)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (__state == null || __state.Count == 0 || view_data.Inputs == null)
 		{
 			return;
@@ -379,6 +385,7 @@ public static class CraneFeature
 	/// </summary>
 	public static void WarningTextPostfix(StartDayWarningView __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (WarningRefsBroken)
 		{
 			return;
@@ -424,6 +431,7 @@ public static class CraneFeature
 	/// </summary>
 	public static void WarningsPostfix(ComponentSystemBase __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (WarningsBroken || !ReadyInBuildMode)
 		{
 			return;
@@ -506,6 +514,7 @@ public static class CraneFeature
 	/// </summary>
 	public static bool DayStartPrefix(ComponentSystemBase __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		if (DayStartBroken)
 		{
 			return true;

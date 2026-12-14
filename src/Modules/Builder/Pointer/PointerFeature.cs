@@ -57,11 +57,13 @@ public static class PointerFeature
 
 	public static void AttemptInteractionPrefix(AttemptInteraction __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		PointerInteractionSystem.BeforeAttemptInteraction(__instance);
 	}
 
 	public static void AttemptInteractionPostfix(AttemptInteraction __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		PointerInteractionSystem.AfterAttemptInteraction(__instance);
 	}
 

@@ -628,6 +628,7 @@ internal static class FullWorldPersistencePatch
 {
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(FullWorldSaveSystem), nameof(FullWorldSaveSystem.Load))]
+	[global::PlateUpQoL.Core.QolGateExempt("Bookkeeping only: counts full world loads (free-buy reload detection stays right if the module is switched on later).")]
 	private static void AfterLoad(bool __result)
 	{
 		if (__result)
@@ -638,6 +639,7 @@ internal static class FullWorldPersistencePatch
 
 	[HarmonyPostfix]
 	[HarmonyPatch(typeof(FullWorldSaveSystem), nameof(FullWorldSaveSystem.Save))]
+	[global::PlateUpQoL.Core.QolGateExempt("Bookkeeping only: counts full world saves (free-buy reload detection stays right if the module is switched on later).")]
 	private static void AfterSave(bool __result)
 	{
 		if (__result)

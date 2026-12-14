@@ -15,6 +15,7 @@ internal static class ActiveCardsMenu_Patch
 	[HarmonyPriority(0)]
 	private static void RegisterCurrentCardsMenu(Dictionary<Type, Menu<MenuAction>> ___Menus, Transform ___ButtonContainer, ModuleList ___ModuleList)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		if (___Menus.TryGetValue(typeof(CardListMenu), out var value) && CanReplaceMenu(GameInfo.CurrentScene, value?.GetType()))
 		{
 			___Menus[typeof(CardListMenu)] = new CardsModalLauncherMenu(___ButtonContainer, ___ModuleList, CardsModal.CategoryRun);
