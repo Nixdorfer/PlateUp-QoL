@@ -20,25 +20,27 @@ public static class UiBlockers
 	/// <summary>Extra hooks; PointerFeature adds FreeBuild's <c>EditMode.CapturesMouse</c> (edit mode open or pointer over its HUD).</summary>
 	public static readonly List<Func<bool>> Extra = new List<Func<bool>>();
 
-	/// <summary>(type full name, static bool property or field) of known modal flags, checked by reflection.</summary>
+	/// <summary>
+	/// Other mods' modal flags still found by reflection (fail-safe when absent). The QoL windows (F1 and the
+	/// F5 / F6 / F7 windows and blockers) are asked directly in <see cref="QolWindowsOpen"/>.
+	/// </summary>
 	private static readonly (string type, string member)[] KnownFlags = new(string, string)[]
 	{
-		("PlateUpQoL.Picker.ApplianceGUI", "IsOpen"),
-		("PlateUpQoL.Picker.ApplianceGUI", "IsSearchFocused"),
-		("PlateUpQoL.Picker.PickerModule", "ShowMenu"),
-		("PlateUpQoL.Picker.InputBlocker", "IsBlocking"),
-		("PlateUpQoL.Cards.CardsModal", "IsOpen"),
-		// Internal: true while the F7 window is open and for a couple of frames after it closed, so the
-		// key that closed it (Esc) is not seen as a second action by FreeBuild in the same frame.
-		("PlateUpQoL.Cards.CardsInputBlocker", "IsBlocking"),
-		("PlateUpQoL.Cards.CardBrowserView", "IsOpen"),
-		("PlateUpQoL.Cards.CardsManagerController", "IsOpen"),
-		("PlateUpQoL.Cards.CardsManagerController", "IsBrowserOpen"),
-		("PlateUpQoL.Cards.CardsModule", "IsBrowserOpen"),
-		("PlateUpQoL.Cards.CardsModule", "IsOpen"),
 		// FriendOS (Workshop 3833117255): its in-game desktop window (F10) with text fields.
 		("FriendOS.FriendOSView", "IsOpen")
 	};
+
+	/// <summary>
+	/// Any QoL window: the Core window stack (F1 and every window registered with it), its input blocker,
+	/// and the module blockers, which also stay true for a couple of frames after their window closed, so
+	/// the key that closed it (Esc) is not seen as a second action by the builder in the same frame.
+	/// </summary>
+	public static bool QolWindowsOpen()
+	{
+		return global::PlateUpQoL.Core.UI.QolWindowStack.AnyOpen || global::PlateUpQoL.Core.UI.QolInputBlocker.IsBlocking
+			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking
+			|| global::PlateUpQoL.Desks.UI.DeskInputBlocker.IsBlocking;
+	}
 
 	private static List<Func<bool>> Resolved;
 
@@ -212,6 +214,10 @@ public static class UiBlockers
 	/// <summary>Other mods' public static "open" flags (reflection, absent mods are skipped).</summary>
 	public static bool ForeignFlagSet()
 	{
+		if (QolWindowsOpen())
+		{
+			return true;
+		}
 		if (Resolved == null || Time.realtimeSinceStartup >= NextResolve)
 		{
 			Resolve();

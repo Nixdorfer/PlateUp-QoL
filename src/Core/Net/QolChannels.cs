@@ -15,18 +15,24 @@ public static class QolChannels
 
 	public const string CardsKey = "PlateUpQoL.Cards.Channel.v1";
 
+	/// <summary>Core channel: settings sync (cfg.*), see Core/Settings/Net/CoreChannel.</summary>
+	public const string CoreKey = "PlateUpQoL.Core.Channel.v1";
+
 	public static readonly int Builder = StableId(BuilderKey);
 
 	public static readonly int Picker = StableId(PickerKey);
 
 	public static readonly int Cards = StableId(CardsKey);
 
+	public static readonly int Core = StableId(CoreKey);
+
 	/// <summary>Every custom view id of the mod: (module id, channel key, view id). Ids must be distinct.</summary>
-	public static readonly IReadOnlyList<(string Module, string Key, int Id)> All = new (string, string, int)[3]
+	public static readonly IReadOnlyList<(string Module, string Key, int Id)> All = new (string, string, int)[4]
 	{
 		(ModuleIds.Builder, BuilderKey, Builder),
 		(ModuleIds.Picker, PickerKey, Picker),
-		(ModuleIds.Cards, CardsKey, Cards)
+		(ModuleIds.Cards, CardsKey, Cards),
+		("core", CoreKey, Core)
 	};
 
 	public static int StableId(string s)

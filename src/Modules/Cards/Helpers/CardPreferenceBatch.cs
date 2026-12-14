@@ -4,22 +4,18 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using KitchenData;
-using PreferenceSystem;
-using PreferenceSystem.Preferences;
 
 namespace PlateUpQoL.Cards.Helpers;
 
 internal static class CardPreferenceBatch
 {
-	private static readonly FieldInfo BackingManagerField = typeof(PreferenceSystemManager).GetField("_prefManager", BindingFlags.Instance | BindingFlags.NonPublic);
-
 	internal static int Set(IEnumerable<Unlock> cards, bool autoAdd, bool value)
 	{
 		if (cards == null)
 		{
 			throw new ArgumentNullException("cards");
 		}
-		PreferenceSystemManager manager = CardsModule.PrefManager;
+		CardsPrefs manager = CardsModule.PrefManager;
 		if (manager == null)
 		{
 			throw new InvalidOperationException(CMText.Choose("Card settings are not ready yet.", "卡片设置尚未就绪。"));
@@ -41,16 +37,15 @@ internal static class CardPreferenceBatch
 				dictionary.Add(key, value2);
 			}
 		}
-		if (TryCreateBackingAccess(manager, dictionary.Keys, out var setValue, out var save))
+		using (manager.Batch())
 		{
-			return ApplyChanges(dictionary, value, setValue, save);
+			return ApplyChanges(dictionary, value, delegate(string key2, bool chosen)
+			{
+				manager.Set(key2, chosen);
+			}, delegate
+			{
+			});
 		}
-		return ApplyChanges(dictionary, value, delegate(string key2, bool chosen)
-		{
-			manager.Set(key2, chosen);
-		}, delegate
-		{
-		});
 	}
 
 	internal static string GetKey(int cardID, bool autoAdd)
@@ -58,62 +53,7 @@ internal static class CardPreferenceBatch
 		return cardID.ToString(CultureInfo.InvariantCulture) + (autoAdd ? "_AutoAdd" : string.Empty);
 	}
 
-	private static bool TryCreateBackingAccess(PreferenceSystemManager manager, IEnumerable<string> keys, out Action<string, bool> setValue, out Action save)
-	{
-		setValue = null;
-		save = null;
-		try
-		{
-			return CreateBackingAccess(manager, keys, out setValue, out save);
-		}
-		catch (MissingMethodException)
-		{
-			return false;
-		}
-		catch (TypeLoadException)
-		{
-			return false;
-		}
-		catch (MemberAccessException)
-		{
-			return false;
-		}
-		catch (ArgumentException)
-		{
-			return false;
-		}
-	}
 
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static bool CreateBackingAccess(PreferenceSystemManager manager, IEnumerable<string> keys, out Action<string, bool> setValue, out Action save)
-	{
-		setValue = null;
-		save = null;
-		if (!(BackingManagerField?.GetValue(manager) is PreferenceManager preferenceManager))
-		{
-			return false;
-		}
-		Dictionary<string, PreferenceBool> preferences = new Dictionary<string, PreferenceBool>(StringComparer.Ordinal);
-		foreach (string key in keys)
-		{
-			if (!preferenceManager.HasPreference<PreferenceBool>(key))
-			{
-				return false;
-			}
-			PreferenceBool preference = preferenceManager.GetPreference<PreferenceBool>(key);
-			if (preference == null)
-			{
-				return false;
-			}
-			preferences.Add(key, preference);
-		}
-		setValue = delegate(string key, bool chosen)
-		{
-			preferences[key].Set(chosen);
-		};
-		save = preferenceManager.Save;
-		return true;
-	}
 
 	internal static int ApplyChanges(IDictionary<string, bool> previous, bool value, Action<string, bool> setValue, Action save)
 	{

@@ -8,8 +8,6 @@ using KitchenData;
 using KitchenLib;
 using KitchenLib.Event;
 using KitchenMods;
-using PreferenceSystem;
-using PreferenceSystem.Event;
 using UnityEngine;
 
 namespace PlateUpQoL.Cards;
@@ -64,7 +62,7 @@ internal static class CardsModule
 	/// <summary>Increments whenever card preferences change, so cached presentation (auto-add states, the cards window) refreshes.</summary>
 	internal static int SettingsRevision { get; private set; }
 
-	internal static PreferenceSystemManager PrefManager;
+	internal static CardsPrefs PrefManager;
 
 	internal static bool BlacklistModeEnabled
 	{
@@ -172,38 +170,24 @@ internal static class CardsModule
 		});
 	}
 
+	/// <summary>
+	/// The card settings now live in the Core settings (F1 → Cards) and cards.json (<see cref="CardsPrefs"/>); the
+	/// PreferenceSystem pause / main menu pages are gone. Registers the per-card defaults from game data.
+	/// </summary>
 	private static void RegisterPreferences()
 	{
-		PrefManager = new PreferenceSystemManager("IcedMilo.PlateUp.CardsManager", CMText.Get("modal.title"));
-		PrefManager.AddProperty("Mode", 1).AddProperty("ResetMode", 0).AddProperty("CardGroupsEnabled", "ALL")
-			.AddProperty("CardDayInterval", -1)
-			.AddProperty("AddRemoveValidityCheck", initialValue: true)
-			.AddProperty("EnableDisableHoldDuration", 1.5f)
-			.AddProperty("AddRemoveHoldDuration", 3f)
-			.AddProperty("AutoAddHoldDuration", 3f)
-			.AddProperty("dishCardsGrouping", 0)
-			.AddProperty("Language", "auto")
-			.AddProperty("Favourites", string.Empty);
-		AddProperties();
-		PrefManager.AddSelfRegisteredSubmenu<CardsManagerSettingsMenu>(CMText.Get("settings"));
-		PrefManager.RegisterMenu(PreferenceSystemManager.MenuType.PauseMenu);
-		Type rootKey = typeof(PreferenceSystemManager).GetField("_topLevelTypeKey", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(PrefManager) as Type;
-		if (rootKey == null)
+		if (PrefManager == null)
 		{
-			LogWarning("PreferenceSystem root key changed; using the Cards Manager settings bridge.");
-		}
-		EventHandler<PreferenceSystem.Event.PreferenceMenu_CreateSubmenusArgs<MenuAction>> b = delegate(object _, PreferenceSystem.Event.PreferenceMenu_CreateSubmenusArgs<MenuAction> args)
-		{
-			Dictionary<Type, Menu<MenuAction>> menus = args.Menus;
-			Type key = rootKey ?? typeof(CardsManagerSettingsMenu);
-			if (!menus.TryGetValue(key, out var value) || !(value is CardsManagerSettingsMenu))
+			PrefManager = new CardsPrefs();
+			global::PlateUpQoL.Core.Settings.QolSettings.Changed += key =>
 			{
-				CardsManagerSettingsMenu cardsManagerSettingsMenu = (CardsManagerSettingsMenu)(menus[key] = new CardsManagerSettingsMenu(args.Container, args.Module_list));
-				cardsManagerSettingsMenu.CreateSubmenus(ref menus);
-			}
-		};
-		PreferenceSystem.Event.Events.PreferenceMenu_MainMenu_CreateSubmenusEvent = (EventHandler<PreferenceSystem.Event.PreferenceMenu_CreateSubmenusArgs<MenuAction>>)Delegate.Combine(PreferenceSystem.Event.Events.PreferenceMenu_MainMenu_CreateSubmenusEvent, b);
-		PreferenceSystem.Event.Events.PreferenceMenu_PauseMenu_CreateSubmenusEvent = (EventHandler<PreferenceSystem.Event.PreferenceMenu_CreateSubmenusArgs<MenuAction>>)Delegate.Combine(PreferenceSystem.Event.Events.PreferenceMenu_PauseMenu_CreateSubmenusEvent, b);
+				if (key.StartsWith("cards.", System.StringComparison.Ordinal))
+				{
+					NotifyPreferencesChanged();
+				}
+			};
+		}
+		AddProperties();
 		CMText.RefreshLanguage();
 	}
 
@@ -221,6 +205,7 @@ internal static class CardsModule
 
 	internal static void ResetCardSettings()
 	{
+		using IDisposable batch = PrefManager.Batch();
 		foreach (Unlock item in UnlockHelpers.GetAllUnlocksEnumerable())
 		{
 			PrefManager.Set(item.ID.ToString(), UnlockHelpers.GetDefaultEnabledState(item));

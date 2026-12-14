@@ -16,10 +16,10 @@ namespace PlateUpQoL.Picker.Logic;
 public sealed class LoadoutList
 {
 	/// <summary>Most copies of one blueprint.</summary>
-	public const int MaxPerEntry = 20;
+	public static int MaxPerEntry = 20;
 
 	/// <summary>Most blueprints in the whole loadout.</summary>
-	public const int MaxTotal = 100;
+	public static int MaxTotal = 100;
 
 	private readonly List<int> _order = new List<int>();
 

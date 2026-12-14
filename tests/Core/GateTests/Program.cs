@@ -162,6 +162,10 @@ public static class Program
 				continue;
 			}
 			string module = ModuleOf(full);
+			if (full.StartsWith("PlateUpQoL.Core.", StringComparison.Ordinal))
+			{
+				continue; // Core (settings channel, F1) is never switched off: no gate to read.
+			}
 			foreach (MethodDefinitionHandle mh in t.GetMethods())
 			{
 				MethodDefinition m = _md.GetMethodDefinition(mh);
@@ -263,10 +267,10 @@ public static class Program
 	private static void ChannelChecks()
 	{
 		int[] ids = QolChannels.All.Select(c => c.Id).ToArray();
-		Check(ids.Length == 3 && ids.Distinct().Count() == ids.Length, "QolChannels: one distinct view id per module", string.Join(",", ids));
+		Check(ids.Length == 4 && ids.Distinct().Count() == ids.Length, "QolChannels: one distinct view id per module (+ core)", string.Join(",", ids));
 		Check(ids.All(id => id > 0 && (id & 0x40000000) != 0), "QolChannels: ids positive and in the high range");
 		Check(QolChannels.All.All(c => c.Id == QolChannels.StableId(c.Key)) && QolChannels.Fnv1a("a") == 0xE40C292Cu, "QolChannels: ids are the stable FNV-1a of the keys");
-		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { ModuleIds.Builder, ModuleIds.Cards, ModuleIds.Picker }), "QolChannels: one entry per networked module (Desks has no channel)");
+		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { ModuleIds.Builder, ModuleIds.Cards, "core", ModuleIds.Picker }.OrderBy(m => m)), "QolChannels: one entry per networked module + core (Desks has no channel)");
 		Check(QolChannels.IsOurs(QolChannels.Cards) && !QolChannels.IsOurs(1), "QolChannels.IsOurs");
 	}
 

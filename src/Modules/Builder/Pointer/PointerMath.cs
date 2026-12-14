@@ -20,13 +20,18 @@ public static class PointerMath
 
 	public const float MaxZoom = 2.2f;
 
+	/// <summary>Zoom range of the mouse wheel in play (F1 → Builder → Camera; set by the settings binding).</summary>
+	public static float WheelMinZoom = MinZoom;
+
+	public static float WheelMaxZoom = MaxZoom;
+
 	/// <summary>Zoom change per wheel notch (10%).</summary>
 	public const float ZoomPerNotch = 0.1f;
 
 	/// <summary>Player-centred camera turns on automatically above this building size.</summary>
-	public const int AutoCentreMaxX = 16;
+	public static int AutoCentreMaxX = 16;
 
-	public const int AutoCentreMaxY = 12;
+	public static int AutoCentreMaxY = 12;
 
 	public static int ClampArm(int arm)
 	{

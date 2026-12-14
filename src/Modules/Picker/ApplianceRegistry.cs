@@ -286,8 +286,15 @@ public static class ApplianceRegistry
 		{
 			Favourites.Add(id);
 		}
-		PlayerPrefs.SetString(FavouritesKey, string.Join(",", Favourites.Select((int i) => i.ToString()).ToArray()));
-		PlayerPrefs.Save();
+		global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.Set(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataFavourites, string.Join(",", Favourites.Select((int i) => i.ToString()).ToArray()));
+	}
+
+	/// <summary>F1 → Appliances → Clear favourites.</summary>
+	public static void ClearFavourites()
+	{
+		LoadFavourites();
+		Favourites.Clear();
+		global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.Set(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataFavourites, "");
 	}
 
 	private static void LoadFavourites()
@@ -297,7 +304,7 @@ public static class ApplianceRegistry
 			return;
 		}
 		_favouritesLoaded = true;
-		foreach (string part in PlayerPrefs.GetString(FavouritesKey, "").Split(','))
+		foreach (string part in global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Data.GetString(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DataFavourites).Split(','))
 		{
 			if (int.TryParse(part, out var id))
 			{

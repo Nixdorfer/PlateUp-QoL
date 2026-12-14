@@ -476,7 +476,7 @@ public class CardsModal : MonoBehaviour
 			CardsInputBlocker.Ensure();
 			TrackUndoScope();
 			FitWindow();
-			if (Input.GetKeyDown(KeyCode.F7) && !OtherTextFieldFocused())
+			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Cards)) && !OtherTextFieldFocused() && (IsOpen || (global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Window?.On ?? true)))
 			{
 				Toggle();
 			}

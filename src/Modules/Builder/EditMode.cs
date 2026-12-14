@@ -63,11 +63,12 @@ public static class EditMode
 
 	public static EditTool Tool { get; private set; } = EditTools.All[0];
 
-	public static FurnitureMode Furniture { get; private set; } = (FurnitureMode)Mathf.Clamp(PlayerPrefs.GetInt("FreeBuild.Layer.Furniture", 1), 0, 2);
+	/// <summary>Editor layers: F1 → Builder → Layout editor (were PlayerPrefs FreeBuild.Layer.*), read live.</summary>
+	public static FurnitureMode Furniture => (FurnitureMode)(global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerFurniture?.Index ?? 1);
 
-	public static bool ShowRooms { get; private set; } = PlayerPrefs.GetInt("FreeBuild.Layer.Rooms", 1) == 1;
+	public static bool ShowRooms => global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerRooms?.Value ?? true;
 
-	public static DraftMode DraftView { get; private set; } = (DraftMode)Mathf.Clamp(PlayerPrefs.GetInt("FreeBuild.Layer.Draft", 1), 0, 2);
+	public static DraftMode DraftView => (DraftMode)(global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerDraft?.Index ?? 1);
 
 	public static EditTarget Hover { get; private set; }
 
@@ -164,7 +165,7 @@ public static class EditMode
 			{
 				Debug.LogError("[FreeBuild] Build mode tick error: " + ex);
 			}
-			if (EditInput.KeyDown(KeyCode.F8))
+			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Editor)) && (IsActive || (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.Editor?.On ?? true)))
 			{
 				if (IsActive)
 				{
@@ -932,8 +933,7 @@ public static class EditMode
 
 	public static void SetFurniture(FurnitureMode mode)
 	{
-		Furniture = mode;
-		PlayerPrefs.SetInt("FreeBuild.Layer.Furniture", (int)mode);
+		global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerFurniture?.SetIndex((int)mode);
 		if (IsActive)
 		{
 			FurnitureLayer.Set(mode);
@@ -943,15 +943,13 @@ public static class EditMode
 
 	public static void SetRooms(bool show)
 	{
-		ShowRooms = show;
-		PlayerPrefs.SetInt("FreeBuild.Layer.Rooms", show ? 1 : 0);
+		global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerRooms?.Set(show);
 		EditHud.Refresh(force: true);
 	}
 
 	public static void SetDraftView(DraftMode mode)
 	{
-		DraftView = mode;
-		PlayerPrefs.SetInt("FreeBuild.Layer.Draft", (int)mode);
+		global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.LayerDraft?.SetIndex((int)mode);
 		EditHud.Refresh(force: true);
 	}
 

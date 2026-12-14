@@ -44,7 +44,7 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 	protected override void OnUpdate()
 	{
 		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
-		if (!PickerNet.Simulates(base.World) || GetSingleton<SCreateScene>().Type != SceneType.Kitchen || !Has<CreateNewKitchen.SKitchenFirstFrame>() || !Has<SLayout>() || !_provided.IsEmptyIgnoreFilter)
+		if (!(global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Loadout?.On ?? true) || !PickerNet.Simulates(base.World) || GetSingleton<SCreateScene>().Type != SceneType.Kitchen || !Has<CreateNewKitchen.SKitchenFirstFrame>() || !Has<SLayout>() || !_provided.IsEmptyIgnoreFilter)
 		{
 			return;
 		}

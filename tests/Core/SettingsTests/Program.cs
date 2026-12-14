@@ -1,0 +1,451 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using PlateUpQoL.Core.Input;
+using PlateUpQoL.Core.L10n;
+using PlateUpQoL.Core.Settings;
+using PlateUpQoL.Core.Settings.Registry;
+
+namespace SettingsTests;
+
+/// <summary>
+/// Offline checks of the Core settings library. Usage: dotnet run --project tests/Core/SettingsTests
+/// Prints PASS / FAIL per check and "TOTAL pass=N fail=M"; exit code = failures.
+/// </summary>
+public static class Program
+{
+	private static int _pass;
+
+	private static int _fail;
+
+	private static void Check(string name, bool ok, string detail = "")
+	{
+		if (ok)
+		{
+			_pass++;
+		}
+		else
+		{
+			_fail++;
+		}
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (ok || detail.Length == 0 ? "" : " — " + detail));
+	}
+
+	private static void Fresh()
+	{
+		QolSettings.ResetForTests();
+		QolSettingsRegistry.ResetForTests();
+		QolSettingsRegistry.RegisterAll();
+	}
+
+	public static int Main()
+	{
+		Registry();
+		Coercion();
+		SetResetEvents();
+		ModuleGates();
+		Store();
+		Sync();
+		Tree();
+		Keys();
+		Json();
+		Texts();
+		Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail);
+		return _fail;
+	}
+
+	// ------------------------------------------------------------------ registry
+
+	private static readonly string[] LegacyKeys =
+	{
+		// Builder (PreferenceSystem local.restaurant.freebuild + PlayerPrefs)
+		"PS:pointerFacing", "PS:pointerArmLength", "PS:pointerObstacles", "PS:pointerWalkThroughWalls", "PS:pointerCentredCamera", "PS:pointerZoom",
+		"PS:cameraCentrePlay", "PS:cameraCentreEditor", "PS:collisionPlayers", "PS:collisionCustomers", "PS:collisionDoors", "PS:collisionBuilding",
+		"PS:softcoreMode", "PS:manualDayEnd", "PS:itemSwap", "PP:FreeBuild.Costs", "PP:FreeBuild.Layer.Furniture", "PP:FreeBuild.Layer.Rooms", "PP:FreeBuild.Layer.Draft",
+		// Picker (dory.plateup.appliancepicker)
+		"PS:spawnAtOriginalPrice", "PS:deleterEnabled", "PS:deleterRefund", "PS:nightShopMode",
+		// Cards (IcedMilo.PlateUp.CardsManager)
+		"PS:Mode", "PS:ResetMode", "PS:CardGroupsEnabled", "PS:CardDayInterval", "PS:AddRemoveValidityCheck",
+		"PS:EnableDisableHoldDuration", "PS:AddRemoveHoldDuration", "PS:AutoAddHoldDuration", "PS:dishCardsGrouping"
+	};
+
+	private static void Registry()
+	{
+		Fresh();
+		IReadOnlyList<SettingDescriptor> all = QolSettings.All;
+		Check("registry.count>=75", all.Count >= 75, all.Count.ToString());
+		Check("registry.keys unique", all.Select(d => d.Key).Distinct().Count() == all.Count);
+		Check("registry.modules known", all.All(d => QolSettingsRegistry.ModuleOrder.Contains(d.Module)), string.Join(",", all.Select(d => d.Module).Distinct()));
+		Check("registry.page under module", all.All(d => d.Page.StartsWith(d.Module + "/", StringComparison.Ordinal)));
+		List<string> badRequires = all.Where(d => d.Requires != null && QolSettings.Find(d.Requires)?.Type != SettingType.Bool).Select(d => d.Key).ToList();
+		Check("registry.requires → bool", badRequires.Count == 0, string.Join(",", badRequires));
+		Check("registry.requires same module", all.Where(d => d.Requires != null).All(d => QolSettings.Find(d.Requires).Module == d.Module));
+		Check("registry.defaults coerce", all.All(d => QolSettings.TryCoerce(d, d.Default, out object v) && QolSettings.Equal(v, d.Default)));
+		foreach (string legacy in LegacyKeys)
+		{
+			Check("registry.legacy " + legacy, all.Any(d => d.Legacy.IndexOf(legacy, StringComparison.Ordinal) >= 0));
+		}
+		Check("registry.module switches", new[] { "builder", "picker", "cards", "desks" }.All(m => QolSettings.Find(QolSettings.ModuleKeyPrefix + m)?.Scope == SettingScope.Host));
+		Check("registry.newer builder options", QolSettings.Find("builder.dayEnd.manual") != null && QolSettings.Find("builder.itemSwap.enabled")?.Scope == SettingScope.PerPlayer
+			&& QolSettings.Find("builder.camera.centre.play") != null && QolSettings.Find("builder.camera.centre.editor") != null && QolSettings.Find("builder.camera.centre.build") == null);
+		Check("registry.newer picker options", QolSettings.Find("picker.nightShop.mode")?.Choices.SequenceEqual(new[] { "random", "freePurchase" }) == true
+			&& QolSettings.Find("picker.spawn.doorStack") != null && QolSettings.Find("picker.loadout.enabled") != null);
+		Check("registry.defaults (old mods)", BuilderSettings.Facing.Value && BuilderSettings.ArmLength.Value == 1 && !BuilderSettings.WalkThroughWalls.Value
+			&& BuilderSettings.CentrePlay.Value == "auto" && BuilderSettings.CentreEditor.Value == "map" && BuilderSettings.ManualDayEnd.Value && !BuilderSettings.Softcore.Value
+			&& BuilderSettings.LayerFurniture.Value == "ghost" && BuilderSettings.LayerDraft.Value == "compare"
+			&& !PickerSettings.OriginalPrice.Value && !PickerSettings.Deleter.Value && PickerSettings.DeleterRefund.Value && PickerSettings.NightShopMode.Value == "random"
+			&& CardsSettings.Mode.Value == "blacklist" && CardsSettings.DayInterval.Value == -1 && Math.Abs(CardsSettings.HoldEnableDisable.Value - 1.5f) < 1e-4 && Math.Abs(CardsSettings.HoldAddRemove.Value - 3f) < 1e-4);
+		bool threw = false;
+		try
+		{
+			Def.Bool("builder.pointer.facing", true, "builder/pointer");
+		}
+		catch (InvalidOperationException)
+		{
+			threw = true;
+		}
+		Check("registry.duplicate refused", threw);
+		threw = false;
+		try
+		{
+			Def.Int("test.badDefault", 50, 0, 10, "general/ui");
+		}
+		catch (ArgumentException)
+		{
+			threw = true;
+		}
+		Check("registry.default out of range refused", threw);
+	}
+
+	// ------------------------------------------------------------------ coercion
+
+	private static void Coercion()
+	{
+		Fresh();
+		SettingDescriptor arm = QolSettings.Find("builder.pointer.armLength");
+		Check("coerce.int clamp high", QolSettings.TryCoerce(arm, 99L, out object v) && (long)v == 10);
+		Check("coerce.int clamp low", QolSettings.TryCoerce(arm, -5, out v) && (long)v == 1);
+		Check("coerce.int from string", QolSettings.TryCoerce(arm, "4", out v) && (long)v == 4);
+		Check("coerce.int rejects text", !QolSettings.TryCoerce(arm, "four", out _));
+		SettingDescriptor size = QolSettings.Find("picker.deleter.size");
+		Check("coerce.int step (odd sizes)", QolSettings.TryCoerce(size, 4L, out v) && ((long)v == 3 || (long)v == 5) && QolSettings.TryCoerce(size, 2L, out object v2) && (long)v2 % 2 == 1);
+		SettingDescriptor hold = QolSettings.Find("cards.hold.enableDisable");
+		Check("coerce.float step", QolSettings.TryCoerce(hold, 1.53, out v) && Math.Abs((double)v - 1.5) < 1e-9);
+		Check("coerce.float clamp", QolSettings.TryCoerce(hold, 99.0, out v) && Math.Abs((double)v - 5.0) < 1e-9);
+		Check("coerce.float rejects NaN", !QolSettings.TryCoerce(hold, double.NaN, out _));
+		SettingDescriptor facing = QolSettings.Find("builder.pointer.facing");
+		Check("coerce.bool from string", QolSettings.TryCoerce(facing, "false", out v) && (bool)v == false);
+		Check("coerce.bool from 1", QolSettings.TryCoerce(facing, 1L, out v) && (bool)v);
+		Check("coerce.bool rejects 2", !QolSettings.TryCoerce(facing, 2L, out _));
+		SettingDescriptor mode = QolSettings.Find("cards.mode");
+		Check("coerce.choice by name", QolSettings.TryCoerce(mode, "whitelist", out v) && (string)v == "whitelist");
+		Check("coerce.choice by old index", QolSettings.TryCoerce(mode, 0L, out v) && (string)v == "vanilla");
+		Check("coerce.choice rejects unknown", !QolSettings.TryCoerce(mode, "greylist", out _));
+		SettingDescriptor key = QolSettings.Find("general.hotkeys.settings");
+		Check("coerce.key ok", QolSettings.TryCoerce(key, "F2", out v) && (string)v == "F2");
+		Check("coerce.key rejects junk", !QolSettings.TryCoerce(key, "F1;rm", out _) && !QolSettings.TryCoerce(key, "", out _));
+	}
+
+	// ------------------------------------------------------------------ set / reset / events
+
+	private static void SetResetEvents()
+	{
+		Fresh();
+		List<string> changed = new List<string>();
+		QolSettings.Changed += k => changed.Add(k);
+		Check("set.changed", BuilderSettings.ArmLength.Set(5) == SetResult.Changed && BuilderSettings.ArmLength.Value == 5);
+		Check("set.event once", changed.Count == 1 && changed[0] == "builder.pointer.armLength");
+		Check("set.same = unchanged", BuilderSettings.ArmLength.Set(5) == SetResult.Unchanged && changed.Count == 1);
+		Check("set.dirty", QolSettings.IsDirty);
+		Check("set.invalid key", QolSettings.Set("nope.nothing", true) == SetResult.Invalid);
+		Check("set.invalid value", QolSettings.Set("cards.mode", "greylist") == SetResult.Invalid);
+		Check("reset.back to default", BuilderSettings.ArmLength.D != null && QolSettings.Reset("builder.pointer.armLength") == SetResult.Changed && BuilderSettings.ArmLength.Value == 1 && changed.Count == 2);
+		Check("reset.again unchanged", QolSettings.Reset("builder.pointer.armLength") == SetResult.Unchanged);
+		BuilderSettings.ZoomMax.Set(3f);
+		BuilderSettings.TransitionMs.Set(200);
+		Check("resetPage.camera", QolSettings.ResetPage("builder/camera") == 2 && Math.Abs(BuilderSettings.ZoomMax.Value - 2.2f) < 1e-4);
+		PickerSettings.Deleter.Set(true);
+		CardsSettings.Mode.Set("whitelist");
+		Check("resetAll", QolSettings.ResetAll() == 2 && !PickerSettings.Deleter.Value && CardsSettings.Mode.Value == "blacklist");
+		Check("choice.setIndex wraps", CardsSettings.Mode.SetIndex(-1) == SetResult.Changed && CardsSettings.Mode.Value == "whitelist");
+		Check("export only user values", QolSettings.ExportValues().Count == 1 && QolSettings.ExportValues().ContainsKey("cards.mode"));
+		Check("action registered", QolSettings.FindAction("general.resetAll")?.Run != null && QolSettings.FindAction("cards.resetAll")?.Confirm == true);
+	}
+
+	private static void ModuleGates()
+	{
+		Fresh();
+		Check("gate.feature on by default", BuilderSettings.Facing.On && PickerSettings.Window.On);
+		GeneralSettings.Builder.Set(false);
+		Check("gate.module off → feature off (hot)", !BuilderSettings.Facing.On && BuilderSettings.Facing.Value && !QolSettings.ModuleOn("builder"));
+		Check("gate.other modules untouched", PickerSettings.Window.On && QolSettings.ModuleOn("general") && QolSettings.ModuleOn("core"));
+		GeneralSettings.Builder.Set(true);
+		BuilderSettings.Pointer.Set(false);
+		Check("gate.parent off → child off", !BuilderSettings.Facing.On && BuilderSettings.WalkThroughWalls.Applies);
+		BuilderSettings.Pointer.Set(true);
+		Check("gate.back on", BuilderSettings.Facing.On);
+		Check("gate.implicit bool", (bool)BuilderSettings.Facing);
+	}
+
+	// ------------------------------------------------------------------ store
+
+	private static void Store()
+	{
+		Fresh();
+		string dir = Path.Combine(Path.GetTempPath(), "qol-settings-test-" + Guid.NewGuid().ToString("N"));
+		SettingsStore.Folder = dir;
+		Check("store.load missing = defaults", SettingsStore.Load() && BuilderSettings.ArmLength.Value == 1);
+		BuilderSettings.ArmLength.Set(7);
+		CardsSettings.HoldAutoAdd.Set(4.5f);
+		PickerSettings.NightShopMode.Set("freePurchase");
+		GeneralSettings.KeyDesks.Set("F9");
+		Check("store.save", SettingsStore.Save() && File.Exists(SettingsStore.SettingsPath) && !QolSettings.IsDirty);
+		Check("store.no tmp left", !File.Exists(SettingsStore.SettingsPath + ".tmp"));
+		string text = File.ReadAllText(SettingsStore.SettingsPath);
+		Check("store.crlf", text.Contains("\r\n") && !text.Replace("\r\n", "").Contains("\n"));
+		Check("store.schema", text.Contains("\"schema\": 1"));
+		// An unknown key (newer version) and a bad value written by hand.
+		File.WriteAllText(SettingsStore.SettingsPath, text.Replace("\"values\": {", "\"values\": {\r\n    \"future.feature\": [1, 2],\r\n    \"cards.mode\": \"greylist\","));
+		Fresh();
+		SettingsStore.Folder = dir;
+		Check("store.reload", SettingsStore.Load() && BuilderSettings.ArmLength.Value == 7 && Math.Abs(CardsSettings.HoldAutoAdd.Value - 4.5f) < 1e-4
+			&& PickerSettings.NightShopMode.Value == "freePurchase" && GeneralSettings.KeyDesks.Value == "F9");
+		Check("store.bad value dropped", CardsSettings.Mode.Value == "blacklist");
+		Check("store.unknown kept", QolSettings.ExportValues().ContainsKey("future.feature"));
+		Check("store.save keeps unknown", SettingsStore.Save(force: true) && File.ReadAllText(SettingsStore.SettingsPath).Contains("future.feature"));
+		Check("store.float stays float", File.ReadAllText(SettingsStore.SettingsPath).Contains("\"cards.hold.autoAdd\": 4.5"));
+		// Crash after writing the .tmp but before the replace: the .tmp is picked up.
+		string tmp = SettingsStore.SettingsPath + ".tmp";
+		File.Move(SettingsStore.SettingsPath, tmp);
+		Fresh();
+		SettingsStore.Folder = dir;
+		Check("store.recover tmp", SettingsStore.Load() && BuilderSettings.ArmLength.Value == 7 && File.Exists(SettingsStore.SettingsPath) && !File.Exists(tmp));
+		// Broken file: defaults, a copy is kept, the next save repairs it.
+		File.WriteAllText(SettingsStore.SettingsPath, "{ \"values\": { broken");
+		Fresh();
+		SettingsStore.Folder = dir;
+		Check("store.broken = defaults", !SettingsStore.Load() && BuilderSettings.ArmLength.Value == 1 && SettingsStore.LastError != null);
+		Check("store.broken copy kept", Directory.GetFiles(dir, "settings.json.broken-*").Length == 1);
+		BuilderSettings.ArmLength.Set(2);
+		Check("store.repaired", SettingsStore.Save() && MiniJson.TryParseObject(File.ReadAllText(SettingsStore.SettingsPath), out _));
+		Check("store.side file", SettingsStore.WriteObject(SettingsStore.SideFile("desks/slot-1.json"), new Dictionary<string, object> { ["a"] = 1L }, out _)
+			&& SettingsStore.ReadObject(SettingsStore.SideFile("desks/slot-1.json"), out _)?["a"] is long one && one == 1);
+		try
+		{
+			Directory.Delete(dir, recursive: true);
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	// ------------------------------------------------------------------ host sync
+
+	private static void Sync()
+	{
+		Fresh();
+		bool client = false;
+		List<string> sent = new List<string>();
+		QolSettings.IsClient = () => client;
+		SettingsSync.Install(s =>
+		{
+			sent.Add(s);
+			return true;
+		});
+		// Host machine: values change, a snapshot goes out.
+		BuilderSettings.Softcore.Set(true);
+		BuilderSettings.CollideDoors.Set(false);
+		Check("sync.host change schedules snapshot", SettingsSync.SnapshotPending);
+		string snapshot = SettingsSync.EncodeSnapshot();
+		Check("sync.snapshot has host+shared only", snapshot.Contains("builder.softcore.enabled") && snapshot.Contains("builder.collision.doors") && !snapshot.Contains("builder.pointer.facing") && !snapshot.Contains("general.hotkeys"));
+		Check("sync.local per-player not in snapshot", !snapshot.Contains("builder.pointer.armLength"));
+
+		// Same process becomes the client: its own values differ from the host's.
+		QolSettings.ResetForTests();
+		QolSettingsRegistry.ResetForTests();
+		QolSettingsRegistry.RegisterAll();
+		QolSettings.IsClient = () => client;
+		SettingsSync.Install(s =>
+		{
+			sent.Add(s);
+			return true;
+		});
+		SettingsSync.ResetClient();
+		client = true;
+		List<string> changed = new List<string>();
+		QolSettings.Changed += k => changed.Add(k);
+		SettingsSync.ClientReceive(snapshot);
+		Check("sync.client applies host values", BuilderSettings.Softcore.Value && !BuilderSettings.CollideDoors.Value && QolSettings.HasHostSnapshot);
+		Check("sync.client own value untouched", !(bool)QolSettings.GetLocal("builder.softcore.enabled"));
+		Check("sync.changed raised", changed.Contains("builder.softcore.enabled") && changed.Contains("builder.collision.doors"));
+		Check("sync.old rev ignored", Rev(snapshot) > 0);
+		Check("sync.shared editable", QolSettings.CanEdit("builder.collision.players"));
+		Check("sync.host editable (clientsEdit default on)", QolSettings.CanEdit("builder.softcore.enabled"));
+		Check("sync.local stays local", BuilderSettings.ArmLength.Set(4) == SetResult.Changed && sent.Count == 0);
+		Check("sync.client set → request", BuilderSettings.CollidePlayers.Set(false) == SetResult.SentToHost && sent.Count == 1 && sent[0].Contains("cfg.set") && !BuilderSettings.CollidePlayers.Value);
+		string request = sent[0];
+
+		// Host forbids client edits of host settings.
+		Dictionary<string, object> forbid = MiniJson.Parse(snapshot) as Dictionary<string, object>;
+		((Dictionary<string, object>)forbid["values"])[QolSettings.ClientsEditKey] = false;
+		forbid["rev"] = 99L;
+		SettingsSync.ClientReceive(MiniJson.Serialize(forbid));
+		Check("sync.read-only host setting", !QolSettings.CanEdit("builder.softcore.enabled") && BuilderSettings.Softcore.Set(false) == SetResult.ReadOnly);
+		Check("sync.shared still editable", QolSettings.CanEdit("cards.mode"));
+		Check("sync.replay ignored", RevApplied(snapshot));
+
+		// Leaving: own values again.
+		SettingsSync.ResetClient();
+		client = false;
+		Check("sync.leave restores own", !BuilderSettings.Softcore.Value && BuilderSettings.CollideDoors.Value && BuilderSettings.CollidePlayers.Value);
+
+		// Host side of the request.
+		List<string> replies = SettingsSync.HostHandle(request);
+		Check("sync.host applies shared request", replies.Count == 0 && !BuilderSettings.CollidePlayers.Value && SettingsSync.SnapshotPending);
+		GeneralSettings.ClientsEdit.Set(false);
+		string hostReq = SettingsSync.EncodeSet("builder.softcore.enabled", true);
+		replies = SettingsSync.HostHandle(hostReq);
+		Check("sync.host refuses host setting", replies.Count == 2 && replies[0].Contains("cfg.reject") && replies[1].Contains("cfg.snapshot") && !BuilderSettings.Softcore.Value);
+		replies = SettingsSync.HostHandle(SettingsSync.EncodeSet("builder.pointer.armLength", 3L));
+		Check("sync.host refuses local setting", replies.Count == 2 && BuilderSettings.ArmLength.Value != 3);
+		replies = SettingsSync.HostHandle(SettingsSync.EncodeSet("cards.mode", "greylist"));
+		Check("sync.host refuses bad value", replies.Count == 2 && CardsSettings.Mode.Value == "blacklist");
+		Check("sync.garbage ignored", SettingsSync.HostHandle("not json").Count == 0 && SettingsSync.HostHandle("{\"op\":\"desk.x\"}").Count == 0);
+		string rejectedKey = null;
+		SettingsSync.Rejected += (k, e) => rejectedKey = k;
+		client = true;
+		SettingsSync.ClientReceive(replies[0]);
+		Check("sync.reject reaches sender", rejectedKey == "cards.mode");
+		client = false;
+	}
+
+	private static int Rev(string snapshot) => (int)(long)((Dictionary<string, object>)MiniJson.Parse(snapshot))["rev"];
+
+	private static bool RevApplied(string oldSnapshot)
+	{
+		// The rev-99 snapshot is newer: replaying the old one must not turn client edits back on.
+		SettingsSync.ClientReceive(oldSnapshot);
+		return !QolSettings.CanEdit("builder.softcore.enabled");
+	}
+
+	// ------------------------------------------------------------------ F1 tree
+
+	private static void Tree()
+	{
+		Fresh();
+		List<SettingsModuleNode> tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions, QolSettingsRegistry.ModuleOrder);
+		Check("tree.module order", tree.Select(m => m.Id).SequenceEqual(QolSettingsRegistry.ModuleOrder), string.Join(",", tree.Select(m => m.Id)));
+		Check("tree.general first page = modules", tree[0].Pages[0].Id == "general/modules");
+		List<SettingsPage> pages = tree.SelectMany(m => m.Pages).ToList();
+		Check("tree.every page has a title", pages.All(p => QolText.Has(p.TitleKey)), string.Join(",", pages.Where(p => !QolText.Has(p.TitleKey)).Select(p => p.Id)));
+		Check("tree.every module has a title", tree.All(m => QolText.Has(m.TitleKey)));
+		Check("tree.rows == visible settings + actions", pages.Sum(p => p.RowCount) == QolSettings.All.Count(d => !d.Hidden) + QolSettings.Actions.Count);
+		Check("tree.pages <= 17 rows (fit without endless scroll)", pages.All(p => p.RowCount <= 17), string.Join(",", pages.Where(p => p.RowCount > 17).Select(p => p.Id + "=" + p.RowCount)));
+		Check("tree.builder pages", tree.First(m => m.Id == "builder").Pages.Select(p => p.Id).SequenceEqual(new[] { "builder/pointer", "builder/itemSwap", "builder/camera", "builder/collision", "builder/softcore", "builder/dayEnd", "builder/editor", "builder/buildMode" }));
+		Check("search.en", SettingsTree.Search(QolSettings.All, "arm").Any(d => d.Key == "builder.pointer.armLength"));
+		Check("search.zh", SettingsTree.Search(QolSettings.All, "碰撞").Count(d => d.Module == "builder" && d.Page == "builder/collision") >= 4);
+		Check("search.key", SettingsTree.Search(QolSettings.All, "nightShop.maxTotal").Single().Key == "picker.nightShop.maxTotal");
+		Check("search.choice name", SettingsTree.Search(QolSettings.All, "whitelist").Any(d => d.Key == "cards.mode"));
+		Check("search.all words", SettingsTree.Search(QolSettings.All, "hold auto").Single().Key == "cards.hold.autoAdd");
+		Check("search.empty = nothing", SettingsTree.Search(QolSettings.All, "  ").Count == 0);
+		Check("format.bool", SettingsTree.FormatValue(QolSettings.Find("builder.pointer.facing"), true, QolLang.ZhHans) == "开");
+		Check("format.unit", SettingsTree.FormatValue(QolSettings.Find("cards.hold.autoAdd"), 3.0, QolLang.En) == "3 s" && SettingsTree.FormatValue(QolSettings.Find("builder.pointer.armLength"), 4L, QolLang.ZhHans) == "4 格");
+		Check("format.choice", SettingsTree.FormatValue(QolSettings.Find("picker.nightShop.mode"), "freePurchase", QolLang.ZhHans) == "自由购买");
+	}
+
+	// ------------------------------------------------------------------ hotkeys
+
+	private static void Keys()
+	{
+		Fresh();
+		Func<QolAction, string> stored = a => QolSettings.GetString(QolKeyBindings.SettingKey(a));
+		Check("keys.setting per action", QolKeyBindings.Actions.All(a => QolSettings.Find(QolKeyBindings.SettingKey(a))?.Type == SettingType.Key));
+		Check("keys.defaults match registry", QolKeyBindings.Actions.All(a => stored(a) == QolKeyBindings.Defaults[a]));
+		Check("keys.defaults unique", QolKeyBindings.Conflicts(stored).Count == 0);
+		Check("keys.F1 and F5 differ", stored(QolAction.Settings) == "F1" && stored(QolAction.Desks) == "F5");
+		Check("keys.F1 → F5 refused", QolKeyBindings.Check(QolAction.Settings, "F5", stored, out QolAction c1) == BindResult.Taken && c1 == QolAction.Desks);
+		Check("keys.F5 → F1 refused", QolKeyBindings.Check(QolAction.Desks, "F1", stored, out QolAction c2) == BindResult.Taken && c2 == QolAction.Settings);
+		Check("keys.own key ok", QolKeyBindings.Check(QolAction.Settings, "F1", stored, out _) == BindResult.Ok);
+		Check("keys.free key ok", QolKeyBindings.Check(QolAction.Desks, "F9", stored, out _) == BindResult.Ok);
+		Check("keys.reserved", QolKeyBindings.Check(QolAction.Desks, "W", stored, out _) == BindResult.Reserved && QolKeyBindings.Check(QolAction.Desks, "Escape", stored, out _) == BindResult.Reserved && QolKeyBindings.Check(QolAction.Desks, "K", stored, out _) == BindResult.Reserved);
+		Check("keys.invalid", QolKeyBindings.Check(QolAction.Desks, "", stored, out _) == BindResult.Invalid && QolKeyBindings.Check(QolAction.Desks, "JoystickButton0", stored, out _) == BindResult.Invalid);
+		// Hand-edited settings.json puts F5 on F1: F1 keeps it, F5 falls back to its default... which is F5 itself: free.
+		GeneralSettings.KeyDesks.Set("F1");
+		Check("keys.conflict detected", QolKeyBindings.Conflicts(stored).Count == 1);
+		Check("keys.effective resolves conflict", QolKeyBindings.Effective(QolAction.Settings, stored) == "F1" && QolKeyBindings.Effective(QolAction.Desks, stored) == "F5");
+		// F1 moved to F5 and F5 to F1 by hand: Settings takes F5, Desks' F1 is free → Desks keeps F1; no key fires twice.
+		GeneralSettings.KeySettings.Set("F5");
+		List<string> effective = QolKeyBindings.Actions.Select(a => QolKeyBindings.Effective(a, stored)).Where(k => k != null).ToList();
+		Check("keys.effective unique", effective.Distinct().Count() == effective.Count);
+		GeneralSettings.KeySettings.Set("W");
+		Check("keys.effective reserved → default", QolKeyBindings.Effective(QolAction.Settings, stored) == "F1");
+	}
+
+	// ------------------------------------------------------------------ json
+
+	private static void Json()
+	{
+		Dictionary<string, object> obj = new Dictionary<string, object>
+		{
+			["s"] = "a \"quoted\" \\ \n 中文",
+			["i"] = 42L,
+			["neg"] = -7L,
+			["d"] = 2.0,
+			["f"] = 0.1,
+			["b"] = true,
+			["n"] = null,
+			["l"] = new List<object> { 1L, "x", false }
+		};
+		string text = MiniJson.Serialize(obj, pretty: true);
+		Dictionary<string, object> back = MiniJson.Parse(text) as Dictionary<string, object>;
+		Check("json.round trip", back != null && (string)back["s"] == (string)obj["s"] && (long)back["i"] == 42 && (long)back["neg"] == -7 && back["d"] is double d2 && d2 == 2.0
+			&& (double)back["f"] == 0.1 && (bool)back["b"] && back["n"] == null && ((List<object>)back["l"]).Count == 3);
+		Check("json.unicode escape", (string)MiniJson.Parse("\"\\u4e2d\"") == "中");
+		Check("json.rejects trailing", !MiniJson.TryParseObject("{} x", out _));
+		Check("json.rejects array as object", !MiniJson.TryParseObject("[1]", out _));
+		Check("json.exponent", MiniJson.Parse("1e3") is double e && e == 1000.0);
+	}
+
+	// ------------------------------------------------------------------ texts
+
+	private static void Texts()
+	{
+		Fresh();
+		List<string> missing = new List<string>();
+		foreach (SettingDescriptor d in QolSettings.All.Where(d => !d.Hidden))
+		{
+			if (!QolText.Has(d.LabelKey))
+			{
+				missing.Add(d.LabelKey);
+			}
+			if (d.Choices != null)
+			{
+				missing.AddRange(d.Choices.Select(d.ChoiceKey).Where(k => !QolText.Has(k)));
+			}
+			if (d.UnitKey != null && !QolText.Has(d.UnitKey))
+			{
+				missing.Add(d.UnitKey);
+			}
+		}
+		missing.AddRange(QolSettings.Actions.Select(a => a.LabelKey).Where(k => !QolText.Has(k)));
+		Check("text.every label / choice / unit", missing.Count == 0, string.Join(", ", missing));
+		List<string> noZh = QolText.Keys.Where(k => QolText.T(k, QolLang.ZhHans) == QolText.T(k, QolLang.En) && QolText.T(k, QolLang.En).Any(ch => ch >= 'a' && ch <= 'z') && k != "ui.title").ToList();
+		Check("text.zh-Hans filled", noZh.Count == 0, string.Join(", ", noZh));
+		Check("text.zh-Hant falls back to zh-Hans", QolText.T("ui.on", QolLang.ZhHant) == "开");
+		Check("text.ru falls back to en", QolText.T("ui.on", QolLang.Ru) == "On");
+		Check("text.missing key = key", QolText.T("no.such.key", QolLang.De) == "no.such.key");
+		Check("text.follows provider", Provider(QolLang.ZhHans, "ui.off") == "关" && Provider(QolLang.En, "ui.off") == "Off");
+		List<string> longLines = QolText.Keys.Where(k => k.EndsWith(".info", StringComparison.Ordinal)).Where(k => QolText.T(k, QolLang.En).Split('\n').Length > 2 || QolText.T(k, QolLang.ZhHans).Split('\n').Length > 2).ToList();
+		Check("text.info at most two lines", longLines.Count == 0, string.Join(", ", longLines));
+	}
+
+	private static string Provider(QolLang lang, string key)
+	{
+		Func<QolLang> old = QolText.LangProvider;
+		QolText.LangProvider = () => lang;
+		string s = QolText.T(key);
+		QolText.LangProvider = old;
+		return s;
+	}
+}

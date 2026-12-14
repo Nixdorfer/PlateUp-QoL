@@ -6,7 +6,8 @@ public static class TrashZone
 {
 	private const float TileSize = 1f;
 
-	private const int ZoneTiles = 3;
+	/// <summary>F1 → Appliances → Deleter → zone size (set by the settings binding).</summary>
+	internal static int ZoneTiles = 3;
 
 	private static GameObject _outlineObject;
 
@@ -16,7 +17,7 @@ public static class TrashZone
 
 	public static Vector3 Corner { get; private set; }
 
-	public static float Size => 3f;
+	public static float Size => ZoneTiles;
 
 	public static bool DeleteRequested { get; set; }
 

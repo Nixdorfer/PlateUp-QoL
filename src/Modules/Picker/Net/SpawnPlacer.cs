@@ -166,8 +166,11 @@ public partial class SpawnPlacer : GenericSystemBase, IModSystem
 			AddDoorStages(planner, occupied, keepBookingDeskTile);
 			// Door area and inside full: stack on the tiles in front of the door, lowest stack first. Backup (no
 			// stack tile at all, e.g. parcels or furniture on every post tile): outdoor tiles in the delivery area.
-			planner.Stack(Placement.Stacked, () => StackTiles(portable, fixedItems, blocking, floor));
-			planner.Stack(Placement.Outside, () => OutsideStackTiles(portable, fixedItems));
+			if (global::PlateUpQoL.Core.Settings.Registry.PickerSettings.DoorStack?.On ?? true)
+			{
+				planner.Stack(Placement.Stacked, () => StackTiles(portable, fixedItems, blocking, floor));
+				planner.Stack(Placement.Outside, () => OutsideStackTiles(portable, fixedItems));
+			}
 		}
 		else
 		{

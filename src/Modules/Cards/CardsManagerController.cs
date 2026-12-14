@@ -6,7 +6,6 @@ using Kitchen;
 using Kitchen.ShopBuilder;
 using PlateUpQoL.Cards.Helpers;
 using KitchenData;
-using PreferenceSystem;
 using Unity.Collections;
 using Unity.Entities;
 
@@ -960,7 +959,7 @@ public partial class CardsManagerController : GameSystemBase
 			statusMessage = CMText.Choose("Restaurant money is not ready for this reward. Try again when loading is complete.", "餐厅资金数据尚未就绪，请加载完成后再添加此奖励。");
 			return false;
 		}
-		PreferenceSystemManager prefManager = CardsModule.PrefManager;
+		CardsPrefs prefManager = CardsModule.PrefManager;
 		if (prefManager == null || prefManager.Get<bool>("AddRemoveValidityCheck"))
 		{
 			if (!unlock.IsUnlockable && !CardsModule.StartingUnlocks.Contains(unlock.ID))

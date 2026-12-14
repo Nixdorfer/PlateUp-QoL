@@ -276,7 +276,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		{
 			InputBlocker.Ensure();
 			NativeMenu.SyncLanguage();
-			if (Input.GetKeyDown(KeyCode.F6))
+			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Picker)) && (PickerModule.ShowMenu || (global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Window?.On ?? true)))
 			{
 				SetOpen(!PickerModule.ShowMenu);
 			}

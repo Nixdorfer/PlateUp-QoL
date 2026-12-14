@@ -16,7 +16,12 @@ namespace PlateUpQoL.Builder.CameraControl;
 public sealed class QuickTween
 {
 	/// <summary>Length of a centring change.</summary>
-	public const float Seconds = 0.1f;
+	public const float DefaultSeconds = 0.1f;
+
+	/// <summary>Length of a change (F1 → Builder → Camera → camera move time; set by the settings binding, 0 = instant).</summary>
+	public static float Setting = DefaultSeconds;
+
+	public static float Seconds => Setting < 0.001f ? 0.001f : Setting;
 
 	/// <summary>
 	/// Longest frame time one step may consume (20 fps): below that the change is purely time-based; a

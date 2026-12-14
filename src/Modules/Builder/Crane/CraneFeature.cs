@@ -836,7 +836,7 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 			Entity e = entities[i];
 			int id = players[i].ID;
 			bool crane = Has<CIsCraneMode>(e);
-			if (CraneHost.Auto.ShouldEnter(id, prep, day) && !crane)
+			if (CraneHost.Auto.ShouldEnter(id, prep, day) && !crane && (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BuildModeAutoEnter?.On ?? true))
 			{
 				Set<CIsCraneMode>(e);
 				crane = true;
@@ -1108,7 +1108,7 @@ public static class CraneClient
 		{
 			return;
 		}
-		bool tab = EditInput.KeyDown(KeyCode.Tab) && !EditInput.Ctrl && !EditInput.KeyHeld(KeyCode.LeftShift) && !EditInput.KeyHeld(KeyCode.RightShift) && !EditInput.KeyHeld(KeyCode.LeftAlt) && !EditInput.KeyHeld(KeyCode.RightAlt);
+		bool tab = (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BuildModeTab?.On ?? true) && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.BuildMode)) && !EditInput.Ctrl && !EditInput.KeyHeld(KeyCode.LeftShift) && !EditInput.KeyHeld(KeyCode.RightShift) && !EditInput.KeyHeld(KeyCode.LeftAlt) && !EditInput.KeyHeld(KeyCode.RightAlt);
 		float now = Time.realtimeSinceStartup;
 		if (!tab && now < NextBeat)
 		{

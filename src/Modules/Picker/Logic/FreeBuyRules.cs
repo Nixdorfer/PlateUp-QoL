@@ -148,10 +148,10 @@ public static class FreeBuyRules
 public sealed class FreeBuyCart
 {
 	/// <summary>Most copies of one blueprint.</summary>
-	public const int MaxPerItem = 20;
+	public static int MaxPerItem = 20;
 
 	/// <summary>Most blueprints in one order (the door area plus the room inside take them all).</summary>
-	public const int MaxTotal = 60;
+	public static int MaxTotal = 60;
 
 	private readonly List<int> _order = new List<int>();
 
