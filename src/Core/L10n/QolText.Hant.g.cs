@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 850;
+	public const int HantSourceCount = 853;
 
-	public const string HantSourceHash = "fed9ce33271d1e64085fcb493897990966b7359acfb5fb006fc1089721000a2c";
+	public const string HantSourceHash = "ac903cd873bca35edebd6fb990494147c492700fcb8c20a2579edfdbbe529818";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(696, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(697, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -199,6 +199,7 @@ public static partial class QolText
 		["墙纸"] = "牆紙",
 		["复制"] = "複製",
 		["复印桌"] = "複印桌",
+		["外卖"] = "外賣",
 		["外墙：请用室内 / 室外 / 入口工具"] = "外牆：請用室內 / 室外 / 入口工具",
 		["多人游戏中每位玩家各自生效。"] = "多人遊戲中每位玩家各自生效。",
 		["夜间商店"] = "夜間商店",

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the pure order bar rules (src/Modules/OrderHud/Logic + Core MiniJson, no Unity / game references). Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Modules\OrderHud\Logic\*.cs" LinkBase="Logic" />
+    <Compile Include="..\..\..\src\Core\Settings\MiniJson.cs" Link="MiniJson.cs" />
+  </ItemGroup>
+</Project>
