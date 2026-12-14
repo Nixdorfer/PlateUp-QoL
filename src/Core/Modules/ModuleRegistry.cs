@@ -15,11 +15,12 @@ namespace PlateUpQoL.Core.Modules;
 /// </summary>
 public static class ModuleRegistry
 {
-	public static readonly IReadOnlyList<IQolModule> All = new IQolModule[3]
+	public static readonly IReadOnlyList<IQolModule> All = new IQolModule[4]
 	{
 		new BuilderQolModule(),
 		new PickerQolModule(),
-		new CardsQolModule()
+		new CardsQolModule(),
+		new DesksQolModule()
 	};
 
 	private static readonly Dictionary<string, Harmony> HarmonyById = new Dictionary<string, Harmony>();
@@ -142,6 +143,24 @@ public static class ModuleRegistry
 		public void OnGameDataBuilt(GameData data)
 		{
 			global::PlateUpQoL.Cards.CardsModule.OnGameDataBuilt(data);
+		}
+	}
+
+	private sealed class DesksQolModule : IQolModule
+	{
+		public string Id => ModuleIds.Desks;
+
+		public string Namespace => "PlateUpQoL.Desks";
+
+		public void PostActivate(Main main, Mod mod)
+		{
+			// Hand-made patches (no [HarmonyPatch] classes), all hot: they check DesksModule.Active = QolGate.Desks.
+			global::PlateUpQoL.Desks.DesksModule.IsEnabled = () => QolGate.Desks;
+			global::PlateUpQoL.Desks.DesksModule.Init(HarmonyFor(Id));
+		}
+
+		public void OnGameDataBuilt(GameData data)
+		{
 		}
 	}
 }
