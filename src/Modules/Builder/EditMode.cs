@@ -110,7 +110,7 @@ public static class EditMode
 				{
 					Editing.Validate(Session.Draft);
 					string shape = Shape.ValidateChange(Session.Baseline, Session.Draft);
-					Problem = (shape != null) ? UiText.Get(shape) : null;
+					Problem = (shape != null) ? Shape.Explain(shape) : null;
 				}
 				catch (Exception ex)
 				{
@@ -472,9 +472,10 @@ public static class EditMode
 	/// </summary>
 	private static void CancelGesture()
 	{
+		bool removing = Gesture != null && Gesture.Removing;
 		CancelStroke();
 		RightCancels++;
-		EditHud.Toast(UiText.Get("msg.drawCancelled"));
+		EditHud.Toast(UiText.Get(removing ? "msg.removeCancelled" : "msg.drawCancelled"));
 	}
 
 	/// <summary>Self-test: the mouse-down part of a stroke (starts the stroke and applies once).</summary>
@@ -495,6 +496,12 @@ public static class EditMode
 		public DragKind Kind;
 
 		public EditTarget Start;
+
+		/// <summary>Tool the gesture previews: the selected tool, or the hidden remove tool for a right-button drag (WP09).</summary>
+		public EditTool Tool;
+
+		/// <summary>Opened by the right button of a wall tool (removes walls / doors / half walls).</summary>
+		public bool Removing;
 
 		public Vector2 Press;
 
@@ -544,7 +551,9 @@ public static class EditMode
 		}
 		// Right press while the left button draws cancels the gesture; both buttons are then ignored
 		// until released (no placement on the left release, no revert from that right click).
-		DragStep step = Buttons.Step(open, EditInput.MouseDown(0), EditInput.MouseHeld(0), EditInput.MouseDown(1), EditInput.MouseHeld(1), !overUi && !AwaitingReply, !overUi && !AwaitingReply && !Stroking);
+		// WP09: with a wall tool the right button draws a remove line (hidden "passage" tool), symmetric to the left gesture.
+		bool rightDraws = EditTools.RightDragRemoves(Tool);
+		DragStep step = Buttons.Step(open, EditInput.MouseDown(0), EditInput.MouseHeld(0), EditInput.MouseDown(1), EditInput.MouseHeld(1), !overUi && !AwaitingReply, !overUi && !AwaitingReply && !Stroking, rightDraws);
 		if ((step & DragStep.Cancel) != 0)
 		{
 			CancelGesture();
@@ -553,7 +562,15 @@ public static class EditMode
 		{
 			StartGesture(Hover, GroundPoint(mouse, out Vector2 press) ? press : Hover.Centre);
 		}
+		if ((step & DragStep.RightStart) != 0)
+		{
+			StartRemoveGesture(Hover, GroundPoint(mouse, out Vector2 rightPress) ? rightPress : Hover.Centre);
+		}
 		if ((step & DragStep.Finish) != 0)
+		{
+			FinishGesture();
+		}
+		if ((step & DragStep.RightFinish) != 0)
 		{
 			FinishGesture();
 		}
@@ -579,7 +596,34 @@ public static class EditMode
 	/// <summary>Mouse down: opens the stroke and shows the first preview (the pressed edge / tile).</summary>
 	public static void StartGesture(EditTarget pressed, Vector2 pressPoint)
 	{
-		if (!IsActive || Session == null)
+		OpenGesture(Tool, removing: false, pressed, pressPoint);
+	}
+
+	/// <summary>
+	/// Right press with a wall tool (WP09, design §I1): opens a line gesture of the hidden remove tool ("passage"): walls, doors and
+	/// half walls along the dragged line are removed on release, one undo step. A left press while it draws cancels it.
+	/// </summary>
+	public static bool StartRemoveGesture(EditTarget pressed, Vector2 pressPoint)
+	{
+		EditTool remove = EditTools.RemoveTool;
+		if (remove == null || !EditTools.RightDragRemoves(Tool))
+		{
+			return false;
+		}
+		OpenGesture(remove, removing: true, pressed, pressPoint);
+		RemoveGestures++;
+		return Gesture != null;
+	}
+
+	/// <summary>Remove gestures opened with the right button (self-test).</summary>
+	public static int RemoveGestures { get; private set; }
+
+	/// <summary>The open gesture removes (right-button drag of a wall tool).</summary>
+	public static bool RemovingGesture => Gesture != null && Gesture.Removing;
+
+	private static void OpenGesture(EditTool tool, bool removing, EditTarget pressed, Vector2 pressPoint)
+	{
+		if (!IsActive || Session == null || tool == null)
 		{
 			return;
 		}
@@ -587,7 +631,9 @@ public static class EditMode
 		Session.BeginStroke();
 		Gesture = new DragGesture
 		{
-			Kind = Tool.Gesture,
+			Kind = tool.Gesture,
+			Tool = tool,
+			Removing = removing,
 			Start = pressed,
 			Press = pressPoint,
 			Current = pressPoint
@@ -618,7 +664,7 @@ public static class EditMode
 			return;
 		}
 		Gesture.Last = targets;
-		if (Session.PreviewStroke(Tool, targets) && DraftView == DraftMode.Original)
+		if (Session.PreviewStroke(Gesture.Tool ?? Tool, targets) && DraftView == DraftMode.Original)
 		{
 			SetDraftView(DraftMode.Compare);
 		}
@@ -945,7 +991,7 @@ public static class EditMode
 		string why = Session.Resize(width, height);
 		if (why != null)
 		{
-			EditHud.Toast(UiText.Get(why), error: true);
+			EditHud.Toast(Shape.Explain(why), error: true);
 			return why;
 		}
 		if (DraftView == DraftMode.Original)

@@ -81,6 +81,10 @@ public static class SelfTest
 	/// <summary><c>--qol-ping-selftest</c> (WP10): offline checks + the ping phase (L at the pointer, ping route; restaurant night).</summary>
 	public static bool PingOnly { get; private set; }
 
+	/// <summary><c>--qol-f8map-selftest</c> (WP09): offline checks + F8 wall group / right-drag removal / unified floors / lot size /
+	/// new-restaurant padding (starts its own run).</summary>
+	public static bool F8MapOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -93,7 +97,8 @@ public static class SelfTest
 		bool hotkeys = args.Contains(HotkeySelfTest.Argument);
 		bool f1Layout = args.Contains(F1LayoutSelfTest.Argument);
 		bool ping = args.Contains(Pointer.PingSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping)
+		bool f8map = args.Contains(F8MapSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping && !f8map)
 		{
 			return;
 		}
@@ -106,13 +111,14 @@ public static class SelfTest
 		HotkeysOnly = hotkeys && !full && !pointer && !softcore && !menu && !swap && !dayEnd;
 		F1LayoutOnly = f1Layout && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys;
 		PingOnly = ping && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout;
+		F8MapOnly = f8map && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (GameModeOnly ? " (game mode sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (GameModeOnly ? " (game mode sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : "") + (F8MapOnly ? " (f8map sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -393,7 +399,7 @@ public class SelfTestRunner : MonoBehaviour
 	/// cover the middle of every screenshot. Close them like a player would: accept a generic
 	/// choice, dismiss an informational popup.
 	/// </summary>
-	private static int DismissPopups()
+	internal static int DismissPopups()
 	{
 		World world = Pointer.PointerNet.GameWorld;
 		if (world == null)
@@ -967,6 +973,13 @@ public class SelfTestRunner : MonoBehaviour
 				yield return StartRun(hqOnly: true);
 			}
 			yield return SettingsChecks();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.F8MapOnly)
+		{
+			// Starts its own run (the new-restaurant padding is checked on that run's first night).
+			yield return new F8MapSelfTest().Run(this);
 			SelfTest.Finish();
 			yield break;
 		}

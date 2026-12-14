@@ -81,7 +81,14 @@ public static class Shape
 {
 	public const int MinSize = 3;
 
-	public const int MaxSize = 30;
+	/// <summary>
+	/// Largest lot side (WP09: F1 builder.map.maxSize, default 32 = the vanilla room-layout texture; 48 / 64 experimental). Host value:
+	/// the host validates every applied layout with it, clients read the synced copy.
+	/// </summary>
+	public static int MaxSize => MapRules.MaxSizeOf(global::PlateUpQoL.Core.Settings.Registry.BuilderMapSettings.MaxSizeChoice);
+
+	/// <summary>Localised text of a shape refusal key; "err.sizeLimit" names the current limit.</summary>
+	public static string Explain(string key) => key == "err.sizeLimit" ? UiText.Format("err.sizeLimitN", MaxSize) : UiText.Get(key);
 
 	public const int FallbackOutdoorId = -19010;
 
