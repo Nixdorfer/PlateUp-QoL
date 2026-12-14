@@ -16,5 +16,6 @@
     <Compile Include="..\..\..\src\Modules\Cards\Modal\CardGreyscale.cs" Link="CardGreyscale.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Helpers\EssentialsPlanner.cs" Link="EssentialsPlanner.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Modal\CardsUndo.cs" Link="CardsUndo.cs" />
+    <Compile Include="..\..\..\src\Modules\Cards\Pick\CardPickRules.cs" Link="CardPickRules.cs" />
   </ItemGroup>
 </Project>

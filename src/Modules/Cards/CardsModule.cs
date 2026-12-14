@@ -122,6 +122,7 @@ internal static class CardsModule
 		// Created lazily (and recreated if needed) once the game is ticking, so F7 works from the start.
 		CardsModal.HookSelfHeal();
 		SelfTest.StartIfRequested();
+		Pick.CardPickSelfTest.StartIfRequested();
 		owner.AddGameDataObject<VariableParameterUnlockCard>();
 		owner.AddGameDataObject<CardsManagerModularUnlockPack>();
 		owner.AddGameDataObject<CardsManagerCompositeUnlockPack>();

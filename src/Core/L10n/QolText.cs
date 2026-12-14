@@ -49,6 +49,7 @@ public static partial class QolText
 		AddCore();
 		AddSettings();
 		AddDesks();
+		AddCardPick();
 		AddRuDe();
 	}
 
