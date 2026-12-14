@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 944;
+	public const int HantSourceCount = 957;
 
-	public const string HantSourceHash = "2de0000865022ca2b435868e30292880fb04a6a7c8683604808b43596ebbbd5a";
+	public const string HantSourceHash = "97608fb59cfbec819f6ffa03da796bec857adf863e43436dd0e32b364c189bf7";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(779, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(792, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -51,6 +51,7 @@ public static partial class QolText
 		["★ 已就绪 {0}"] = "★ 已就緒 {0}",
 		["★ 已跳过 {0}"] = "★ 已跳過 {0}",
 		["。需要修正对应卡片的定义。"] = "。需要修正對應卡片的定義。",
+		["一个自助拼盘最多放几份同种食物（原版 3）。"] = "一個自助拼盤最多放幾份同種食物（原版 3）。",
 		["一次性：升级后该柜子\n不再响应研究桌。"] = "一次性：升級後該櫃子\n不再響應研究桌。",
 		["一次清洗 8 个盘子"] = "一次清洗 8 個盤子",
 		["万圣节"] = "萬聖節",
@@ -58,6 +59,7 @@ public static partial class QolText
 		["上次操作详情"] = "上次操作詳情",
 		["下次开局时自动添加"] = "下次開局時自動添加",
 		["不兼容的卡片组合"] = "不相容的卡片組合",
+		["不拿圣诞自助餐卡也能在商店里买到自助台。保温台和拼盘仍然只能升级得到。"] = "不拿聖誕自助餐卡也能在商店裡買到自助臺。保溫臺和拼盤仍然只能升級得到。",
 		["不支持此卡片类型。"] = "不支援此卡片類型。",
 		["不进行抽卡"] = "不進行抽卡",
 		["与 "] = "與 ",
@@ -180,6 +182,7 @@ public static partial class QolText
 		["原本家具：关"] = "原本家具：關",
 		["原本家具：开"] = "原本家具：開",
 		["原样"] = "原樣",
+		["原版允许新顾客坐到自助台旁的脏桌子上，脏盘子会越堆越多。开 = 这种桌子也要先清理，和普通桌子一样。"] = "原版允許新顧客坐到自助臺旁的髒桌子上，髒盤子會越堆越多。開 = 這種桌子也要先清理，和普通桌子一樣。",
 		["原版无反应时，抓取会交换\n手上与目标的物品。"] = "原版無反應時，抓取會交換\n手上與目標的物品。",
 		["原版：第 1–3 天失败可重来；软核：每天都可重来。\n长线运营：没服务好的顾客只会离开，不结束、不重来。"] = "原版：第 1–3 天失敗可重來；軟核：每天都可重來。\n長線運營：沒服務好的顧客只會離開，不結束、不重來。",
 		["厨师能触及多远。\n1 = 厨师身边 8 格。"] = "廚師能觸及多遠。\n1 = 廚師身邊 8 格。",
@@ -204,6 +207,7 @@ public static partial class QolText
 		["同一房间"] = "同一房間",
 		["同类桌子不抢同一个柜子"] = "同類桌子不搶同一個櫃子",
 		["售价比例"] = "售價比例",
+		["商店常驻自助台"] = "商店常駐自助臺",
 		["回到总部"] = "回到總部",
 		["回转寿司"] = "迴轉壽司",
 		["在两格之间砌墙。按住拖动：拉出一道直墙，松开左键才放置。右键拖动：拆除。"] = "在兩格之間砌牆。按住拖動：拉出一道直牆，鬆開左鍵才放置。右鍵拖動：拆除。",
@@ -539,6 +543,7 @@ public static partial class QolText
 		["洗碗柜清洗速度"] = "洗碗櫃清洗速度",
 		["浏览方式"] = "瀏覽方式",
 		["清凉卡"] = "清涼卡",
+		["清理桌子后才入座"] = "清理桌子後才入座",
 		["清空开局配置"] = "清空開局配置",
 		["清除筛选"] = "清除篩選",
 		["游戏中居中方式"] = "遊戲中居中方式",
@@ -582,6 +587,7 @@ public static partial class QolText
 		["由房主决定"] = "由房主決定",
 		["界面"] = "介面",
 		["白名单"] = "白名單",
+		["盘子"] = "盤子",
 		["相邻（原版）"] = "相鄰（原版）",
 		["石板砖"] = "石板磚",
 		["破旧木板"] = "破舊木板",
@@ -625,6 +631,9 @@ public static partial class QolText
 		["自动添加：已添加 {result2.OrderedIDs.Count} 张，跳过 {result2.Issues.Count} 张。"] = "自動添加：已添加 {result2.OrderedIDs.Count} 張，跳過 {result2.Issues.Count} 張。",
 		["自动：宽度超过"] = "自動：寬度超過",
 		["自动：深度超过"] = "自動：深度超過",
+		["自助台上不能放盘子"] = "自助臺上不能放盤子",
+		["自助拼盘容量"] = "自助拼盤容量",
+		["自助餐台"] = "自助餐檯",
 		["自助餐（从附近盘子堆取盘、台上不放盘子）"] = "自助餐（從附近盤子堆取盤、臺上不放盤子）",
 		["自己的厨师可穿过墙壁、窗口和门\n（家具仍会阻挡）。只对自己生效。"] = "自己的廚師可穿過牆壁、窗戶和門\n（家具仍會阻擋）。只對自己生效。",
 		["自测速度"] = "自測速度",
@@ -705,6 +714,8 @@ public static partial class QolText
 		["边缘骑手"] = "邊緣騎手",
 		["边缘骑手外卖货架"] = "邊緣騎手外賣貨架",
 		["这次选卡不能重新随机。"] = "這次選卡不能重新隨機。",
+		["这里只放单份食物"] = "這裡只放單份食物",
+		["这里只放可分装的大份食物"] = "這裡只放可分裝的大份食物",
 		["这里是入口，请先移动入口"] = "這裡是入口，請先移動入口",
 		["这里有设备，请先移走"] = "這裡有設備，請先移走",
 		["这里没有可显示的蓝图柜"] = "這裡沒有可顯示的藍圖櫃",
@@ -753,6 +764,7 @@ public static partial class QolText
 		["隐藏"] = "隱藏",
 		["雪花图案"] = "雪花圖案",
 		["需要先开启“{0}”"] = "需要先開啟「{0}」",
+		["需要盘子的顾客会先从自己所在房间的盘子堆拿一个盘子，再去自助台取餐。\n开 = 自清洁盘子堆也算盘子堆。"] = "需要盤子的顧客會先從自己所在房間的盤子堆拿一個盤子，再去自助臺取餐。\n開 = 自清潔盤子堆也算盤子堆。",
 		["面朝指针（C）"] = "面朝指針（C）",
 		["面朝鼠标指针"] = "面朝滑鼠指針",
 		["顶部订单栏"] = "頂部訂單欄",
@@ -777,6 +789,7 @@ public static partial class QolText
 		["餐厅里还没有{0}。设置会保留，放下桌子后生效。"] = "餐廳裡還沒有{0}。設定會保留，放下桌子後生效。",
 		["餐厅需要室内格子。"] = "餐廳需要室內格子。",
 		["骨头图案"] = "骨頭圖案",
+		["魔法盘子堆也算"] = "魔法盤子堆也算",
 		["鱼骨纹木地板"] = "魚骨紋木地板",
 		["鹅卵石"] = "鵝卵石",
 		["黑名单"] = "黑名單",
@@ -796,7 +809,7 @@ public static partial class QolText
 	};
 
 	/// <summary>Per-character fallback for texts composed at run time (characters that are valid Traditional too are left out).</summary>
-	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(267)
+	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(271)
 	{
 		['万'] = '萬',
 		['与'] = '與',
@@ -920,9 +933,11 @@ public static partial class QolText
 		['毡'] = '氈',
 		['汉'] = '漢',
 		['没'] = '沒',
+		['洁'] = '潔',
 		['洒'] = '灑',
 		['测'] = '測',
 		['浏'] = '瀏',
+		['温'] = '溫',
 		['滚'] = '滾',
 		['满'] = '滿',
 		['灵'] = '靈',
@@ -995,6 +1010,7 @@ public static partial class QolText
 		['识'] = '識',
 		['诊'] = '診',
 		['试'] = '試',
+		['诞'] = '誕',
 		['该'] = '該',
 		['详'] = '詳',
 		['请'] = '請',
@@ -1058,6 +1074,7 @@ public static partial class QolText
 		['饭'] = '飯',
 		['饰'] = '飾',
 		['马'] = '馬',
+		['驻'] = '駐',
 		['验'] = '驗',
 		['骑'] = '騎',
 		['鱼'] = '魚',

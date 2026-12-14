@@ -43,7 +43,8 @@ public static class ItemSwapTests
 		check("swap rules: other chefs / no target", Reason(x => x.TargetIsPlayer = true) == "no target" && Reason(x => x.HasTarget = false) == "no target");
 		check("swap rules: blocked target / pause", Reason(x => x.TargetBlocked = true) == "target blocked" && Reason(x => x.Paused = true) == "paused");
 		check("swap rules: non-slot acceptors listed", Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoBin") >= 0 && Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoOrderSatisfaction") >= 0 && Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoProvider") >= 0);
-		check("swap rules: buffet late-prune systems skipped", ItemSwapRules.SkipInSwapPass("HandleBuffetUsers") && ItemSwapRules.SkipInSwapPass("MarkBuffetUsersAsUnconfirmed") && !ItemSwapRules.SkipInSwapPass("PruneByInteraction"));
+		check("swap rules: buffet late-prune systems skipped", ItemSwapRules.SkipInSwapPass("HandleBuffetUsers") && ItemSwapRules.SkipInSwapPass("MarkBuffetUsersAsUnconfirmed") && ItemSwapRules.SkipInSwapPass("PruneBuffetsByDistance") && ItemSwapRules.SkipInSwapPass("HandleInvalidBuffetUsers") && !ItemSwapRules.SkipInSwapPass("PruneByInteraction"));
+		check("swap rules: buffet override systems not skipped (WP18)", !ItemSwapRules.SkipInSwapPass("QolBuffetPlacePrune") && !ItemSwapRules.SkipInSwapPass("QolBuffetPieceAccept") && !ItemSwapRules.SkipInSwapPass(null));
 		check("swap rules: option on by default", ItemSwapRules.DefaultOn && ItemSwapRules.OptionKey == "itemSwap");
 		check("swap rules: same-frame conflict loser never swaps", Reason(x => x.LostConflict = true) == "lost to another chef" && Reason(x => x.TouchedThisFrame = true) == "target changed this frame");
 		check("swap rules: performed beats the conflict checks", Reason(x =>
