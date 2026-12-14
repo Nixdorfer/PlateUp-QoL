@@ -212,8 +212,11 @@ public static class CraneMath
 	/// ready is taken back). The frame the day would really start, players still in build mode are
 	/// switched to the chef first and the start waits until their views are chefs again; only then
 	/// vanilla starts the day (and saves). <paramref name="held"/> = frames already held for this start.
+	/// <paramref name="cameraMoving"/>: the host's own camera is still on its way from build mode to the
+	/// chef (bounded by the caller in time): the start, whose save is a long frame, waits for it too, so
+	/// the 100 ms change is not frozen by that frame. Only for a start that took players out of build mode.
 	/// </summary>
-	public static DayStartStep DayStart(bool wouldStart, int cranes, int craneViews, int held)
+	public static DayStartStep DayStart(bool wouldStart, int cranes, int craneViews, int held, bool cameraMoving = false)
 	{
 		if (!wouldStart || held >= MaxDayStartHold)
 		{
@@ -223,8 +226,15 @@ public static class CraneMath
 		{
 			return DayStartStep.LeaveBuildMode;
 		}
-		return craneViews > 0 ? DayStartStep.WaitViews : DayStartStep.Start;
+		if (craneViews > 0)
+		{
+			return DayStartStep.WaitViews;
+		}
+		return (held > 0 && cameraMoving) ? DayStartStep.WaitViews : DayStartStep.Start;
 	}
+
+	/// <summary>Longest wait of a day start for the host's camera change out of build mode (seconds).</summary>
+	public const float DayStartCameraHold = 0.35f;
 
 	/// <summary>Pure checks of this file; returns the names of failed checks (offline tests and the in-game self-test).</summary>
 	public static List<string> SelfCheck()
@@ -302,7 +312,9 @@ public static class CraneMath
 		Check("day start: build mode left first", DayStart(true, 1, 1, 0) == DayStartStep.LeaveBuildMode);
 		Check("day start: waits for the chef views", DayStart(true, 0, 1, 1) == DayStartStep.WaitViews);
 		Check("day start: starts once everyone is a chef", DayStart(true, 0, 0, 2) == DayStartStep.Start);
-		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start);
+		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 0, MaxDayStartHold, true) == DayStartStep.Start);
+		Check("day start: waits for the host camera after leaving build mode", DayStart(true, 0, 0, 2, true) == DayStartStep.WaitViews && DayStart(true, 0, 0, 2, false) == DayStartStep.Start);
+		Check("day start: no camera wait without players taken out of build mode", DayStart(true, 0, 0, 0, true) == DayStartStep.Start);
 		(float sx, float sy) = StickAxis(0.15f, 0.1f);
 		Check("stick: dead zone", sx == 0f && sy == 0f);
 		(sx, sy) = StickAxis(1f, 0f);

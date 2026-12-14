@@ -139,6 +139,23 @@ public sealed class PointerCamera : MonoBehaviour
 
 	public static PointerCamera Instance;
 
+	/// <summary>
+	/// The own build-mode view is not swapped for the chef yet, or the camera's change to the chef is
+	/// still running (the host's day start waits for it, bounded: <see cref="Crane.CraneMath.DayStartCameraHold"/>).
+	/// </summary>
+	public static bool SettlingFromBuildMode
+	{
+		get
+		{
+			PointerCamera cam = Instance;
+			if (cam == null || !cam.isActiveAndEnabled)
+			{
+				return false;
+			}
+			return OwnCraneActive() || (cam.FocusQuick.Active && cam.FocusTrack);
+		}
+	}
+
 	public float ZoomTarget = 1f;
 
 	public float Zoom = 1f;

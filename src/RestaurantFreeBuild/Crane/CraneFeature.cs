@@ -480,6 +480,9 @@ public static class CraneFeature
 	/// <summary>Frames the current day start has been held (players leaving build mode).</summary>
 	public static int DayStartHeld { get; private set; }
 
+	/// <summary>When the current day start began holding (players taken out of build mode).</summary>
+	private static float DayHoldSince;
+
 	/// <summary>Players taken out of build mode right before a day start (self-test).</summary>
 	public static int LeftAtDayStart;
 
@@ -526,9 +529,14 @@ public static class CraneFeature
 			bool would = WouldStartDay();
 			int cranes = would ? DayCranes.CalculateEntityCount() : 0;
 			int views = would ? CraneViews() : 0;
-			switch (CraneMath.DayStart(would, cranes, views, DayStartHeld))
+			bool cameraMoving = would && DayStartHeld > 0 && Time.unscaledTime - DayHoldSince < CraneMath.DayStartCameraHold && PointerCamera.SettlingFromBuildMode;
+			switch (CraneMath.DayStart(would, cranes, views, DayStartHeld, cameraMoving))
 			{
 			case CraneMath.DayStartStep.LeaveBuildMode:
+				if (DayStartHeld == 0)
+				{
+					DayHoldSince = Time.unscaledTime;
+				}
 				using (NativeArray<Entity> entities = DayCranes.ToEntityArray(Allocator.Temp))
 				{
 					foreach (Entity e in entities)
