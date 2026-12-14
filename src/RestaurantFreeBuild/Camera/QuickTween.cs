@@ -92,6 +92,31 @@ public sealed class QuickTween
 		return 1f - v * v * v;
 	}
 
+	/// <summary>Largest jump of the camera position allowed for a cut into the own camera: this share of the camera distance ...</summary>
+	public const float CutShare = 0.05f;
+
+	/// <summary>... but at least this many metres.</summary>
+	public const float CutMetres = 0.3f;
+
+	/// <summary>Largest jump of the camera angle allowed for a cut into the own camera (degrees).</summary>
+	public const float CutDegrees = 1.5f;
+
+	/// <summary>
+	/// Game camera -> own camera may be a cut (no 2 s brain blend) only when the own camera starts where the
+	/// rendered camera was last frame (for a quick change: where the change starts). A start elsewhere (the
+	/// lot fit switching on, a zoom kept from before a scene change) keeps the game's blend: a cut there
+	/// would be a one-frame pop.
+	/// </summary>
+	public static bool SeamlessCut(float positionJump, float angleJump, float distance)
+	{
+		if (float.IsNaN(positionJump) || float.IsNaN(angleJump))
+		{
+			return false;
+		}
+		float limit = Math.Max(CutMetres, CutShare * (distance > 0f ? distance : 0f));
+		return positionJump <= limit && angleJump <= CutDegrees;
+	}
+
 	/// <summary>Inverse of the smoothstep 3u^2 - 2u^3 on [0, 1] (bisection), to hand a quick blend back to the slow editor blend without a jump.</summary>
 	public static float InverseSmoothStep(float s)
 	{
@@ -236,6 +261,11 @@ public sealed class QuickTween
 				fails.Add("inverse smoothstep at " + x);
 				break;
 			}
+		}
+		// Cut into the own camera only from where the view was (no pop): small jumps cut, a lot-fit or kept-zoom start blends.
+		if (!SeamlessCut(0f, 0f, 20f) || !SeamlessCut(0.9f, 1f, 20f) || SeamlessCut(1.1f, 0f, 20f) || SeamlessCut(0f, 2f, 20f) || !SeamlessCut(0.3f, 0f, 1f) || SeamlessCut(0.31f, 0f, 1f) || SeamlessCut(float.NaN, 0f, 20f) || SeamlessCut(6f, 0f, 20f))
+		{
+			fails.Add("seamless cut limits");
 		}
 		return fails;
 	}

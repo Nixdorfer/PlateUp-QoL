@@ -175,6 +175,18 @@ public sealed class PointerCamera : MonoBehaviour
 	/// <summary>The own camera hands back to the game camera at the game camera's pose (cut, no brain blend).</summary>
 	private bool HandBack;
 
+	/// <summary>The own camera went live where the rendered camera was (cut, no brain blend); see <see cref="QuickTween.SeamlessCut"/>.</summary>
+	private bool CutIn;
+
+	/// <summary>Frame of the last quick change start.</summary>
+	private int QuickFrame = -1;
+
+	/// <summary>Own camera starts that kept the game's blend because they did not start at the rendered pose (self-test).</summary>
+	public static int BlendKept { get; private set; }
+
+	/// <summary>Position / angle jump of the last own camera start against the rendered camera (self-test).</summary>
+	public string LastStartJump { get; private set; } = "";
+
 	/// <summary>
 	/// Gameplay focus: <see cref="Follow"/> is the steady follow (exponential smoothing towards the
 	/// target, unchanged feel); when the target changes kind (map / player / build-mode pan) or jumps,
@@ -234,6 +246,7 @@ public sealed class PointerCamera : MonoBehaviour
 	private void NoteQuick(string reason, float startTime)
 	{
 		QuickStarts++;
+		QuickFrame = Time.frameCount;
 		QuickReason = reason;
 		QuickStartTime = startTime;
 	}
@@ -357,10 +370,11 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// The Cinemachine brain blends every switch of the live virtual camera (default: 2 s ease-in-out).
-	/// The own camera takes over from the game camera at the pose the game camera has (or at the first
-	/// step of a quick change that starts there) and hands back only when its pose equals the game
-	/// camera's, so those two switches are cuts: a blend would turn the 100 ms centring change into a
-	/// 2 s glide. Every other switch keeps the game's blend (chained to any earlier override).
+	/// When the own camera takes over where the rendered camera was (or a quick change starts there) and
+	/// when it hands back at the game camera's pose, the switch is a cut: a blend would turn the 100 ms
+	/// centring change into a 2 s glide. A take-over from anywhere else (the lot fit switching on, a zoom
+	/// kept from before a scene change) and every other switch keep the game's blend (chained to any
+	/// earlier override): a cut there would be a one-frame pop.
 	/// </summary>
 	private static void InstallBlendOverride()
 	{
@@ -410,12 +424,18 @@ public sealed class PointerCamera : MonoBehaviour
 		return blend;
 	}
 
-	/// <summary>Game camera -> own camera (always starts at the game pose), or own -> game when both show the same pose.</summary>
+	/// <summary>Game camera -> own camera when the own camera starts at the rendered pose, or own -> game when both show the same pose.</summary>
 	private bool SeamlessSwitch(ICinemachineCamera fromVcam, ICinemachineCamera toVcam)
 	{
 		if (ReferenceEquals(fromVcam, Game) && ReferenceEquals(toVcam, Own))
 		{
-			return true;
+			bool cut = CutIn;
+			CutIn = false;
+			if (!cut)
+			{
+				BlendKept++;
+			}
+			return cut;
 		}
 		if (ReferenceEquals(fromVcam, Own) && ReferenceEquals(toVcam, Game) && HandBack)
 		{
@@ -527,6 +547,12 @@ public sealed class PointerCamera : MonoBehaviour
 		a.y = 0f;
 		b.y = 0f;
 		return Vector3.Distance(a, b);
+	}
+
+	/// <summary>Self-test: the shown zoom jumps to <paramref name="zoom"/> (as if kept from before a scene change) while the target stays.</summary>
+	internal void TestSetShownZoom(float zoom)
+	{
+		Zoom = zoom;
 	}
 
 	public void SetZoomTarget(float zoom)
@@ -782,6 +808,23 @@ public sealed class PointerCamera : MonoBehaviour
 		{
 			GameStandby = Game.m_StandbyUpdate;
 			Game.m_StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Always;
+			// Cut only when the own camera starts where the rendered camera was (a quick change: where it
+			// starts). Otherwise (lot fit switching on, a zoom kept from before) keep the game's blend.
+			Vector3 startPos = pos;
+			Quaternion startRot = rot;
+			if (QuickFrame == Time.frameCount)
+			{
+				Vector3 shownFocus = FocusQuick.Active ? (Follow + FocusOffset) : Focus;
+				startPos = shownFocus - forward * gameDistance;
+				startRot = rotation;
+			}
+			Camera main = Camera.main;
+			Vector3 renderedPos = main != null ? main.transform.position : from;
+			Quaternion renderedRot = main != null ? main.transform.rotation : rotation;
+			float jump = Vector3.Distance(startPos, renderedPos);
+			float turn = Quaternion.Angle(startRot, renderedRot);
+			CutIn = QuickTween.SeamlessCut(jump, turn, gameDistance);
+			LastStartJump = jump.ToString("0.00") + "m/" + turn.ToString("0.0") + "deg cut=" + CutIn;
 			Own.enabled = true;
 			HandBack = false;
 		}
@@ -1293,6 +1336,7 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		FocusValid = false;
 		LastDistance = 0f;
+		CutIn = false;
 	}
 
 	private bool FindGameCamera()

@@ -60,6 +60,9 @@ internal static partial class CraneSelfTest
 
 		public float Start;
 
+		/// <summary>Time of the trigger (frame the test queued the key / opened the editor, or the frame the day start left build mode).</summary>
+		public float Trigger = float.NaN;
+
 		public bool DayStart;
 
 		public readonly List<QuickFrame> Frames = new List<QuickFrame>();
@@ -76,6 +79,14 @@ internal static partial class CraneSelfTest
 
 		/// <summary>Label of the next change (set by the test right before its trigger).</summary>
 		public string NextLabel;
+
+		/// <summary>Time of the next change's trigger (set by the test in the frame it queues the input).</summary>
+		public float NextTrigger = float.NaN;
+
+		private int LeftSeen = -1;
+
+		/// <summary>Time of the frame the day start last left build mode.</summary>
+		private float DayLeaveTime = float.NaN;
 
 		private int Seen = -1;
 
@@ -111,6 +122,14 @@ internal static partial class CraneSelfTest
 				Seen = cam.QuickStarts;
 				DayStarts = CraneFeature.LeftAtDayStart;
 			}
+			if (CraneFeature.LeftAtDayStart != LeftSeen)
+			{
+				if (LeftSeen >= 0)
+				{
+					DayLeaveTime = Time.unscaledTime - Mathf.Min(Time.unscaledDeltaTime, QuickTween.MaxFirstStep);
+				}
+				LeftSeen = CraneFeature.LeftAtDayStart;
+			}
 			if (cam.QuickStarts != Seen)
 			{
 				Seen = cam.QuickStarts;
@@ -122,9 +141,11 @@ internal static partial class CraneSelfTest
 					Reason = cam.QuickReason,
 					Label = day ? "day-start" : (NextLabel ?? cam.QuickReason),
 					Start = cam.QuickStartTime,
+					Trigger = day ? DayLeaveTime : NextTrigger,
 					DayStart = day
 				};
 				NextLabel = null;
+				NextTrigger = float.NaN;
 				// The pose shown right before the change (last frame).
 				if (Last != null)
 				{
@@ -193,6 +214,9 @@ internal static partial class CraneSelfTest
 		public bool Moved;
 
 		public float ReachMs;
+
+		/// <summary>Arrival measured from the trigger (input / day start), NaN when the trigger is unknown.</summary>
+		public float FromTriggerMs;
 
 		public string Detail;
 	}
@@ -263,11 +287,16 @@ internal static partial class CraneSelfTest
 			}
 		}
 		res.ReachMs = reach;
+		// Also from the trigger itself (key, F8, the day start leaving build mode): a change that starts
+		// late (e.g. the editor's set-up holding the view) counts as late, not only the tween's own time.
+		float fromTrigger = float.IsNaN(rec.Trigger) || float.IsNaN(reach) ? float.NaN : reach + (rec.Start - rec.Trigger) * 1000f;
+		res.FromTriggerMs = fromTrigger;
+		bool triggerOk = !float.IsNaN(rec.Trigger) && !float.IsNaN(fromTrigger) && fromTrigger <= QuickLimitMs;
 		// One frame may do most of the move only when the frame itself is long (a 30 fps frame is a third of the change).
 		bool noPop = between >= 1 && (maxStep <= 0.8f || worstDt > 0.045f);
 		bool centred = !wantPlayer || last.CentreToPlayer < 0.3f;
-		res.Ok = res.Moved && !float.IsNaN(reach) && reach <= QuickLimitMs && monotonic && noPop && centred;
-		res.Detail = rec.Label + "(" + rec.Reason + ") " + (whole ? "camera" : "centre") + " move=" + totalPos.ToString("0.00") + "m/" + totalAng.ToString("0.0") + "deg reached=" + (float.IsNaN(reach) ? "never" : reach.ToString("0") + "ms") + " monotonic=" + monotonic + " between=" + between + " maxStep=" + maxStep.ToString("0.00") + " dt=" + (worstDt * 1000f).ToString("0") + "ms centre-to-player=" + last.CentreToPlayer.ToString("0.00") + " frames=" + fr.Count;
+		res.Ok = res.Moved && !float.IsNaN(reach) && reach <= QuickLimitMs && triggerOk && monotonic && noPop && centred;
+		res.Detail = rec.Label + "(" + rec.Reason + ") " + (whole ? "camera" : "centre") + " move=" + totalPos.ToString("0.00") + "m/" + totalAng.ToString("0.0") + "deg reached=" + (float.IsNaN(reach) ? "never" : reach.ToString("0") + "ms") + " from-trigger=" + (float.IsNaN(fromTrigger) ? "unknown" : fromTrigger.ToString("0") + "ms") + " monotonic=" + monotonic + " between=" + between + " maxStep=" + maxStep.ToString("0.00") + " dt=" + (worstDt * 1000f).ToString("0") + "ms centre-to-player=" + last.CentreToPlayer.ToString("0.00") + " frames=" + fr.Count;
 		return res;
 	}
 
@@ -454,21 +483,26 @@ internal static partial class CraneSelfTest
 		// 1. X in normal play: map -> player (own camera goes live: Cinemachine must cut, not blend).
 		int n = w.Records.Count;
 		w.NextLabel = "x-to-player";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.X);
 		yield return QuickExpect("cam.quick.x-map-to-player", n, wantPlayer: true);
 		yield return Wait(0.3f);
 		// 2. X again: player -> map (same short change; own camera hands back to the game camera).
 		n = w.Records.Count;
 		w.NextLabel = "x-to-map";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.X);
 		yield return QuickExpect("cam.quick.x-player-to-map", n, wantPlayer: false);
 		yield return Wait(0.5f);
 		SelfTest.Check("cam.quick.map-hands-back-to-game-camera", !cam.OwnCameraLive && !BrainBlending(), "own live=" + cam.OwnCameraLive + " " + BrainInfo());
+		// 2b. The own camera going live away from the rendered pose keeps the game's blend (no pop).
+		yield return OffsetStart(cam);
 		// 3. Zoomed in (own camera already live): X map -> player moves only the focus.
 		cam.SetZoomTarget(0.7f);
 		yield return Wait(1.2f);
 		n = w.Records.Count;
 		w.NextLabel = "x-to-player-zoomed";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.X);
 		yield return QuickExpect("cam.quick.x-map-to-player-zoomed", n, wantPlayer: true);
 		// Steady follow afterwards: the chef walks, the view keeps up smoothly (unchanged follow).
@@ -488,6 +522,7 @@ internal static partial class CraneSelfTest
 		yield return Wait(0.8f);
 		n = w.Records.Count;
 		w.NextLabel = "build-exit-to-player";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.Tab);
 		yield return QuickExpect("cam.quick.build-exit-to-player", n, wantPlayer: true);
 		yield return WaitCrane(id, crane: false, 3f);
@@ -496,23 +531,27 @@ internal static partial class CraneSelfTest
 		// 5. F8 with the editor on the player: top-down view over the chef.
 		n = w.Records.Count;
 		w.NextLabel = "editor-open-player";
+		w.NextTrigger = Time.unscaledTime;
 		EditMode.RequestEnter();
 		yield return QuickExpect("cam.quick.editor-open-on-player", n, wantPlayer: true);
 		yield return Wait(0.5f);
 		// 6. X in the editor: whole lot, then back on the player.
 		n = w.Records.Count;
 		w.NextLabel = "editor-x-to-lot";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.X);
 		yield return QuickExpect("cam.quick.editor-x-to-lot", n, wantPlayer: false);
 		yield return Wait(0.3f);
 		n = w.Records.Count;
 		w.NextLabel = "editor-x-to-player";
+		w.NextTrigger = Time.unscaledTime;
 		yield return Keys(0f, Key.X);
 		yield return QuickExpect("cam.quick.editor-x-to-player", n, wantPlayer: true);
 		yield return Wait(0.3f);
 		// 7. F8 closed back into player-centred normal play.
 		n = w.Records.Count;
 		w.NextLabel = "editor-close-to-player";
+		w.NextTrigger = Time.unscaledTime;
 		EditMode.Exit(null);
 		yield return QuickExpect("cam.quick.editor-close-to-player", n, wantPlayer: true);
 		yield return Wait(0.5f);
@@ -524,6 +563,41 @@ internal static partial class CraneSelfTest
 		LocalPlayer(out view, out id);
 		SelfTest.Line("INFO quick: chef walked back " + (view != null ? FlatDistance(LocalPlayers.Position(view), before).ToString("0.00") : "-") + " m, " + (view != null ? FlatDistance(LocalPlayers.Position(view), home).ToString("0.00") : "-") + " m from where the phase found it, " + (view != null ? FlatDistance(LocalPlayers.Position(view), cam.VanillaFocus).ToString("0.00") : "-") + " m from the map-centred focus; " + BrainInfo());
 		PointerOptions.TestCentred = oldFeature;
+	}
+
+	/// <summary>
+	/// The own camera going live somewhere else than the rendered camera (the lot fit switching on, a zoom
+	/// kept from before a scene change; simulated by a shown zoom of 1.6 with the target 1) must not cut
+	/// (a one-frame pop of metres): the game's blend stays, the rendered camera moves only centimetres per
+	/// frame, and the own camera hands back once the zoom is 1 again.
+	/// </summary>
+	private static IEnumerator OffsetStart(PointerCamera cam)
+	{
+		Camera main = Camera.main;
+		if (main == null || cam.OwnCameraLive)
+		{
+			SelfTest.Check("cam.quick.offset-start-keeps-blend", ok: false, "precondition: main=" + (main != null) + " own live=" + cam.OwnCameraLive);
+			yield break;
+		}
+		int kept = PointerCamera.BlendKept;
+		WaitForEndOfFrame end = new WaitForEndOfFrame();
+		yield return end;
+		Vector3 prev = main.transform.position;
+		float maxStep = 0f;
+		bool live = false;
+		cam.TestSetShownZoom(1.6f);
+		float until = Time.realtimeSinceStartup + 1.5f;
+		while (Time.realtimeSinceStartup < until)
+		{
+			yield return end;
+			Vector3 p = main.transform.position;
+			maxStep = Mathf.Max(maxStep, Vector3.Distance(p, prev));
+			prev = p;
+			live |= cam.OwnCameraLive;
+		}
+		yield return Wait(0.3f);
+		bool ok = live && PointerCamera.BlendKept > kept && maxStep < 0.5f && !cam.OwnCameraLive && !BrainBlending();
+		SelfTest.Check("cam.quick.offset-start-keeps-blend", ok, "own went live=" + live + " start jump=" + cam.LastStartJump + " kept blends=" + (PointerCamera.BlendKept - kept) + " largest rendered step=" + maxStep.ToString("0.000") + "m own live now=" + cam.OwnCameraLive + " " + BrainInfo());
 	}
 
 	/// <summary>Player-centred, the chef walks for a second: the centre stays close and no frame jumps.</summary>
