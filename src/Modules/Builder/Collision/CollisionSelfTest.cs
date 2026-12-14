@@ -78,10 +78,10 @@ public sealed class CollisionSelfTest
 		for (int i = 0; i < CollisionFlags.Count; i++)
 		{
 			all &= PointerOptions.GetCollisionPref((CollisionKind)i).HasValue;
-			defaults &= PointerOptions.CollisionDefault((CollisionKind)i) == true;
+			defaults &= PointerOptions.CollisionDefault((CollisionKind)i) == ((CollisionKind)i == CollisionKind.Building);
 		}
 		Check("options_registered", all, "own=" + CollisionSync.OwnFlags());
-		Check("options_default_vanilla", defaults, "registered defaults must be on (= vanilla)");
+		Check("options_default_vanilla", defaults, "defaults: players / customers / doors off, building on");
 		bool localised = true;
 		string missing = "";
 		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collOriginal" })

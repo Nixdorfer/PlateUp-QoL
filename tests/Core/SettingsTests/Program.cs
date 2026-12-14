@@ -256,7 +256,7 @@ public static class Program
 		});
 		// Host machine: values change, a snapshot goes out.
 		BuilderSettings.Softcore.Set(true);
-		BuilderSettings.CollideDoors.Set(false);
+		BuilderSettings.CollideDoors.Set(true);
 		Check("sync.host change schedules snapshot", SettingsSync.SnapshotPending);
 		string snapshot = SettingsSync.EncodeSnapshot();
 		Check("sync.snapshot has host+shared only", snapshot.Contains("builder.softcore.enabled") && snapshot.Contains("builder.collision.doors") && !snapshot.Contains("builder.pointer.facing") && !snapshot.Contains("general.hotkeys"));
@@ -277,14 +277,14 @@ public static class Program
 		List<string> changed = new List<string>();
 		QolSettings.Changed += k => changed.Add(k);
 		SettingsSync.ClientReceive(snapshot);
-		Check("sync.client applies host values", BuilderSettings.Softcore.Value && !BuilderSettings.CollideDoors.Value && QolSettings.HasHostSnapshot);
+		Check("sync.client applies host values", BuilderSettings.Softcore.Value && BuilderSettings.CollideDoors.Value && QolSettings.HasHostSnapshot);
 		Check("sync.client own value untouched", !(bool)QolSettings.GetLocal("builder.softcore.enabled"));
 		Check("sync.changed raised", changed.Contains("builder.softcore.enabled") && changed.Contains("builder.collision.doors"));
 		Check("sync.old rev ignored", Rev(snapshot) > 0);
 		Check("sync.shared editable", QolSettings.CanEdit("builder.collision.players"));
 		Check("sync.host editable (clientsEdit default on)", QolSettings.CanEdit("builder.softcore.enabled"));
 		Check("sync.local stays local", BuilderSettings.ArmLength.Set(4) == SetResult.Changed && sent.Count == 0);
-		Check("sync.client set → request", BuilderSettings.CollidePlayers.Set(false) == SetResult.SentToHost && sent.Count == 1 && sent[0].Contains("cfg.set") && !BuilderSettings.CollidePlayers.Value);
+		Check("sync.client set → request", BuilderSettings.CollidePlayers.Set(true) == SetResult.SentToHost && sent.Count == 1 && sent[0].Contains("cfg.set") && BuilderSettings.CollidePlayers.Value);
 		string request = sent[0];
 
 		// Host forbids client edits of host settings.
@@ -299,11 +299,11 @@ public static class Program
 		// Leaving: own values again.
 		SettingsSync.ResetClient();
 		client = false;
-		Check("sync.leave restores own", !BuilderSettings.Softcore.Value && BuilderSettings.CollideDoors.Value && BuilderSettings.CollidePlayers.Value);
+		Check("sync.leave restores own", !BuilderSettings.Softcore.Value && !BuilderSettings.CollideDoors.Value && !BuilderSettings.CollidePlayers.Value);
 
 		// Host side of the request.
 		List<string> replies = SettingsSync.HostHandle(request);
-		Check("sync.host applies shared request", replies.Count == 0 && !BuilderSettings.CollidePlayers.Value && SettingsSync.SnapshotPending);
+		Check("sync.host applies shared request", replies.Count == 0 && BuilderSettings.CollidePlayers.Value && SettingsSync.SnapshotPending);
 		GeneralSettings.ClientsEdit.Set(false);
 		string hostReq = SettingsSync.EncodeSet("builder.softcore.enabled", true);
 		replies = SettingsSync.HostHandle(hostReq);

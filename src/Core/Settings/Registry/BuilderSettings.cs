@@ -126,9 +126,9 @@ public static class BuilderSettings
 		ZoomMin = Def.Float("builder.camera.zoomMin", 0.4f, 0.2f, 1f, 0.05f, "builder/camera", Local, "builder.camera.wheelZoom", "const:0.4", "unit.times");
 		ZoomMax = Def.Float("builder.camera.zoomMax", 2.2f, 1f, 4f, 0.1f, "builder/camera", Local, "builder.camera.wheelZoom", "const:2.2", "unit.times");
 
-		CollidePlayers = Def.Bool("builder.collision.players", true, "builder/collision", Shared, legacy: "PS:collisionPlayers+PP:FreeBuild.CollisionOwn");
-		CollideCustomers = Def.Bool("builder.collision.customers", true, "builder/collision", Shared, legacy: "PS:collisionCustomers+PP:FreeBuild.CollisionOwn");
-		CollideDoors = Def.Bool("builder.collision.doors", true, "builder/collision", Shared, legacy: "PS:collisionDoors+PP:FreeBuild.CollisionOwn");
+		CollidePlayers = Def.Bool("builder.collision.players", false, "builder/collision", Shared, legacy: "PS:collisionPlayers+PP:FreeBuild.CollisionOwn");
+		CollideCustomers = Def.Bool("builder.collision.customers", false, "builder/collision", Shared, legacy: "PS:collisionCustomers+PP:FreeBuild.CollisionOwn");
+		CollideDoors = Def.Bool("builder.collision.doors", false, "builder/collision", Shared, legacy: "PS:collisionDoors+PP:FreeBuild.CollisionOwn");
 		CollideBuilding = Def.Bool("builder.collision.building", true, "builder/collision", Shared, legacy: "PS:collisionBuilding+PP:FreeBuild.CollisionOwn");
 
 		Softcore = Def.Bool("builder.softcore.enabled", false, "builder/softcore", Host, legacy: "PS:softcoreMode");
