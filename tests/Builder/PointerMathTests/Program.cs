@@ -299,6 +299,31 @@ internal static class Program
 		Check("crane math (all)", fails.Count == 0);
 	}
 
+	// WP10: L key (ping) at the pointer: when the press / release frames are rewritten, the per-player flag on the wire.
+	private static void PingTests(PointerState s)
+	{
+		Check("ping: press frame -> target + location", PointerMath.ChoosePing(true, true, true, false, true) == PingOverride.TargetAndLocation);
+		Check("ping: release frame -> location only", PointerMath.ChoosePing(true, true, false, true, true) == PingOverride.LocationOnly);
+		Check("ping: press wins over a same-frame release", PointerMath.ChoosePing(true, true, true, true, true) == PingOverride.TargetAndLocation);
+		Check("ping: other frames untouched", PointerMath.ChoosePing(true, true, false, false, true) == PingOverride.None);
+		Check("ping: option off = vanilla", PointerMath.ChoosePing(true, false, true, false, true) == PingOverride.None && PointerMath.ChoosePing(true, false, false, true, true) == PingOverride.None);
+		Check("ping: release frame with a Grab / Act attempt keeps its location", PointerMath.ChoosePing(true, true, false, true, false) == PingOverride.None);
+		Check("ping: press frame does not depend on the look flag", PointerMath.ChoosePing(true, true, true, false, false) == PingOverride.TargetAndLocation);
+		Check("ping: no active pointer (gamepad / pointer off) = vanilla", PointerMath.ChoosePing(false, true, true, false, true) == PingOverride.None && PointerMath.ChoosePing(false, true, false, true, true) == PingOverride.None);
+		Check("ping: choice enum keeps the old values", (int)InteractionChoice.Vanilla == 0 && (int)InteractionChoice.PointerTarget == 1 && (int)InteractionChoice.PointerLocation == 2 && (int)InteractionChoice.PointerPing == 3);
+		PointerState on = s;
+		on.PingAtPointer = true;
+		string w1 = PointerWire.Format(on);
+		Check("ping: wire carries the flag " + w1, w1.EndsWith("|1", StringComparison.Ordinal) && w1.Split('|').Length == 11 && PointerWire.TryParse(w1, out var p1) && p1.PingAtPointer && p1.PlayerId == 12);
+		PointerState off = s;
+		off.PingAtPointer = false;
+		string w0 = PointerWire.Format(off);
+		Check("ping: wire flag off", w0.EndsWith("|0", StringComparison.Ordinal) && PointerWire.TryParse(w0, out var p0) && !p0.PingAtPointer);
+		Check("ping: 10-field message (older build) = ping at pointer off", PointerWire.TryParse("FBP1|1|1|3|1|0|0|0|0|0", out var old) && !old.PingAtPointer && old.Arm == 3);
+		Check("ping: 12 fields rejected", !PointerWire.TryParse("FBP1|1|1|3|1|0|0|0|0|0|1|1", out _));
+		Check("ping: flag change is a state change (sent at once)", !on.SameTargetAs(off) && on.SameTargetAs(on));
+	}
+
 	private static int Main()
 	{
 		CraneTests();
@@ -362,6 +387,7 @@ internal static class Program
 		Check("wire roundtrip " + wire, PointerWire.TryParse(wire, out var r) && r.PlayerId == 12 && r.Active && r.Arm == 7 && r.Obstacles && !r.WalkThrough && Math.Abs(r.GroundX + 3.5f) < 1e-3f && Math.Abs(r.TopZ - 4f) < 1e-3f);
 		Check("wire rejects junk", !PointerWire.TryParse("hello", out _) && !PointerWire.TryParse("FBP1|x|1|1|1|0|0|0|0|0", out _) && !PointerWire.TryParse(null, out _) && !PointerWire.TryParse("FBP1|1|1|1|1|0|NaN|0|0|0", out _));
 		Check("wire clamps arm", PointerWire.TryParse("FBP1|1|1|99|1|0|0|0|0|0", out var c) && c.Arm == 10);
+		PingTests(s);
 		System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
 		Check("wire culture invariant", PointerWire.Format(s) == wire && PointerWire.TryParse(wire, out _));
 		PointerRegistry.Set(s, 10f);

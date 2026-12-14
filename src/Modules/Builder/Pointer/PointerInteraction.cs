@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Controllers;
 using Kitchen;
 using KitchenData;
 using KitchenMods;
@@ -22,6 +23,13 @@ namespace PlateUpQoL.Builder.Pointer;
 /// ReachPatch still applies to that test). Empty floor under the pointer = no target; the
 /// interaction location then becomes the pointed tile (or the farthest reachable tile towards it)
 /// so held appliances are put down where the player points.
+/// <para>
+/// L key (WP10, design §2.D2, option builder.pointer.pingAtPointer): the press frame (Notify) skips the arm length / obstacle
+/// checks, targets the object under the pointer at any distance (through walls; nothing under the pointer = no target) and sets
+/// the location to the pointed floor point; the release frame moves the location there too, so the vanilla MakePing marker
+/// appears under the pointer. PointerReach is not widened for it (pinging only looks). Notify systems (vanilla info card,
+/// QolPingSystem and its module handlers) then see the far target.
+/// </para>
 /// </summary>
 public class PointerInteractionSystem : GenericSystemBase, IModSystem
 {
@@ -166,6 +174,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 		EntityManager em = base.EntityManager;
 		NativeArray<Entity> players = Players.ToEntityArray(Allocator.Temp);
 		NativeArray<Entity> interactives = default(NativeArray<Entity>);
+		PingReleases.Clear();
 		try
 		{
 			foreach (Entity player in players)
@@ -176,7 +185,8 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 					Fallback.KeptVanilla(cPlayer.ID);
 					continue;
 				}
-				if (em.GetComponentData<CInputData>(player).IsCaptured || !em.HasComponent<CAttemptingInteraction>(player))
+				CInputData input = em.GetComponentData<CInputData>(player);
+				if (input.IsCaptured || !em.HasComponent<CAttemptingInteraction>(player))
 				{
 					Fallback.KeptVanilla(cPlayer.ID);
 					continue;
@@ -190,6 +200,17 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				}
 				Entity picked = Pick(em, interactives, state);
 				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
+				PingOverride ping = PointerMath.ChoosePing(pointerActive: true, state.PingAtPointer, attempt.Type == InteractionType.Notify, input.State.SecondaryAction2 == ButtonState.Released, attempt.Type == InteractionType.Look);
+				if (ping == PingOverride.TargetAndLocation)
+				{
+					ApplyPing(em, player, cPlayer.ID, attempt, picked, state);
+					continue;
+				}
+				if (ping == PingOverride.LocationOnly)
+				{
+					// The look-frame logic below still runs; the marker location is moved after the loop.
+					PingReleases.Add((player, new Vector3(state.GroundX, 0f, state.GroundZ)));
+				}
 				Func<int, int, int, int, bool> step = (int ax, int ay, int bx, int by) => PointerReach.VanillaCanReach(tiles, ax, ay, bx, by);
 				Entity held = HeldItem(em, player);
 				bool holdingAppliance = held != Entity.Null && em.HasComponent<CHeldAppliance>(held);
@@ -266,6 +287,56 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				interactives.Dispose();
 			}
 		}
+		foreach ((Entity player, Vector3 location) in PingReleases)
+		{
+			if (em.Exists(player) && em.HasComponent<CAttemptingInteraction>(player))
+			{
+				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
+				attempt.Location = location;
+				em.SetComponentData(player, attempt);
+				LastPingRelease = (em.GetComponentData<CPlayer>(player).ID, location, UnityEngine.Time.frameCount);
+			}
+		}
+		PingReleases.Clear();
+	}
+
+	private static readonly List<(Entity player, Vector3 location)> PingReleases = new List<(Entity, Vector3)>();
+
+	/// <summary>Last press frame of the L key at the pointer, any player (self-test).</summary>
+	public static Decision LastPingDecision;
+
+	/// <summary>Last release frame whose ping marker location was moved to the pointer (player id, location, frame; self-test).</summary>
+	public static (int player, Vector3 location, int frame) LastPingRelease;
+
+	/// <summary>
+	/// Press frame of the L key at the pointer: target = object under the pointer (any distance, through walls; proxies redirected),
+	/// location = pointed floor point. Never widens <see cref="PointerReach"/> and never feeds the pointer fallback (a Notify that
+	/// nothing handles is normal).
+	/// </summary>
+	private static void ApplyPing(EntityManager em, Entity player, int playerId, CAttemptingInteraction attempt, Entity picked, PointerState state)
+	{
+		Fallback.KeptVanilla(playerId);
+		Entity target = picked != Entity.Null ? Redirect(em, picked) : Entity.Null;
+		Vector3 location = new Vector3(state.GroundX, 0f, state.GroundZ);
+		Entity vanilla = attempt.Target;
+		Replace(em, player, attempt, target, location);
+		LastDecisions[playerId] = LastPingDecision = new Decision
+		{
+			PlayerId = playerId,
+			Overridden = true,
+			Picked = picked,
+			Target = target,
+			VanillaTarget = vanilla,
+			Location = location,
+			Choice = InteractionChoice.PointerPing,
+			Frame = UnityEngine.Time.frameCount
+		};
+	}
+
+	/// <summary>True when this frame's Notify of the player was aimed with the pointer (QolPingRouter.ViaPointer).</summary>
+	public static bool PingViaPointer(int playerId)
+	{
+		return LastDecisions.TryGetValue(playerId, out Decision d) && d.Overridden && d.Choice == InteractionChoice.PointerPing && d.Frame == UnityEngine.Time.frameCount;
 	}
 
 	/// <summary>The interactive under the pointer: a table-height appliance on the counter-top hit tile, else anything on the floor hit tile.</summary>

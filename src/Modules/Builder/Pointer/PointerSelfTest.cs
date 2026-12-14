@@ -80,7 +80,7 @@ public sealed class PointerSelfTest
 		Restore();
 	}
 
-	private static List<Entity> ReleaseInputCaptures()
+	internal static List<Entity> ReleaseInputCaptures()
 	{
 		List<Entity> released = new List<Entity>();
 		World world = PointerNet.GameWorld;
@@ -101,7 +101,7 @@ public sealed class PointerSelfTest
 		return released;
 	}
 
-	private static void RestoreInputCaptures(List<Entity> released)
+	internal static void RestoreInputCaptures(List<Entity> released)
 	{
 		World world = PointerNet.GameWorld;
 		if (world == null)
@@ -222,6 +222,7 @@ public sealed class PointerSelfTest
 		PointerOptions.TestArm = null;
 		PointerOptions.TestObstacles = null;
 		PointerOptions.TestWalkThrough = null;
+		PointerOptions.TestPingAtPointer = null;
 		PointerOptions.TestCentred = null;
 		PointerOptions.TestZoom = null;
 		LocalPointer.Instance?.MaintainWalkThrough(force: true);

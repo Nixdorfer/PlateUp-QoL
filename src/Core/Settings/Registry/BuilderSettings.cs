@@ -26,6 +26,10 @@ public static class BuilderSettings
 	/// Took over from the removed shared "builder.collision.building" (a stored false there migrates to true here, QolSettings.Migrations).</summary>
 	public static BoolSetting WalkThroughWalls;
 
+	/// <summary>NEW (WP10, design §2.D2): L pings at the mouse pointer, any distance / through walls (far appliance info card, module
+	/// windows via the ping router). Per player: travels inside each pointer message (PointerState.PingAtPointer). Off = vanilla ping.</summary>
+	public static BoolSetting PingAtPointer;
+
 	// ---- builder/itemSwap (ItemSwap/ItemSwapSettings.LocalEnabled)
 	/// <summary>Left-click item swap; per player (ItemSwapSettings reports it to the host, op swap.pref).</summary>
 	public static BoolSetting ItemSwap;
@@ -117,6 +121,7 @@ public static class BuilderSettings
 		ArmLength = Def.Int("builder.pointer.armLength", 1, 1, 10, "builder/pointer", PerPlayer, "builder.pointer.enabled", "PS:pointerArmLength", unit: "unit.tiles");
 		WallsBlockReach = Def.Bool("builder.pointer.wallsBlockReach", true, "builder/pointer", PerPlayer, "builder.pointer.enabled", "PS:pointerObstacles");
 		WalkThroughWalls = Def.Bool("builder.pointer.walkThroughWalls", false, "builder/pointer", Local, legacy: "PS:pointerWalkThroughWalls");
+		PingAtPointer = Def.Bool("builder.pointer.pingAtPointer", true, "builder/pointer", PerPlayer, "builder.pointer.enabled");
 
 		ItemSwap = Def.Bool("builder.itemSwap.enabled", true, "builder/itemSwap", PerPlayer, legacy: "PS:itemSwap");
 
