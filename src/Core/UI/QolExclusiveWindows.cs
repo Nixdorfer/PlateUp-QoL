@@ -160,6 +160,26 @@ public static class QolExclusiveWindows
 		return false;
 	}
 
+	/// <summary>
+	/// Opens window <paramref name="id"/> by another path than its key (F1 module "Open" buttons): exactly what its key does
+	/// when it is closed (other windows close first, a blocker refuses, a not-ready window waits); nothing when it is open.
+	/// True when it is open or opening.
+	/// </summary>
+	public static bool Show(string id)
+	{
+		Entry e = Entries.Find(x => x.Id == id);
+		if (e == null)
+		{
+			return false;
+		}
+		if (Safe(e.IsOpen) || _pending == e)
+		{
+			return true;
+		}
+		HandleKey(e);
+		return LastAction == "open " + id || LastAction == "pending " + id;
+	}
+
 	/// <summary>One press of <paramref name="id"/>'s hotkey (self-test entry; the real path is <see cref="HandleKeys"/>).</summary>
 	public static void Press(string id)
 	{

@@ -21,7 +21,7 @@ namespace PlateUpQoL.Core.Settings;
 /// <item>cards: cards/rules, cards/window, cards/hold, cards/maintenance</item>
 /// </list>
 /// INTEGRATOR: a new setting lands where its registry page is mapped; to put one elsewhere add its key to
-/// <see cref="KeySections"/> (e.g. <c>["cards.reroll.cost"] = "gameplay/general"</c>). An unmapped registry page
+/// <see cref="KeySections"/> (e.g. <c>["cards.pick.rerollCost"] = "gameplay/general"</c>). An unmapped registry page
 /// fails SettingsTests "layout.every page mapped" so nothing silently ends up in a fallback section.
 /// </summary>
 public static class SettingsLayout
@@ -75,7 +75,9 @@ public static class SettingsLayout
 	public static readonly Dictionary<string, string> KeySections = new Dictionary<string, string>(StringComparer.Ordinal)
 	{
 		// User: walk through walls belongs to the collision section (the building collision toggle was removed).
-		["builder.pointer.walkThroughWalls"] = "character/collision"
+		["builder.pointer.walkThroughWalls"] = "character/collision",
+		// User: the card choice reroll cost is set in Gameplay → General (it stays a Cards setting: module gate / reset).
+		["cards.pick.rerollCost"] = "gameplay/general"
 	};
 
 	/// <summary>Row order inside a section: this key is drawn right after that one (default: registration order).</summary>

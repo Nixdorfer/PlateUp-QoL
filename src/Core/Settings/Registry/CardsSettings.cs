@@ -52,8 +52,8 @@ public static class CardsSettings
 	// ---- cards/pick (card choice screen)
 	/// <summary>
 	/// NEW: coins one paid reroll of the card choice costs (grey middle card "Reroll"), default 10, 10-50 in steps of 5. Host's value applies.
-	/// PAGE: the user wants this under F1 "Gameplay → General" (游戏玩法 → 通用). That page comes with the F1 restructure branch; until it
-	/// is merged the row lives on its own section "cards/pick". The integrator moves it by changing only the page argument below.
+	/// F1: drawn under "Gameplay → General" (游戏玩法 → 通用, user 2026-12-14) through SettingsLayout.KeySections; the registry page
+	/// stays "cards/pick" so the row keeps the Cards module gate and module reset.
 	/// </summary>
 	public static IntSetting RerollCost;
 

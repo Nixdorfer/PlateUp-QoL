@@ -97,10 +97,10 @@ public static class QolSettingsBindings
 	/// <summary>"Open" buttons of the module rows (F1 → System → Modules): the same routines the hotkeys call.</summary>
 	private static void Openers()
 	{
-		QolModuleWindows.Register("builder", QolAction.Editor, () => global::PlateUpQoL.Builder.EditMode.RequestEnter(), () => global::PlateUpQoL.Builder.EditMode.IsActive, () => (BuilderSettings.Editor?.On ?? true) && Kitchen.GameInfo.CurrentScene == Kitchen.SceneType.Kitchen);
-		QolModuleWindows.Register("picker", QolAction.Picker, () => global::PlateUpQoL.Picker.ApplianceGUI.Instance.SetOpen(true), () => global::PlateUpQoL.Picker.ApplianceGUI.IsOpen, () => (PickerSettings.Window?.On ?? true) && global::PlateUpQoL.Picker.ApplianceGUI.Instance != null);
-		QolModuleWindows.Register("cards", QolAction.Cards, () => global::PlateUpQoL.Cards.CardsModal.Open(null), () => global::PlateUpQoL.Cards.CardsModal.IsOpen, () => CardsSettings.Window?.On ?? true);
-		QolModuleWindows.Register("desks", QolAction.Desks, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance.Open(), () => global::PlateUpQoL.Desks.UI.DeskWindow.IsOpen, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance != null && global::PlateUpQoL.Desks.DesksModule.Active);
+		QolModuleWindows.Register("builder", QolAction.Editor, () => global::PlateUpQoL.Builder.EditMode.RequestEnter(), () => global::PlateUpQoL.Builder.EditMode.IsActive, () => (BuilderSettings.Editor?.On ?? true) && Kitchen.GameInfo.CurrentScene == Kitchen.SceneType.Kitchen, "editor");
+		QolModuleWindows.Register("picker", QolAction.Picker, () => global::PlateUpQoL.Picker.ApplianceGUI.Instance.SetOpen(true), () => global::PlateUpQoL.Picker.ApplianceGUI.IsOpen, () => (PickerSettings.Window?.On ?? true) && global::PlateUpQoL.Picker.ApplianceGUI.Instance != null, "picker");
+		QolModuleWindows.Register("cards", QolAction.Cards, () => global::PlateUpQoL.Cards.CardsModal.Open(null), () => global::PlateUpQoL.Cards.CardsModal.IsOpen, () => CardsSettings.Window?.On ?? true, "cards");
+		QolModuleWindows.Register("desks", QolAction.Desks, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance.Open(), () => global::PlateUpQoL.Desks.UI.DeskWindow.IsOpen, () => global::PlateUpQoL.Desks.UI.DeskWindow.Instance != null && global::PlateUpQoL.Desks.DesksModule.Active, "desks");
 	}
 
 	private static void Actions()

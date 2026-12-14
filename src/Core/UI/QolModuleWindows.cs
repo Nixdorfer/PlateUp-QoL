@@ -22,6 +22,9 @@ public static class QolModuleWindows
 		public Func<bool> IsOpen;
 
 		public Func<bool> CanOpen;
+
+		/// <summary>Id in <see cref="QolExclusiveWindows"/>: opened through it (one window at a time).</summary>
+		public string Window;
 	}
 
 	private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
@@ -29,14 +32,15 @@ public static class QolModuleWindows
 	/// <summary>Module id of the last window opened from F1 (self-test).</summary>
 	public static string LastOpened { get; private set; }
 
-	public static void Register(string module, QolAction action, Action open, Func<bool> isOpen, Func<bool> canOpen = null)
+	public static void Register(string module, QolAction action, Action open, Func<bool> isOpen, Func<bool> canOpen = null, string window = null)
 	{
 		Entries[module] = new Entry
 		{
 			Action = action,
 			Open = open,
 			IsOpen = isOpen,
-			CanOpen = canOpen
+			CanOpen = canOpen,
+			Window = window
 		};
 	}
 
@@ -81,9 +85,20 @@ public static class QolModuleWindows
 		{
 			return false;
 		}
-		QolUiHost.Settings?.Close();
 		try
 		{
+			string window = Entries[module].Window;
+			if (window != null && QolExclusiveWindows.IsRegistered(window))
+			{
+				// The exclusive set closes F1 (and any other F-key window) and opens this one, as its hotkey would.
+				if (!QolExclusiveWindows.Show(window))
+				{
+					return false;
+				}
+				LastOpened = module;
+				return true;
+			}
+			QolUiHost.Settings?.Close();
 			if (!IsOpen(module))
 			{
 				Entries[module].Open();
