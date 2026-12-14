@@ -66,6 +66,9 @@ public static class SelfTest
 	/// <summary><c>--freebuild-menu-selftest</c>: offline checks + the options menu phase.</summary>
 	public static bool MenuOnly { get; private set; }
 
+	/// <summary><c>--freebuild-dayend-selftest</c>: offline checks + the day-end phase (plays three short days).</summary>
+	public static bool DayEndOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -73,7 +76,8 @@ public static class SelfTest
 		bool pointer = args.Contains(PointerArgument);
 		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
 		bool menu = args.Contains(MenuArgument);
-		if (!full && !pointer && !softcore && !menu)
+		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !dayEnd)
 		{
 			return;
 		}
@@ -81,10 +85,11 @@ public static class SelfTest
 		PointerOnly = pointer && !full;
 		SoftcoreOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
+		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -906,6 +911,7 @@ public class SelfTestRunner : MonoBehaviour
 		Softcore.SoftcoreSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
+		DayEnd.DayEndSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (SelfTest.MenuOnly)
 		{
@@ -927,6 +933,12 @@ public class SelfTestRunner : MonoBehaviour
 			yield return Crane.CraneSelfTest.EnsureCharacter();
 			yield return pointerTest.Run();
 			yield return new Collision.CollisionSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.DayEndOnly)
+		{
+			yield return DayEnd.DayEndSelfTest.Run();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1232,6 +1244,7 @@ public class SelfTestRunner : MonoBehaviour
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
+		yield return DayEnd.DayEndSelfTest.Run();
 		SelfTest.Finish();
 	}
 }

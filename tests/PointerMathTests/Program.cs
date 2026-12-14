@@ -161,7 +161,8 @@ internal static class Program
 		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
 		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.LegacyKeys);
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
-		Check("options: 11 options, 4 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 11 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 6 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 4);
+		Check("options: 12 options, 5 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 12 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 7 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 5);
+		Check("options: day end on its own page, default on", RestaurantFreeBuild.Options.OptionLayout.Page("dayflow")?.Items[0].Key == RestaurantFreeBuild.DayEnd.DayEndRules.Key && RestaurantFreeBuild.DayEnd.DayEndRules.Default && RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.DayEnd.DayEndRules.Key) == "dayEnd");
 		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 10 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
 		bool texts = true;
 		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)

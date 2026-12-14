@@ -16,6 +16,7 @@
     <Compile Include="..\..\src\RestaurantFreeBuild\Crane\CraneMath.cs" Link="CraneMath.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Options\OptionLayout.cs" Link="OptionLayout.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\DragButtons.cs" Link="DragButtons.cs" />
   </ItemGroup>
 </Project>

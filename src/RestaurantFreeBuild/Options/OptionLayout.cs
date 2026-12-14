@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RestaurantFreeBuild.Collision;
+using RestaurantFreeBuild.DayEnd;
 using RestaurantFreeBuild.Softcore;
 
 namespace RestaurantFreeBuild.Options;
@@ -129,7 +130,7 @@ public static class OptionLayout
 
 	private static OptionItem T(string key) => new OptionItem(OptionKind.Toggle, key);
 
-	public static readonly OptionPage[] Pages = new OptionPage[4]
+	public static readonly OptionPage[] Pages = new OptionPage[5]
 	{
 		new OptionPage
 		{
@@ -171,6 +172,17 @@ public static class OptionLayout
 				T(SoftcoreRules.Key),
 				I("softcoreInfo"),
 				I("softcoreInfo2")
+			}
+		},
+		new OptionPage
+		{
+			Id = "dayflow",
+			ButtonKey = "dayFlow",
+			Items = new OptionItem[3]
+			{
+				T(DayEndRules.Key),
+				I("dayEndInfo"),
+				I("dayEndInfo2")
 			}
 		}
 	};
@@ -262,6 +274,7 @@ public static class OptionLayout
 			KeyObstacles => "obstacles",
 			KeyWalkThrough => "walk",
 			SoftcoreRules.Key => "softcore",
+			DayEndRules.Key => "dayEnd",
 			"collisionPlayers" => "collPlayers",
 			"collisionCustomers" => "collCustomers",
 			"collisionDoors" => "collDoors",

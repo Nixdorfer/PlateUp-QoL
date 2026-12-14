@@ -42,9 +42,9 @@ internal static class OptionsSelfTest
 		// Page buttons on the top page, in the game language.
 		List<string> expectedButtons = OptionLayout.Pages.Select(p => PointerL10n.T(p.ButtonKey)).ToList();
 		SelfTest.Check("options.pages.top-page-buttons", r.PageButtons.SequenceEqual(expectedButtons), string.Join(" | ", r.PageButtons));
-		// Every old option registered exactly once, on the layout's page.
+		// Every option (old and new) registered exactly once, on the layout's page.
 		List<string> wrong = new List<string>();
-		foreach (string key in OptionLayout.LegacyKeys)
+		foreach (string key in OptionLayout.OptionKeys())
 		{
 			OptionPage page = OptionLayout.Pages.FirstOrDefault(p => p.Items.Any(i => i.IsOption && i.Key == key));
 			if (!r.KeyCounts.TryGetValue(key, out int n) || n != 1 || !r.KeyPage.TryGetValue(key, out string on) || on != page?.Id)
@@ -54,7 +54,7 @@ internal static class OptionsSelfTest
 		}
 		foreach (string key in r.KeyCounts.Keys)
 		{
-			if (Array.IndexOf(OptionLayout.LegacyKeys, key) < 0)
+			if (!OptionLayout.OptionKeys().Contains(key))
 			{
 				wrong.Add("unexpected " + key);
 			}
