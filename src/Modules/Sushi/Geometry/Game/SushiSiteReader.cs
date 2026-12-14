@@ -17,6 +17,9 @@ namespace PlateUpQoL.Sushi.Geometry.Game;
 /// </summary>
 public static class SushiSiteReader
 {
+	/// <summary>The occupancy layer whose occupants block a belt tile (and walking).</summary>
+	public const KitchenData.OccupancyLayer BlockingLayer = KitchenData.OccupancyLayer.Default;
+
 	public static SushiTile Tile(LayoutPosition p) => new SushiTile(p.x, p.y);
 
 	public static LayoutPosition Position(SushiTile t) => new LayoutPosition(t.X, t.Y);
@@ -109,7 +112,11 @@ public static class SushiSiteReader
 		return bp;
 	}
 
-	/// <summary>Site of the live layout; occupancy from the TileManager (any layer), minus <paramref name="ignore" />.</summary>
+	/// <summary>
+	/// Site of the live layout; occupancy from the TileManager's default layer, minus <paramref name="ignore" />. Wall,
+	/// floor and ceiling occupants (paintings, rugs, ceiling lights) block neither walking nor appliances in vanilla, so
+	/// they do not block a belt either.
+	/// </summary>
 	public static SushiSite ReadLive(EntityManager em, TileManager tiles, Func<Entity, bool> ignore = null)
 	{
 		LayoutBlueprint bp = ReadLayout(em);
@@ -119,7 +126,7 @@ public static class SushiSiteReader
 			{
 				return false;
 			}
-			Entity e = tiles.GetPrimaryOccupant(new IntVector3(p.x, 0, p.y));
+			Entity e = tiles.GetOccupant(new IntVector3(p.x, 0, p.y), BlockingLayer);
 			return e != default(Entity) && (ignore == null || !ignore(e));
 		});
 	}

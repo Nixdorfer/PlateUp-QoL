@@ -292,6 +292,7 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		int reachChecked = 0;
 		int occupied = 0;
 		int occMismatch = 0;
+		int decorOnly = 0;
 		string firstReach = "";
 		foreach (SushiTile t in _site.Tiles.OrderBy(t => t))
 		{
@@ -305,10 +306,14 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 			{
 				insideMismatch++;
 			}
-			bool occGame = _tiles.GetPrimaryOccupant(new IntVector3(t.X, 0, t.Y)) != default(Entity);
+			bool occGame = _tiles.GetOccupant(new IntVector3(t.X, 0, t.Y), SushiSiteReader.BlockingLayer) != default(Entity);
 			if (occGame != info.Occupied)
 			{
 				occMismatch++;
+			}
+			if (!occGame && _tiles.GetPrimaryOccupant(new IntVector3(t.X, 0, t.Y)) != default(Entity))
+			{
+				decorOnly++;
 			}
 			if (info.Occupied)
 			{
@@ -340,13 +345,13 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		}
 		Check("live.site.rooms-match-game", roomMismatch == 0 && insideMismatch == 0, "room mismatches " + roomMismatch + ", inside mismatches " + insideMismatch);
 		Check("live.site.edges-match-game-reachability", reachMismatch == 0 && reachChecked > 0, reachChecked + " indoor neighbour pairs, " + reachMismatch + " mismatches " + firstReach);
-		Check("live.site.occupancy", occMismatch == 0 && occupied > 0, occupied + " occupied tiles");
+		Check("live.site.occupancy", occMismatch == 0 && occupied > 0, occupied + " occupied tiles, " + decorOnly + " tiles with only wall / floor / ceiling occupants (not blocking)");
 		// tile coordinates are world coordinates: every occupant stands on the centre of its tile
 		int atCentre = 0;
 		string offCentre = "";
 		foreach (SushiTile t in _site.Tiles.Where(_site.Occupied).OrderBy(t => t))
 		{
-			Entity e = _tiles.GetPrimaryOccupant(new IntVector3(t.X, 0, t.Y));
+			Entity e = _tiles.GetOccupant(new IntVector3(t.X, 0, t.Y), SushiSiteReader.BlockingLayer);
 			if (e == default(Entity) || !_em.HasComponent<CPosition>(e))
 			{
 				continue;
@@ -368,6 +373,18 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		HashSet<SushiTile> reach = _site.Reachable(null, null);
 		int indoorFree = _site.Tiles.Count(t => _site.Indoor(t) && !_site.Occupied(t));
 		Check("live.site.reachable", ein != null && reach.Contains(ein.Value) && reach.Count > 0, reach.Count + " of " + indoorFree + " free indoor tiles reachable from the door");
+		if (ein != null)
+		{
+			// what stands around the door (a boxed-in door leaves nothing to enclose for live.rule.enclosed)
+			string around = "";
+			foreach (SushiDir d in SushiDirs.All)
+			{
+				SushiTile n = ein.Value.Step(d);
+				Entity e = _tiles.GetOccupant(new IntVector3(n.X, 0, n.Y), SushiSiteReader.BlockingLayer);
+				around += " " + n + "=" + _site.Edge(ein.Value, n) + (e == default(Entity) ? "" : "+" + (_em.HasComponent<CAppliance>(e) ? _em.GetComponentData<CAppliance>(e).ID.ToString(CultureInfo.InvariantCulture) : "entity"));
+			}
+			Info("door neighbours:" + around);
+		}
 		Info("edges: " + string.Join(", ", Enum.GetValues(typeof(SushiEdgeKind)).Cast<SushiEdgeKind>().Select(k => k + "=" + CountEdges(k))));
 	}
 
@@ -468,7 +485,17 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		int maxY = _site.Tiles.Max(t => t.Y);
 		Expect("outside-lot", SushiProblemCode.OutsideLot, new[] { Rect(maxX + 3, maxY + 3, 2, 2) });
 		Expect("front-door", SushiProblemCode.FrontDoor, RectsAcross(_site.EntranceInside, _site.EntranceOutside), new SushiRuleOptions { RequireIndoor = false });
-		SushiTrack enclosed = Expect("enclosed", SushiProblemCode.Enclosed, indoor.Select(t => Rect(t.X, t.Y, 3, 3)));
+		// a map whose front door is boxed in by starting appliances has nothing reachable to enclose
+		int reachFromDoor = _site.Reachable(null, null).Count;
+		SushiTrack enclosed = null;
+		if (reachFromDoor < 4)
+		{
+			Skip("live.rule.enclosed", "only " + reachFromDoor + " tiles reachable from the door in this layout");
+		}
+		else
+		{
+			enclosed = Expect("enclosed", SushiProblemCode.Enclosed, indoor.Select(t => Rect(t.X, t.Y, 3, 3)));
+		}
 		if (enclosed != null)
 		{
 			badTrack = enclosed;
