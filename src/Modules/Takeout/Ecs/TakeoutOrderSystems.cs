@@ -254,9 +254,9 @@ public class TakeoutOrderSpawner : DaySystem, IModSystem
 			open.Add(0);
 			dishes.Add(new HashSet<int>());
 			slots.Add(new List<int>());
-			if (positions[i].Position.y < -100f)
+			if (!TakeoutGame.IsServing(TileManager, positions[i]))
 			{
-				open[i] = TakeoutRules.SlotsPerShelf; // hidden: never pick
+				open[i] = TakeoutRules.SlotsPerShelf; // hidden, yard / selling area, not at an outer wall: never pick
 			}
 		}
 		foreach (CTakeoutOrder o in orders)
@@ -372,8 +372,9 @@ public class TakeoutPatienceSystem : DaySystem, IModSystem
 		for (int i = 0; i < entities.Length; i++)
 		{
 			CTakeoutOrder o = orders[i];
-			if (!EntityManager.Exists(o.Shelf))
+			if (!TakeoutGame.IsServing(EntityManager, TileManager, o.Shelf))
 			{
+				// Gone, or no longer at an outer wall: the rider leaves without a penalty.
 				TakeoutHost.Cancelled++;
 				EntityManager.DestroyEntity(entities[i]);
 				continue;
@@ -444,6 +445,8 @@ public class AcceptIntoTakeout : TransferAcceptSystem, IModSystem
 
 	private readonly HashSet<Entity> _taken = new HashSet<Entity>();
 
+	private TileManager Tiles => World.GetExistingSystem<TileManager>();
+
 	protected override void Initialise()
 	{
 		base.Initialise();
@@ -466,7 +469,7 @@ public class AcceptIntoTakeout : TransferAcceptSystem, IModSystem
 		for (int i = 0; i < proposals.Length; i++)
 		{
 			CItemTransferProposal p = data[i];
-			if (p.Status == ItemTransferStatus.Pruned || !Has<CTakeoutShelf>(p.Destination) || Has<CSplittableItem>(p.Item))
+			if (p.Status == ItemTransferStatus.Pruned || !Has<CTakeoutShelf>(p.Destination) || Has<CSplittableItem>(p.Item) || !TakeoutGame.IsServing(EntityManager, Tiles, p.Destination))
 			{
 				continue;
 			}

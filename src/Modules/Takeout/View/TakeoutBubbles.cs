@@ -89,6 +89,12 @@ public class TakeoutBubbles : MonoBehaviour
 			_lastScene = scene;
 			TakeoutClient.State.Clear();
 		}
+		// Module off = vanilla: QolNet drops takeout.state pushes for a closed module (the host's empty snapshot too), so the last
+		// orders are forgotten here; riders drive off and the bubbles go.
+		if (!PlateUpQoL.Core.QolGate.Takeout && TakeoutClient.State.Total > 0)
+		{
+			TakeoutClient.State.Clear();
+		}
 	}
 
 	private void OnGUI()
@@ -110,7 +116,7 @@ public class TakeoutBubbles : MonoBehaviour
 	private static void Draw()
 	{
 		LastCells = 0;
-		if (TakeoutClient.State.Total == 0 || !Allowed())
+		if (TakeoutClient.State.Total == 0 || !PlateUpQoL.Core.QolGate.Takeout || !Allowed())
 		{
 			return;
 		}

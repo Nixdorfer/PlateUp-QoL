@@ -53,6 +53,12 @@ public class TakeoutShelfView : MonoBehaviour
 
 	private float _nextWallCheck;
 
+	/// <summary>Wall segments hidden by this shelf (their colliders stay on).</summary>
+	private readonly List<Wall> _hiddenWalls = new List<Wall>();
+
+	/// <summary>0 = not checked yet, 1 = placement preview (ghost container), 2 = a real shelf.</summary>
+	private int _ghost;
+
 	/// <summary>Tile and outside of this shelf while it stands (not carried).</summary>
 	public bool Standing { get; private set; }
 
@@ -63,6 +69,40 @@ public class TakeoutShelfView : MonoBehaviour
 	public TakeoutSide Outside { get; private set; }
 
 	public int HiddenWallRenderers => _hidden.Count;
+
+	/// <summary>Midpoints (x, z) of the hidden wall segments (self-test: the segment behind the shelf).</summary>
+	public List<Vector2> HiddenWallPoints
+	{
+		get
+		{
+			List<Vector2> list = new List<Vector2>(_hiddenWalls.Count);
+			foreach (Wall w in _hiddenWalls)
+			{
+				if (w.Collider != null)
+				{
+					Vector3 p = w.Collider.transform.position;
+					list.Add(new Vector2(p.x, p.z));
+				}
+			}
+			return list;
+		}
+	}
+
+	/// <summary>Every hidden wall segment still blocks (collider present and enabled): hidden, never walk-through.</summary>
+	public bool HiddenWallsSolid
+	{
+		get
+		{
+			foreach (Wall w in _hiddenWalls)
+			{
+				if (w.Collider == null || !w.Collider.enabled || !w.Collider.gameObject.activeInHierarchy)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+	}
 
 	public int ShownRiders
 	{
@@ -141,7 +181,12 @@ public class TakeoutShelfView : MonoBehaviour
 		TakeoutSide? side = TakeoutRules.SideOf(f.x, f.z);
 		bool onGrid = Mathf.Abs(p.x - Mathf.Round(p.x)) < 0.05f && Mathf.Abs(p.z - Mathf.Round(p.z)) < 0.05f && Mathf.Abs(p.y) < 0.3f;
 		bool axis = Mathf.Abs(Mathf.Abs(f.x) - 1f) < 0.05f || Mathf.Abs(Mathf.Abs(f.z) - 1f) < 0.05f;
-		Standing = onGrid && axis && side.HasValue;
+		if (_ghost == 0)
+		{
+			// The placement preview instantiates the whole shelf prefab: it never hides walls or shows riders.
+			_ghost = GetComponentInParent<ApplianceGhostView>() != null ? 1 : 2;
+		}
+		Standing = _ghost == 2 && onGrid && axis && side.HasValue;
 		if (Standing)
 		{
 			TileX = Mathf.RoundToInt(p.x);
@@ -208,6 +253,7 @@ public class TakeoutShelfView : MonoBehaviour
 			{
 				continue;
 			}
+			_hiddenWalls.Add(w);
 			foreach (Renderer r in w.Collider.gameObject.GetComponentsInChildren<Renderer>(true))
 			{
 				HiddenBy.TryGetValue(r, out int n);
@@ -239,6 +285,7 @@ public class TakeoutShelfView : MonoBehaviour
 			}
 		}
 		_hidden.Clear();
+		_hiddenWalls.Clear();
 		_wallTile = new Vector3(float.NaN, 0f, 0f);
 	}
 
@@ -251,7 +298,7 @@ public class TakeoutShelfView : MonoBehaviour
 			return;
 		}
 		float now = Time.realtimeSinceStartup;
-		List<TakeoutOrderState> orders = Standing && GameInfo.CurrentScene == SceneType.Kitchen ? TakeoutClient.State.For(TileX, TileZ, now) : new List<TakeoutOrderState>();
+		List<TakeoutOrderState> orders = Standing && PlateUpQoL.Core.QolGate.Takeout && GameInfo.CurrentScene == SceneType.Kitchen ? TakeoutClient.State.For(TileX, TileZ, now) : new List<TakeoutOrderState>();
 		for (int slot = 0; slot < _riders.Length; slot++)
 		{
 			TakeoutOrderState order = null;

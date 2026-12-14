@@ -199,6 +199,10 @@ public static class TakeoutRules
 
 	public static bool MayPlace(TakeoutTileFacts tile) => ValidSides(tile).Count > 0;
 
+	/// <summary>A placed shelf serves takeout only inside, facing a real outer wall (user U1): yard / selling-area shelves and ones left
+	/// in the middle of a room while the module was off are plain counters that never get orders.</summary>
+	public static bool Serves(TakeoutTileFacts tile, TakeoutSide facing) => ValidSides(tile).Contains(facing);
+
 	/// <summary>The side a dropped / validated shelf faces: its current side when still valid, else the first valid one, else null.</summary>
 	public static TakeoutSide? ChooseSide(IList<TakeoutSide> valid, TakeoutSide? current)
 	{

@@ -11,7 +11,7 @@ namespace PlateUpQoL.Takeout.Logic;
 public static class TakeoutRuleChecks
 {
 	/// <summary>Number of checks <see cref="Run"/> reports (the self-test expects exactly this many passes).</summary>
-	public const int Count = 67;
+	public const int Count = 70;
 
 	private static TakeoutEdge Wall => new TakeoutEdge { NeighbourOutside = true, Wall = true };
 
@@ -44,6 +44,9 @@ public static class TakeoutRuleChecks
 		Check("place.choose-keeps-current", TakeoutRules.ChooseSide(cs, TakeoutSide.Right) == TakeoutSide.Right);
 		Check("place.choose-replaces-invalid", TakeoutRules.ChooseSide(cs, TakeoutSide.Down) == TakeoutSide.Up);
 		Check("place.choose-none", TakeoutRules.ChooseSide(new List<TakeoutSide>(), TakeoutSide.Up) == null);
+		Check("serve.outer-wall-facing", TakeoutRules.Serves(north, TakeoutSide.Up) && TakeoutRules.Serves(corner, TakeoutSide.Right));
+		Check("serve.wrong-facing-refused", !TakeoutRules.Serves(north, TakeoutSide.Down) && !TakeoutRules.Serves(south, TakeoutSide.Up));
+		Check("serve.middle-or-outside-refused", !TakeoutRules.Serves(middle, TakeoutSide.Up) && !TakeoutRules.Serves(outside, TakeoutSide.Up) && !TakeoutRules.Serves(door, TakeoutSide.Up));
 		Check("rotate.corner-cycles", TakeoutRules.NextSide(cs, TakeoutSide.Up) == TakeoutSide.Right && TakeoutRules.NextSide(cs, TakeoutSide.Right) == TakeoutSide.Up);
 		Check("rotate.single-wall-none", TakeoutRules.NextSide(TakeoutRules.ValidSides(north), TakeoutSide.Up) == null);
 		Check("rotate.cw-like-vanilla", TakeoutRules.RotateCW(TakeoutSide.Right) == TakeoutSide.Down && TakeoutRules.RotateCW(TakeoutSide.Down) == TakeoutSide.Left && TakeoutRules.RotateCW(TakeoutSide.Left) == TakeoutSide.Up && TakeoutRules.RotateCW(TakeoutSide.Up) == TakeoutSide.Right);

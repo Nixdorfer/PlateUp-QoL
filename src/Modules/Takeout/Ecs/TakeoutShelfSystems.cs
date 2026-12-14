@@ -96,11 +96,21 @@ public static class TakeoutDropPatch
 	}
 }
 
-/// <summary>The placement preview of a held shelf follows the same rule (red where it may not go, turned to its wall).</summary>
+/// <summary>
+/// The placement preview of a held shelf follows the same rule (red where it may not go, turned to its wall). ManageApplianceGhosts
+/// writes the ghost through the shared ECB.End buffer every frame (played back at EndSimBarrier, after this system), so the fix is
+/// written into the same buffer after it and wins. The tile is the player's interaction tile of this frame, exactly as vanilla takes
+/// it; a ghost vanilla removes this frame (player gone / nothing held / out of reach) is left alone.
+/// </summary>
 [UpdateAfter(typeof(ManageApplianceGhosts))]
 public class TakeoutGhostFix : GameSystemBase, IModSystem
 {
 	private EntityQuery _ghosts;
+
+	/// <summary>Previews turned / made red since start (self-test, logs).</summary>
+	public static int Turned { get; private set; }
+
+	public static int Reddened { get; private set; }
 
 	protected override void Initialise()
 	{
@@ -117,30 +127,57 @@ public class TakeoutGhostFix : GameSystemBase, IModSystem
 		}
 		using NativeArray<Entity> entities = _ghosts.ToEntityArray(Allocator.Temp);
 		using NativeArray<CApplianceGhost> ghosts = _ghosts.ToComponentDataArray<CApplianceGhost>(Allocator.Temp);
-		using NativeArray<CPosition> positions = _ghosts.ToComponentDataArray<CPosition>(Allocator.Temp);
+		EntityCommandBuffer ecb = default(EntityCommandBuffer);
+		bool haveEcb = false;
 		for (int i = 0; i < entities.Length; i++)
 		{
 			CApplianceGhost g = ghosts[i];
-			if (g.ID != TakeoutShelfGdo.Id)
+			if (g.ID != TakeoutShelfGdo.Id || g.IsSale || !Follows(entities[i], g.FromPlayer, out Vector3 tile))
 			{
 				continue;
 			}
-			Vector3 tile = ((Vector3)positions[i].Position).Rounded();
 			if (TileManager.GetTile(tile).RoomID == 0)
 			{
 				continue;
 			}
+			if (!haveEcb)
+			{
+				ecb = GetCommandBuffer(ECB.End);
+				haveEcb = true;
+			}
 			TakeoutSide? side = TakeoutRules.ChooseSide(TakeoutGame.ValidSides(TileManager, tile), null);
 			if (side.HasValue)
 			{
-				EntityManager.SetComponentData(entities[i], new CPosition(tile, TakeoutGame.RotationOf(side.Value)));
+				ecb.SetComponent(entities[i], new CPosition(tile, TakeoutGame.RotationOf(side.Value)));
+				Turned++;
 			}
-			else if (g.IsHappy)
+			else
 			{
 				g.IsHappy = false;
-				EntityManager.SetComponentData(entities[i], g);
+				ecb.SetComponent(entities[i], g);
+				Reddened++;
 			}
 		}
+	}
+
+	/// <summary>The ghost stays this frame (vanilla's own conditions) and its player holds a placed-type shelf: <paramref name="tile"/> = the tile vanilla puts it on.</summary>
+	private bool Follows(Entity ghost, Entity player, out Vector3 tile)
+	{
+		tile = default(Vector3);
+		if (!Has<CPlayer>(player) || !Require<CHasApplianceGhost>(player, out CHasApplianceGhost has) || has.Ghost != ghost)
+		{
+			return false;
+		}
+		if (!Require<CItemHolder>(player, out CItemHolder holder) || holder.HeldItem == default(Entity) || !Has<CAppliance>(holder.HeldItem) || !Has<CTakeoutShelf>(holder.HeldItem) || Has<CApplianceBlueprint>(holder.HeldItem))
+		{
+			return false;
+		}
+		if (!Require<CAttemptingInteraction>(player, out CAttemptingInteraction interact) || !Require<CPosition>(player, out CPosition pos) || !TileManager.CanReach(pos, interact.Location))
+		{
+			return false;
+		}
+		tile = new Vector3(Mathf.Round(interact.Location.x), 0f, Mathf.Round(interact.Location.z));
+		return true;
 	}
 }
 

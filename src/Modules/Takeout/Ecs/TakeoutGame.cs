@@ -81,6 +81,18 @@ public static class TakeoutGame
 
 	public static List<TakeoutSide> ValidSides(TileManager tiles, Vector3 tile) => TakeoutRules.ValidSides(Facts(tiles, tile));
 
+	/// <summary>A standing shelf that takes orders: inside, facing a real outer wall (<see cref="TakeoutRules.Serves"/>), not hidden.</summary>
+	public static bool IsServing(TileManager tiles, CPosition pos)
+	{
+		return tiles != null && pos.Position.y > -100f && TakeoutRules.Serves(Facts(tiles, pos.Position), SideOf(pos.Rotation));
+	}
+
+	/// <summary><see cref="IsServing(TileManager, CPosition)"/> of a shelf entity (false when it has no position).</summary>
+	public static bool IsServing(EntityManager em, TileManager tiles, Entity shelf)
+	{
+		return shelf != Entity.Null && em.Exists(shelf) && em.HasComponent<CPosition>(shelf) && IsServing(tiles, em.GetComponentData<CPosition>(shelf));
+	}
+
 	/// <summary>A placed shelf (not held, not a blueprint, has a position).</summary>
 	public static bool IsPlacedShelf(EntityManager em, Entity e)
 	{

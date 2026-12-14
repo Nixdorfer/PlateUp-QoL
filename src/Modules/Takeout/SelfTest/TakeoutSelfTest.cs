@@ -393,7 +393,10 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		yield return new WaitForSecondsRealtime(1.5f);
 		TakeoutShelfView view = ViewAt(_wall);
 		Check("wall.view", view != null && view.Standing && view.Outside == _wallSide, view == null ? "no shelf view at " + _wall : "standing " + view.Standing + " outside " + view.Outside);
-		Check("wall.hidden-behind-shelf", view != null && view.HiddenWallRenderers > 0, "renderers hidden " + view?.HiddenWallRenderers);
+		List<Vector2> hiddenAt = view != null ? view.HiddenWallPoints : new List<Vector2>();
+		bool behind = hiddenAt.Count > 0 && hiddenAt.All(p => TakeoutRules.IsShelfWall(_wall.x, _wall.y, _wallSide, p.x, p.y));
+		Check("wall.hidden-behind-shelf", view != null && view.HiddenWallRenderers > 0 && behind, "renderers hidden " + view?.HiddenWallRenderers + " segments " + string.Join(" ", hiddenAt.Select(p => "(" + p.x.ToString("0.0", CultureInfo.InvariantCulture) + "," + p.y.ToString("0.0", CultureInfo.InvariantCulture) + ")")) + " shelf " + _wall + " " + _wallSide);
+		Check("wall.hidden-still-solid", view != null && hiddenAt.Count > 0 && view.HiddenWallsSolid, "segments " + hiddenAt.Count + " solid " + view?.HiddenWallsSolid);
 		yield return Capture("takeout_shelf_wall", new Vector3(_wall.x, 0f, _wall.y), 3f);
 	}
 
@@ -573,7 +576,14 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		TakeoutShelfView view = ViewAt(_wall);
 		Check("view.riders", view != null && view.ShownRiders == Orders().Count, "riders " + view?.ShownRiders + " orders " + Orders().Count);
 		yield return Capture("takeout_riders", new Vector3(_wall.x, 0f, _wall.y), 3.5f);
-		Check("view.bubbles", TakeoutBubbles.LastCells > 0 || !TakeoutBubbles.Allowed(), "cells " + TakeoutBubbles.LastCells + " allowed " + TakeoutBubbles.Allowed());
+		if (TakeoutBubbles.Allowed())
+		{
+			Check("view.bubbles", TakeoutBubbles.LastCells > 0, "cells " + TakeoutBubbles.LastCells);
+		}
+		else
+		{
+			Skip("view.bubbles", "bubbles not allowed now (takeout.bubbles off / QoL window open / not a kitchen day)");
+		}
 		yield return DeliveryChecks();
 		yield return WrongDishChecks();
 		yield return TimeoutChecks();
@@ -635,6 +645,8 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		status.RemainingLives++;
 		SetSingleton(status);
 		int timedOut = TakeoutHost.TimedOut;
+		int charged = TakeoutHost.CoinsCharged;
+		int moneyBefore = GetSingleton<SMoney>().Amount;
 		(Entity e, CTakeoutOrder o) = orders[0];
 		o.Remaining = 0.2f;
 		_em.SetComponentData(e, o);
@@ -642,7 +654,17 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		int lives = GetSingleton<SKitchenStatus>().RemainingLives;
 		bool longRun = QolGate.Builder && PlateUpQoL.Builder.GameMode.GameModeRules.Current == PlateUpQoL.Builder.GameMode.GameModeKind.LongRun;
 		Check("timeout.order-gone", !_em.Exists(e) && TakeoutHost.TimedOut == timedOut + 1, "timed out " + timedOut + "->" + TakeoutHost.TimedOut);
-		Check("timeout.one-life", longRun || lives == _livesBefore, "lives " + (_livesBefore + 1) + " -> " + lives + (longRun ? " (long run: coins)" : ""));
+		if (longRun)
+		{
+			int coins = TakeoutHost.CoinsCharged - charged;
+			int lost = moneyBefore - GetSingleton<SMoney>().Amount;
+			int expected = PlateUpQoL.Builder.GameMode.GameModeRules.Penalty(o.BaseReward, PlateUpQoL.Builder.GameMode.GameModeRules.CurrentPenaltyFactor);
+			Check("timeout.one-life", lives == _livesBefore + 1 && lost == coins && (coins > 0 || expected <= 0 || moneyBefore <= 0), "long run: lives " + (_livesBefore + 1) + " -> " + lives + ", charged " + coins + " (penalty " + expected + "), money -" + lost);
+		}
+		else
+		{
+			Check("timeout.one-life", lives == _livesBefore, "lives " + (_livesBefore + 1) + " -> " + lives);
+		}
 		status = GetSingleton<SKitchenStatus>();
 		status.RemainingLives = _livesBefore;
 		SetSingleton(status);
