@@ -174,6 +174,27 @@ internal static partial class CraneSelfTest
 		float panned = Vector3.Dot(cam.CraneFocus - focus1, right);
 		SelfTest.Check("cam.modes.build-wasd-pans", panned > 0.3f && cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred && cam.CranePanning, "D moved right=" + panned.ToString("0.00") + " " + CamState(cam));
 		yield return Keys(0.5f, Key.A);
+		yield return Wait(0.3f);
+		// Gamepad build mode (no WASD pan, no mouse): the right stick pans the map. Emulated: the own
+		// crane counts as not mouse-driven (the gamepad / speedrun-mode path) and the stick is injected.
+		CraneClient.TestNotMouse = true;
+		yield return Wait(0.3f);
+		bool padPath = !CraneClient.CameraPanActive && CraneClient.OwnCrane && cam.CranePanning && cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred;
+		Vector3 focus2 = cam.CraneFocus;
+		EditInput.TestStick = new Vector2(0.1f, 0.1f);
+		yield return Wait(0.4f);
+		float deadMoved = FlatDistance(cam.CraneFocus, focus2);
+		EditInput.TestStick = new Vector2(1f, 0f);
+		yield return Wait(0.5f);
+		EditInput.TestStick = null;
+		yield return Wait(0.3f);
+		float padPanned = Vector3.Dot(cam.CraneFocus - focus2, right);
+		SelfTest.Check("cam.modes.build-gamepad-stick-pans", padPath && deadMoved < 0.02f && padPanned > 0.3f && cam.CranePanning && !cam.ActiveCentred && cam.ActiveMode == CameraMode.Build, "not-mouse path=" + padPath + " dead-zone moved=" + deadMoved.ToString("0.00") + " stick right moved=" + padPanned.ToString("0.00") + " " + CamState(cam));
+		EditInput.TestStick = new Vector2(-1f, 0f);
+		yield return Wait(0.5f);
+		EditInput.TestStick = null;
+		CraneClient.TestNotMouse = false;
+		yield return Wait(0.3f);
 		cam.SetZoomTarget(1f);
 		yield return Wait(1.5f);
 		// F8 over build mode: the editor's own setting (player): top-down view over the crane.

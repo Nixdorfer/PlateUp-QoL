@@ -77,9 +77,10 @@ public sealed class PointerCamera : MonoBehaviour
 	public Vector3 EditPan;
 
 	/// <summary>
-	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
-	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. Build mode is
-	/// always building-centred: the view never follows the crane or the chef (no edge scrolling).
+	/// True while an own player is in build mode (vanilla crane) and the editor is closed: WASD (own
+	/// keyboard + mouse crane) and the gamepad right stick pan the gameplay camera (<see cref="CranePan"/>),
+	/// the wheel still zooms. Build mode is always building-centred: the view never follows the crane or
+	/// the chef (no edge scrolling).
 	/// </summary>
 	public bool CranePanning { get; private set; }
 
@@ -625,7 +626,8 @@ public sealed class PointerCamera : MonoBehaviour
 		bool buildMode = OwnCraneActive();
 		CameraMode mode = CentreMath.Active(editing, buildMode);
 		ActiveMode = mode;
-		bool crane = !editing && CraneActive();
+		// Any own crane (keyboard + mouse: WASD pans; gamepad / speedrun mode: the right stick pans).
+		bool crane = !editing && buildMode;
 		CranePanning = crane;
 		bool uiBlocked = UiBlockers.Any();
 		bool blocked = editing || uiBlocked;
@@ -1108,13 +1110,23 @@ public sealed class PointerCamera : MonoBehaviour
 	}
 
 	/// <summary>
-	/// Build mode: WASD / arrows move the looked-at point along the screen axes on the floor, speed
-	/// proportional to the camera distance (so it feels the same at any zoom), clamped to the lot.
-	/// The crane itself stays on the mouse (see CraneFeature.CraneMovementPrefix).
+	/// Build mode: WASD / arrows (own keyboard + mouse crane; the crane itself stays on the mouse, see
+	/// CraneFeature.CraneMovementPrefix) and the gamepad right stick (any crane: a gamepad crane has no
+	/// other way to see a lot larger than the screen) move the looked-at point along the screen axes on
+	/// the floor, speed proportional to the camera distance (so it feels the same at any zoom), clamped
+	/// to the lot.
 	/// </summary>
 	private void CraneInputTick(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance)
 	{
-		Vector2 axis = UiBlockers.OtherUiOpen() ? Vector2.zero : EditInput.PanAxis();
+		Vector2 axis = Vector2.zero;
+		if (!UiBlockers.OtherUiOpen())
+		{
+			bool keys = CraneActive();
+			Vector2 k = keys ? EditInput.PanAxis() : Vector2.zero;
+			Vector2 stick = EditInput.StickPanAxis();
+			(float ax, float ay) = Crane.CraneMath.PanInput(k.x, k.y, keys, stick.x, stick.y);
+			axis = new Vector2(ax, ay);
+		}
 		Vector3 right = rotation * Vector3.right;
 		Vector3 up = rotation * Vector3.forward;
 		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();

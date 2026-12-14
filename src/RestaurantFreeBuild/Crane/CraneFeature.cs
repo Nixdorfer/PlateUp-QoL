@@ -951,42 +951,43 @@ public static class CraneClient
 	/// Marked in the last few frames, or still the same crane view while the game is paused: vanilla
 	/// PlayerView.Update skips UpdateMovement (the only place cranes are marked) while paused, so
 	/// without this build mode would look like normal play behind the pause menu (camera centring of
-	/// the wrong mode, WASD pan reset).
+	/// the wrong mode, WASD pan reset). A crane view that is already gone (vanilla swapped it for the
+	/// chef view) ends it at once (<see cref="CraneMath.CraneAlive"/>): leaving build mode used to wait
+	/// out the grace frames, ~40 ms of the 100 ms camera change.
 	/// </summary>
 	private static bool Alive(int playerId, int frame)
 	{
-		if (Time.frameCount - frame <= 5)
+		bool hasView = CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp);
+		bool live = hasView && comp != null && comp.isActiveAndEnabled;
+		int since = Time.frameCount - frame;
+		bool paused = false;
+		if (live && since > CraneMath.CraneGraceFrames)
 		{
-			return true;
-		}
-		if (!CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp) || comp == null || !comp.isActiveAndEnabled)
-		{
-			return false;
-		}
-		if (!PausedRefTried)
-		{
-			PausedRefTried = true;
+			if (!PausedRefTried)
+			{
+				PausedRefTried = true;
+				try
+				{
+					PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+				}
+				catch (Exception ex)
+				{
+					Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
+				}
+			}
 			try
 			{
-				PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+				paused = PausedRef != null && PausedRef(comp);
 			}
-			catch (Exception ex)
+			catch
 			{
-				Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
 			}
-		}
-		try
-		{
-			if (PausedRef != null && PausedRef(comp))
+			if (paused)
 			{
 				PauseHolds++;
-				return true;
 			}
 		}
-		catch
-		{
-		}
-		return false;
+		return CraneMath.CraneAlive(since, hasView, live, paused);
 	}
 
 	/// <summary>The own player was updated as a crane in the last few frames (or is a crane in a paused game).</summary>
@@ -1014,8 +1015,11 @@ public static class CraneClient
 	/// <summary>Keyboard + mouse crane: the mouse drives it and WASD pans the camera (vanilla mouse targeting is off in speedrun mode).</summary>
 	public static bool MouseDrives(int playerId)
 	{
-		return LocalPointer.IsKeyboard(playerId) && !SpeedrunMode;
+		return LocalPointer.IsKeyboard(playerId) && !SpeedrunMode && !TestNotMouse;
 	}
+
+	/// <summary>Self-test: own keyboard cranes count as not mouse-driven (the gamepad / speedrun-mode path).</summary>
+	public static bool TestNotMouse;
 
 	/// <summary>The camera pans with WASD: an own keyboard player is a crane and the layout editor is closed.</summary>
 	public static bool CameraPanActive => !EditMode.IsActive && OwnMouseCrane;
