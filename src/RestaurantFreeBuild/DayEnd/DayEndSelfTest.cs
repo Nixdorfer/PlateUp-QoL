@@ -242,6 +242,15 @@ public static class DayEndSelfTest
 		List<KeyValuePair<ViewIdentifier, StartDayWarningView.ResponseData>> answers = DayEndViewSystem.VanillaAnswers(GameWorld);
 		int stale = answers == null ? -1 : answers.Count(a => a.Key == closedId);
 		Check("on.no-late-answers-left", !closedId.IsNullEntity && stale == 0, "view=" + closedId.Identifier + " left=" + stale + " vanilla list=" + (answers?.Count ?? -1) + " late removed=" + DayEndViewSystem.LateAnswersRemoved);
+		// A late "complete" answer of the gone banner (what a client's view sends until its destruction arrives) is removed.
+		int removedBefore = DayEndViewSystem.LateAnswersRemoved;
+		answers?.Add(new KeyValuePair<ViewIdentifier, StartDayWarningView.ResponseData>(closedId, new StartDayWarningView.ResponseData
+		{
+			IsComplete = true
+		}));
+		yield return Wait(0.5f);
+		int injectedLeft = answers == null ? -1 : answers.Count(a => a.Key == closedId);
+		Check("on.late-answer-removed", answers != null && injectedLeft == 0 && DayEndViewSystem.LateAnswersRemoved > removedBefore && Has<SIsNightTime>(), "left=" + injectedLeft + " removed=" + (DayEndViewSystem.LateAnswersRemoved - removedBefore));
 		yield return WaitUntil(() => Views().Any(v => v.gameObject.activeInHierarchy && !DayEndBanner.IsClosed(v)), 3f);
 		StartDayWarningView nightView = Views().FirstOrDefault(v => v.gameObject.activeInHierarchy && !DayEndBanner.IsClosed(v));
 		string nightTitle = nightView != null ? DayEndBanner.TitleText(nightView)?.text : null;
