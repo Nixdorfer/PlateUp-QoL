@@ -63,6 +63,14 @@ public static class CabinetIcons
 	/// never picked, so it must not light the indicator either. Neither is a cabinet reserved for the other improving
 	/// desk's chosen result (DeskRules.LeftForOtherDesk).
 	/// </summary>
+	private static bool Reserved(DeskKind kind, CabinetInfo cab)
+	{
+		return ReserveApplies() && DeskRules.LeftForOtherDesk(kind, cab);
+	}
+
+	/// <summary>Whether the targeting applies the reserve rule now (chosen results on); offline tests: always.</summary>
+	public static System.Func<bool> ReserveApplies = () => true;
+
 	public static bool Eligible(DeskKind kind, CabinetInfo cab)
 	{
 		if (cab == null || !cab.Has(CabFlags.InUse) || cab.Has(CabFlags.Held))
@@ -72,9 +80,9 @@ public static class CabinetIcons
 		switch (kind)
 		{
 		case DeskKind.Research:
-			return cab.Has(CabFlags.CanUpgrade) && !cab.Has(CabFlags.Upgraded) && !DeskRules.LeftForOtherDesk(kind, cab);
+			return cab.Has(CabFlags.CanUpgrade) && !cab.Has(CabFlags.Upgraded) && !Reserved(kind, cab);
 		case DeskKind.Enchant:
-			return cab.Has(CabFlags.CanEnchant) && !cab.Has(CabFlags.Upgraded) && !DeskRules.LeftForOtherDesk(kind, cab);
+			return cab.Has(CabFlags.CanEnchant) && !cab.Has(CabFlags.Upgraded) && !Reserved(kind, cab);
 		case DeskKind.Copy:
 			return !cab.Has(CabFlags.Copied) && !cab.Has(CabFlags.OrigIsCopy);
 		case DeskKind.Discount:

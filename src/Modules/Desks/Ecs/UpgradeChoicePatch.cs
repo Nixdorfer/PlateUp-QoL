@@ -236,7 +236,18 @@ internal static class UpgradeChoicePatch
 			return false;
 		}
 		int id = DeskHost.CabIdOf(cab);
-		return ReserveRule && id != 0 && DeskRules.LeftForOtherDesk(kind, DeskHost.Model.Get(id));
+		if (id == 0)
+		{
+			return false;
+		}
+		// Decision 1: a cabinet whose chosen result was applied is greyed for research and enchanting desks. QoL
+		// targeting skips greyed cabinets itself; vanilla targeting (Targeting off, or this kind off) must too, or the
+		// next day a desk improves it again at random.
+		if (!DeskHost.Model.IsEnabled(kind, id))
+		{
+			return true;
+		}
+		return ReserveRule && DeskRules.LeftForOtherDesk(kind, DeskHost.Model.Get(id));
 	}
 
 	[global::PlateUpQoL.Core.QolGateExempt("Safety: puts back the GameData upgrade/enchantment list the prefix swapped; no-op when the prefix did nothing (module off).")]

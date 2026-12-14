@@ -195,6 +195,9 @@ public static class Program
 		m.Choose(1, false, 501);
 		Check("reserve: upgrade chosen, enchanting desk skips", DeskRules.LeftForOtherDesk(DeskKind.Enchant, c) && !DeskRules.LeftForOtherDesk(DeskKind.Research, c));
 		Check("reserve: icons follow (no enchant flask, research flask)", !CabinetIcons.Eligible(DeskKind.Enchant, c) && CabinetIcons.Eligible(DeskKind.Research, c));
+		CabinetIcons.ReserveApplies = () => false;
+		Check("reserve: icons ignore the rule when chosen results are off", CabinetIcons.Eligible(DeskKind.Enchant, c));
+		CabinetIcons.ReserveApplies = () => true;
 		Check("reserve: copy / discount unaffected", !DeskRules.LeftForOtherDesk(DeskKind.Copy, c) && !DeskRules.LeftForOtherDesk(DeskKind.Discount, c));
 		m.Choose(1, true, 600);
 		Check("reserve: both chosen, both kinds may", !DeskRules.LeftForOtherDesk(DeskKind.Research, c) && !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c));
