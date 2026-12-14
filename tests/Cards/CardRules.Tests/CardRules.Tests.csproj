@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks for the pure helpers of the cards window, the request channel codec, the essentials planner and the undo history (no game assemblies needed). Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardRules.cs" Link="CardRules.cs" />
+    <Compile Include="..\..\src\KitchenCardsManager.Net\CardsChannelCodec.cs" Link="CardsChannelCodec.cs" />
+    <Compile Include="..\..\src\KitchenCardsManager.Modal\CategorySnapshot.cs" Link="CategorySnapshot.cs" />
+    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardGreyscale.cs" Link="CardGreyscale.cs" />
+    <Compile Include="..\..\src\KitchenCardsManager.Helpers\EssentialsPlanner.cs" Link="EssentialsPlanner.cs" />
+    <Compile Include="..\..\src\KitchenCardsManager.Modal\CardsUndo.cs" Link="CardsUndo.cs" />
+  </ItemGroup>
+</Project>
