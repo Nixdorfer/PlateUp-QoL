@@ -29,9 +29,9 @@ public struct SQolCoreChannel : IComponentData, IModComponent
 
 public static class CoreChannel
 {
-	public const string Key = "PlateUpQoL.Core.Channel.v1";
+	public const string Key = global::PlateUpQoL.Core.Net.QolChannels.CoreKey;
 
-	public static readonly ViewType ChannelViewType = (ViewType)StableId(Key);
+	public static readonly ViewType ChannelViewType = (ViewType)global::PlateUpQoL.Core.Net.QolChannels.Core;
 
 	private static readonly List<(string prefix, Func<string, List<string>> handler)> HostOps = new List<(string, Func<string, List<string>>)>();
 
@@ -39,18 +39,6 @@ public static class CoreChannel
 
 	/// <summary>Host broadcasts queued from outside the handler system (flushed next frame).</summary>
 	internal static readonly Queue<string> HostOutbox = new Queue<string>();
-
-	/// <summary>Same formula as Picker (FNV-1a | 0x40000000): far from vanilla ViewType values.</summary>
-	public static int StableId(string s)
-	{
-		uint hash = 2166136261u;
-		foreach (char c in s)
-		{
-			hash ^= c;
-			hash *= 16777619;
-		}
-		return (int)(hash | 0x40000000u);
-	}
 
 	public static bool Simulates(World world) => world != null && world.IsCreated && world.GetExistingSystem<PlayerManager>() != null;
 
@@ -151,6 +139,7 @@ internal static class CoreChannelPrefabPatch
 	private static GameObject _prefab;
 
 	[HarmonyPrefix]
+	[QolGateExempt("Core channel: Core is never switched off; answers only for its own ViewType")]
 	private static bool Prefix(ViewType view_type, ref GameObject __result)
 	{
 		if (view_type != CoreChannel.ChannelViewType)
