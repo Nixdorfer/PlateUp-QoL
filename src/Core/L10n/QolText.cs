@@ -69,6 +69,7 @@ public static partial class QolText
 		AddTables();
 		AddOrderHud();
 		AddExtras();
+		AddDishes();
 		AddBuilderTexts();
 		AddBuilderEdit();
 		AddCardsTexts();
