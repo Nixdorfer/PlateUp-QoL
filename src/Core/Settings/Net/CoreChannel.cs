@@ -37,6 +37,11 @@ public static class CoreChannel
 
 	private static readonly List<(string prefix, Action<string> handler)> ClientOps = new List<(string, Action<string>)>();
 
+	private static readonly List<Func<IEnumerable<string>>> JoinHandlers = new List<Func<IEnumerable<string>>>();
+
+	/// <summary>This machine's channel view appeared (true) or went away (false). Main thread.</summary>
+	public static event Action<bool> ChannelChanged;
+
 	/// <summary>Host broadcasts queued from outside the handler system (flushed next frame).</summary>
 	internal static readonly Queue<string> HostOutbox = new Queue<string>();
 
@@ -49,6 +54,21 @@ public static class CoreChannel
 
 	/// <summary>Everyone: broadcasts whose op starts with <paramref name="opPrefix"/> go to <paramref name="handler"/>.</summary>
 	public static void RegisterClientOp(string opPrefix, Action<string> handler) => ClientOps.Add((opPrefix, handler));
+
+	/// <summary>Host: a client's channel view appeared (it joined): <paramref name="handler"/> returns what it must get again (broadcasts).</summary>
+	public static void RegisterJoinHandler(Func<IEnumerable<string>> handler) => JoinHandlers.Add(handler);
+
+	internal static void RaiseChannelChanged(bool available)
+	{
+		try
+		{
+			ChannelChanged?.Invoke(available);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[QoL/Core] Channel change handler failed: " + ex.Message);
+		}
+	}
 
 	/// <summary>Host: queue a broadcast.</summary>
 	public static void Broadcast(string payload)
@@ -68,6 +88,29 @@ public static class CoreChannel
 		if (op.StartsWith("cfg.", StringComparison.Ordinal))
 		{
 			return SettingsSync.HostHandle(text);
+		}
+		if (op == ChannelEnvelope.OpHello)
+		{
+			// A late joiner: the replayed last update is only one message, so resend every module's state
+			// and end the frame with a settings snapshot.
+			List<string> replies = new List<string>();
+			foreach (Func<IEnumerable<string>> handler in JoinHandlers)
+			{
+				try
+				{
+					IEnumerable<string> more = handler();
+					if (more != null)
+					{
+						replies.AddRange(more);
+					}
+				}
+				catch (Exception ex)
+				{
+					Debug.LogWarning("[QoL/Core] Join handler failed: " + ex.Message);
+				}
+			}
+			SettingsSync.RequestSnapshot();
+			return replies;
 		}
 		foreach ((string prefix, Func<string, List<string>> handler) in HostOps)
 		{
@@ -213,6 +256,14 @@ public class CoreChannelView : ResponsiveObjectView<AchievementDistributionView.
 			Outbox.Clear();
 			// New / no channel: the previous host's values no longer apply.
 			SettingsSync.ResetClient();
+			if (view != null && CoreChannel.IsClient)
+			{
+				// Ask the host for everything a late joiner misses (desk snapshot, settings snapshot).
+				Outbox.Enqueue(ChannelEnvelope.Hello());
+			}
+			Current = view;
+			CoreChannel.RaiseChannelChanged(view != null);
+			return;
 		}
 		Current = view;
 	}

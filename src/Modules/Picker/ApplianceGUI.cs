@@ -276,11 +276,12 @@ public partial class ApplianceGUI : MonoBehaviour
 		{
 			InputBlocker.Ensure();
 			NativeMenu.SyncLanguage();
-			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Picker)) && (PickerModule.ShowMenu || (global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Window?.On ?? true)))
+			bool keys = global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree;
+			if (keys && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Picker)) && (PickerModule.ShowMenu || (global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Window?.On ?? true)))
 			{
 				SetOpen(!PickerModule.ShowMenu);
 			}
-			else if (PickerModule.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
+			else if (keys && PickerModule.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
 			{
 				SetOpen(open: false);
 			}

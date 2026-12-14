@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using KitchenData;
+using PlateUpQoL.Core.Input;
+using PlateUpQoL.Core.UI;
 using PlateUpQoL.Desks.Logic;
 using PlateUpQoL.Desks.Net;
 using UnityEngine;
@@ -150,7 +152,7 @@ public sealed class DeskWindow : MonoBehaviour
 	{
 		try
 		{
-			DeskInputBlocker.Ensure();
+			QolInputBlocker.Ensure();
 			if (!DesksModule.Active)
 			{
 				if (IsOpen)
@@ -159,7 +161,9 @@ public sealed class DeskWindow : MonoBehaviour
 				}
 				return;
 			}
-			if (Input.GetKeyDown(DesksSettings.Hotkey))
+			// F1 (a QolWindow) sits on top: then neither F5 nor Esc is ours (Esc closes only the top window).
+			bool keys = QolUiHost.ExternalKeysFree;
+			if (keys && QolKeys.KeyDown(DesksSettings.Hotkey) && !QolKeys.TextFieldFocused())
 			{
 				if (IsOpen)
 				{
@@ -170,7 +174,7 @@ public sealed class DeskWindow : MonoBehaviour
 					Open();
 				}
 			}
-			else if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
+			else if (keys && IsOpen && QolKeys.KeyDown(KeyCode.Escape))
 			{
 				if (_popup != null)
 				{
@@ -222,6 +226,7 @@ public sealed class DeskWindow : MonoBehaviour
 		_root.SetActive(true);
 		IsOpen = true;
 		_dirty = true;
+		QolInputBlocker.MoveToFront();
 	}
 
 	private void Close()
@@ -238,7 +243,7 @@ public sealed class DeskWindow : MonoBehaviour
 			Cursor.lockState = _savedCursorLock;
 		}
 		IsOpen = false;
-		DeskInputBlocker.NotifyClosed();
+		QolInputBlocker.NotifyClosed();
 	}
 
 	private void DestroyWindow()

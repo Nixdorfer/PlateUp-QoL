@@ -270,7 +270,7 @@ public class FreeBuyWindow : MonoBehaviour
 				Close();
 				return;
 			}
-			if (Input.GetKeyDown(KeyCode.Escape))
+			if (global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree && Input.GetKeyDown(KeyCode.Escape))
 			{
 				Cancel();
 				return;

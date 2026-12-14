@@ -74,15 +74,31 @@ public sealed class QolUiHost : MonoBehaviour
 		}
 	}
 
+	/// <summary>External (non-QolWindow) windows may take their keys this frame (see QolWindowStack.ExternalKeysFree).</summary>
+	public static bool ExternalKeysFree => QolWindowStack.ExternalKeysFree(Time.frameCount);
+
+	/// <summary>Esc for the top QolWindow (cancel a capture or close it). False when no QolWindow is open. Self-test entry too.</summary>
+	public static bool HandleEscape()
+	{
+		QolWindow top = QolWindowStack.Top;
+		if (top == null)
+		{
+			return false;
+		}
+		QolWindowStack.EscapeFrame = Time.frameCount;
+		if (!top.OnEscape())
+		{
+			top.Close();
+		}
+		return true;
+	}
+
 	private void Keys()
 	{
 		QolWindow top = QolWindowStack.Top;
 		if (top != null && QolKeys.KeyDown(KeyCode.Escape))
 		{
-			if (!top.OnEscape())
-			{
-				top.Close();
-			}
+			HandleEscape();
 			return;
 		}
 		if (top != null && QolKeys.Ctrl && !QolKeys.TextFieldFocused())
