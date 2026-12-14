@@ -14,7 +14,7 @@ namespace PlateUpQoL.Core.UI;
 /// Hotkey rule (F1 vs F5 never conflict): every action has its own key (QolKeys refuses doubles). F1
 /// works everywhere (title, HQ, restaurant) and opens on top of any window; other window keys open
 /// only when no QoL window is open or toggle their own window when it is the top one. While a text
-/// field has focus no hotkey fires.
+/// field has focus only the function keys (F1-F15) fire; every other hotkey is typing (QolKeys.TextBlocks).
 /// </summary>
 public sealed class QolUiHost : MonoBehaviour
 {
@@ -24,19 +24,46 @@ public sealed class QolUiHost : MonoBehaviour
 
 	public static SettingsSheet Settings { get; private set; }
 
+	/// <summary>Frame of the host's last Update (hotkeys are read there); -1 = never ticked.</summary>
+	public static int LastUpdateFrame { get; private set; } = -1;
+
+	/// <summary>The live host object (Unity null while it is gone; the keeper recreates it).</summary>
+	public static QolUiHost Instance => _instance;
+
+	public const string KeeperName = "UI host (F1)";
+
+	private static bool _initialised;
+
+	/// <summary>
+	/// One-time set-up from OnPostActivate. The host object itself is NOT created here: an object made during
+	/// mod activation is destroyed by the game's boot sequence before its first Update, which left F1 (and Esc /
+	/// Ctrl+Z of QoL windows) dead everywhere. <see cref="QolKeeper"/> creates it once the title screen exists
+	/// and recreates it whenever it disappears or stops updating.
+	/// </summary>
 	public static void Ensure()
 	{
-		if (_instance != null)
+		if (_initialised)
 		{
 			return;
 		}
-		GameObject go = new GameObject("PlateUpQoL.UiHost");
-		DontDestroyOnLoad(go);
-		_instance = go.AddComponent<QolUiHost>();
+		_initialised = true;
 		Settings = new SettingsSheet();
 		SettingsSync.Rejected += (key, error) => Settings.ShowRejected(key, error);
 		QolLocale.Install();
 		QolInputBlocker.Ensure();
+		QolKeeper.Keep(KeeperName, () => _instance, () => LastUpdateFrame, Create);
+	}
+
+	private static void Create()
+	{
+		GameObject go = new GameObject("PlateUpQoL.UiHost");
+		DontDestroyOnLoad(go);
+		_instance = go.AddComponent<QolUiHost>();
+	}
+
+	private void OnDestroy()
+	{
+		Debug.Log("[QoL/Core] UI host destroyed at frame " + Time.frameCount + " (last update frame " + LastUpdateFrame + ")");
 	}
 
 	/// <summary>Binds a window to a hotkey (desks: QolAction.Desks; picker / cards once ported). <paramref name="allowed"/> = scene check (null = always).</summary>
@@ -48,10 +75,23 @@ public sealed class QolUiHost : MonoBehaviour
 
 	private void Update()
 	{
+		if (_instance != this)
+		{
+			return;
+		}
+		LastUpdateFrame = Time.frameCount;
+		try
+		{
+			// Keys first: a failing settings tick must never swallow F1.
+			Keys();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[QoL/Core] hotkeys failed: " + ex.Message);
+		}
 		try
 		{
 			QolSettingsRuntime.Tick();
-			Keys();
 			if (QolLocale.Changed())
 			{
 				foreach (QolWindow w in QolWindowStack.Windows)

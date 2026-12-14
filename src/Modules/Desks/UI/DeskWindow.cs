@@ -114,6 +114,26 @@ public sealed class DeskWindow : MonoBehaviour
 
 	private CursorLockMode _savedCursorLock;
 
+	/// <summary>Frame of the last Update (F5 is read there); -1 = never ticked.</summary>
+	public static int LastUpdateFrame { get; private set; } = -1;
+
+	public static DeskWindow Instance => _instance;
+
+	public const string KeeperName = "desk window (F5)";
+
+	/// <summary>
+	/// Hands the window object to <see cref="QolKeeper"/>: created once the title screen exists and recreated
+	/// whenever it is gone (made during mod activation, the boot sequence destroyed it and F5 never worked).
+	/// </summary>
+	public static void Keep()
+	{
+		QolKeeper.Keep(KeeperName, () => _instance, () => LastUpdateFrame, delegate
+		{
+			_instance = null;
+			EnsureInstance();
+		});
+	}
+
 	public static DeskWindow EnsureInstance()
 	{
 		if (_instance == null)
@@ -137,6 +157,25 @@ public sealed class DeskWindow : MonoBehaviour
 	private void OnDestroy()
 	{
 		DeskNet.Changed -= OnChanged;
+		// The canvas is its own DontDestroyOnLoad root and IsOpen is static: when the keeper replaces a lost host
+		// while the window is open, close it here (cursor, input blocker) and drop the canvas, or it would stay on
+		// screen blocking input with nothing left to close it.
+		try
+		{
+			if (_instance == this || _instance == null)
+			{
+				if (IsOpen)
+				{
+					Close();
+				}
+				IsOpen = false;
+			}
+			DestroyWindow();
+		}
+		catch (Exception ex)
+		{
+			DesksModule.Warn("window cleanup: " + ex.Message);
+		}
 		if (_instance == this)
 		{
 			_instance = null;
@@ -150,6 +189,10 @@ public sealed class DeskWindow : MonoBehaviour
 
 	private void Update()
 	{
+		if (_instance == this)
+		{
+			LastUpdateFrame = Time.frameCount;
+		}
 		try
 		{
 			QolInputBlocker.Ensure();
@@ -163,7 +206,7 @@ public sealed class DeskWindow : MonoBehaviour
 			}
 			// F1 (a QolWindow) sits on top: then neither F5 nor Esc is ours (Esc closes only the top window).
 			bool keys = QolUiHost.ExternalKeysFree;
-			if (keys && QolKeys.KeyDown(DesksSettings.Hotkey) && !QolKeys.TextFieldFocused())
+			if (keys && QolKeys.KeyDown(DesksSettings.Hotkey) && !QolKeys.TextBlocks(DesksSettings.Hotkey))
 			{
 				if (IsOpen)
 				{
