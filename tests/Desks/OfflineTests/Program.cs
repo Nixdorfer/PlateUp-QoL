@@ -181,6 +181,44 @@ public static class Program
 		Check("decision 1: copy / discount untouched", m.IsEnabled(DeskKind.Copy, 2) && m.IsEnabled(DeskKind.Discount, 2));
 		m.SetEnabled(DeskKind.Research, 2, true);
 		Check("player can re-enable", m.IsEnabled(DeskKind.Research, 2));
+		Reserve();
+		Confirm();
+	}
+
+	/// <summary>Decision 9: a cabinet with only one of the two results chosen is left to that desk kind.</summary>
+	private static void Reserve()
+	{
+		DeskModel m = Model(1);
+		CabinetInfo c = m.Get(1);
+		c.Flags |= CabFlags.CanEnchant;
+		Check("reserve: nothing chosen, both kinds may", !DeskRules.LeftForOtherDesk(DeskKind.Research, c) && !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c));
+		m.Choose(1, false, 501);
+		Check("reserve: upgrade chosen, enchanting desk skips", DeskRules.LeftForOtherDesk(DeskKind.Enchant, c) && !DeskRules.LeftForOtherDesk(DeskKind.Research, c));
+		Check("reserve: icons follow (no enchant flask, research flask)", !CabinetIcons.Eligible(DeskKind.Enchant, c) && CabinetIcons.Eligible(DeskKind.Research, c));
+		Check("reserve: copy / discount unaffected", !DeskRules.LeftForOtherDesk(DeskKind.Copy, c) && !DeskRules.LeftForOtherDesk(DeskKind.Discount, c));
+		m.Choose(1, true, 600);
+		Check("reserve: both chosen, both kinds may", !DeskRules.LeftForOtherDesk(DeskKind.Research, c) && !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c));
+		m.Choose(1, false, 0);
+		Check("reserve: enchant chosen only, research desk skips", DeskRules.LeftForOtherDesk(DeskKind.Research, c) && !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c));
+		m.Observe(1, 0, 0, 999, 10, Upgradable | CabFlags.CanEnchant, 0);
+		Check("reserve: other blueprint, no reserve", !DeskRules.LeftForOtherDesk(DeskKind.Research, c) && !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c));
+		m.Choose(1, false, 1001);
+		m.OnChosenApplied(1);
+		Check("reserve: ends with the one-shot choice", !DeskRules.LeftForOtherDesk(DeskKind.Enchant, c) && !m.IsEnabled(DeskKind.Enchant, 1));
+		Check("reserve: null cabinet", !DeskRules.LeftForOtherDesk(DeskKind.Enchant, null));
+	}
+
+	private static void Confirm()
+	{
+		EditConfirm e = new EditConfirm();
+		Check("confirm: idle never expires", !e.Pending && !e.Expired(1000f));
+		e.Sent(10f);
+		e.Sent(12f);
+		Check("confirm: oldest edit sets the deadline", e.Pending && !e.Expired(10f + EditConfirm.Timeout) && e.Expired(10.01f + EditConfirm.Timeout));
+		Check("confirm: expiry fires once", !e.Expired(100f) && !e.Pending);
+		e.Sent(20f);
+		e.Confirmed();
+		Check("confirm: snapshot answers", !e.Pending && !e.Expired(100f));
 	}
 
 	private static void Rules()

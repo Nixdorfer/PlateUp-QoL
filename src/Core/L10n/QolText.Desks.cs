@@ -34,5 +34,7 @@ public static partial class QolText
 		D("Done tonight", "今晚已完成", "Сделано сегодня", "Heute erledigt");
 		D("Chosen result applied; ignored by research until re-enabled", "已按指定结果升级；研究桌将忽略此柜，直到重新启用", "Выбранный результат применён; исследование игнорирует шкаф, пока его не включат", "Gewähltes Ergebnis angewendet; Forschung ignoriert den Schrank bis zur Reaktivierung");
 		D("Ignored", "忽略", "Игнор", "Ignoriert");
+		D("One improvement per night: with only the upgrade chosen, enchanting desks skip this cabinet (and the other way round).", "每晚只能改进一次：只指定了升级结果时，附魔桌会跳过此柜（只指定附魔结果时，研究桌会跳过）。", "Одно улучшение за ночь: если выбрано только улучшение, столы зачарования пропускают этот шкаф (и наоборот).", "Eine Verbesserung pro Nacht: Ist nur das Upgrade gewählt, überspringen Verzauberungstische diesen Schrank (und umgekehrt).");
+		D("The host did not confirm the change; it was undone", "主机未确认此修改，已撤销", "Хост не подтвердил изменение; оно отменено", "Der Host hat die Änderung nicht bestätigt; sie wurde zurückgenommen");
 	}
 }

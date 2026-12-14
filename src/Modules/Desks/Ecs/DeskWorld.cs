@@ -21,6 +21,16 @@ internal static class DeskHost
 
 	public static readonly Dictionary<int, Entity> EntityOf = new Dictionary<int, Entity>();
 
+	/// <summary>
+	/// Cabinets whose entity is gone, by id, with the time they went. The game destroys and recreates every appliance
+	/// at the start of the day and of the night: a new cabinet entity on the same tile within
+	/// <see cref="OrphanGrace" /> seconds takes the old id back (priority, greyed state, chosen result); after that the
+	/// cabinet is removed from the model.
+	/// </summary>
+	public static readonly Dictionary<int, float> Orphans = new Dictionary<int, float>();
+
+	public const float OrphanGrace = 10f;
+
 	/// <summary>True while a simulating (host / single player) world runs this module and the model matches it.</summary>
 	public static bool Live;
 
@@ -34,6 +44,7 @@ internal static class DeskHost
 		Model = new DeskModel();
 		CabOf.Clear();
 		EntityOf.Clear();
+		Orphans.Clear();
 	}
 }
 
@@ -186,6 +197,26 @@ public class DeskWorld : GenericSystemBase, IModSystem
 			model.Touch();
 		}
 		HashSet<int> seen = new HashSet<int>();
+		float now = UnityEngine.Time.realtimeSinceStartup;
+		// Cabinets whose entity was destroyed become orphans first, so a recreated entity in this frame finds them.
+		if (DeskHost.EntityOf.Count > 0)
+		{
+			List<int> lost = null;
+			foreach (KeyValuePair<int, Entity> pair in DeskHost.EntityOf)
+			{
+				if (!em.Exists(pair.Value) || !em.HasComponent<CBlueprintStore>(pair.Value) || !em.HasComponent<CPosition>(pair.Value))
+				{
+					(lost ?? (lost = new List<int>())).Add(pair.Key);
+				}
+			}
+			if (lost != null)
+			{
+				foreach (int id in lost)
+				{
+					Orphan(id, now);
+				}
+			}
+		}
 		using (NativeArray<Entity> cabinets = _cabinets.ToEntityArray(Allocator.Temp))
 		{
 			foreach (Entity e in cabinets)
@@ -196,7 +227,16 @@ public class DeskWorld : GenericSystemBase, IModSystem
 				int z = Mathf.RoundToInt(pos.z);
 				if (!DeskHost.CabOf.TryGetValue(e, out var id))
 				{
-					id = model.AddCabinet(x, z, DesksSettings.NewCabinets);
+					id = OrphanAt(model, x, z);
+					if (id != 0)
+					{
+						DeskHost.Orphans.Remove(id);
+						DesksModule.Log("cabinet " + id + " at (" + x + ", " + z + ") re-bound to its recreated entity " + e);
+					}
+					else
+					{
+						id = model.AddCabinet(x, z, DesksSettings.NewCabinets);
+					}
 					DeskHost.CabOf[e] = id;
 					DeskHost.EntityOf[id] = e;
 				}
@@ -251,11 +291,55 @@ public class DeskWorld : GenericSystemBase, IModSystem
 			}
 			foreach (int id in gone)
 			{
-				DeskHost.CabOf.Remove(DeskHost.EntityOf[id]);
-				DeskHost.EntityOf.Remove(id);
-				model.RemoveCabinet(id);
+				Orphan(id, now);
 			}
 		}
+		if (DeskHost.Orphans.Count > 0)
+		{
+			List<int> expired = null;
+			foreach (KeyValuePair<int, float> pair in DeskHost.Orphans)
+			{
+				if (now - pair.Value > DeskHost.OrphanGrace)
+				{
+					(expired ?? (expired = new List<int>())).Add(pair.Key);
+				}
+			}
+			if (expired != null)
+			{
+				foreach (int id in expired)
+				{
+					DeskHost.Orphans.Remove(id);
+					model.RemoveCabinet(id);
+				}
+			}
+		}
+	}
+
+	private static void Orphan(int id, float now)
+	{
+		if (DeskHost.EntityOf.TryGetValue(id, out var e))
+		{
+			DeskHost.CabOf.Remove(e);
+			DeskHost.EntityOf.Remove(id);
+		}
+		if (!DeskHost.Orphans.ContainsKey(id))
+		{
+			DeskHost.Orphans[id] = now;
+		}
+	}
+
+	/// <summary>The orphaned cabinet that stood on this tile (0 = none).</summary>
+	private static int OrphanAt(DeskModel model, int x, int z)
+	{
+		foreach (int id in DeskHost.Orphans.Keys)
+		{
+			CabinetInfo cab = model.Get(id);
+			if (cab != null && cab.PosX == x && cab.PosZ == z)
+			{
+				return id;
+			}
+		}
+		return 0;
 	}
 
 	public override void BeforeSaving(SaveSystemType system_type)

@@ -60,7 +60,8 @@ public static class CabinetIcons
 	/// <summary>
 	/// The targeting's own eligibility (vanilla DeskPickTarget.MeetsConditions plus "not held"), stricter than the page
 	/// (DeskRules.Visible): already upgraded / copied / original-is-copy / made free tonight is shown on the page but
-	/// never picked, so it must not light the indicator either.
+	/// never picked, so it must not light the indicator either. Neither is a cabinet reserved for the other improving
+	/// desk's chosen result (DeskRules.LeftForOtherDesk).
 	/// </summary>
 	public static bool Eligible(DeskKind kind, CabinetInfo cab)
 	{
@@ -71,9 +72,9 @@ public static class CabinetIcons
 		switch (kind)
 		{
 		case DeskKind.Research:
-			return cab.Has(CabFlags.CanUpgrade) && !cab.Has(CabFlags.Upgraded);
+			return cab.Has(CabFlags.CanUpgrade) && !cab.Has(CabFlags.Upgraded) && !DeskRules.LeftForOtherDesk(kind, cab);
 		case DeskKind.Enchant:
-			return cab.Has(CabFlags.CanEnchant) && !cab.Has(CabFlags.Upgraded);
+			return cab.Has(CabFlags.CanEnchant) && !cab.Has(CabFlags.Upgraded) && !DeskRules.LeftForOtherDesk(kind, cab);
 		case DeskKind.Copy:
 			return !cab.Has(CabFlags.Copied) && !cab.Has(CabFlags.OrigIsCopy);
 		case DeskKind.Discount:
