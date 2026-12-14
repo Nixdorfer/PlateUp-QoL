@@ -12,6 +12,8 @@ public static class QolGate
 
 	public static bool Cards = true;
 
+	public static bool Desks = true;
+
 	public static bool IsOpen(string moduleId)
 	{
 		switch (moduleId)
@@ -22,6 +24,8 @@ public static class QolGate
 			return Picker;
 		case ModuleIds.Cards:
 			return Cards;
+		case ModuleIds.Desks:
+			return Desks;
 		default:
 			return true;
 		}
@@ -40,6 +44,9 @@ public static class QolGate
 		case ModuleIds.Cards:
 			Cards = open;
 			break;
+		case ModuleIds.Desks:
+			Desks = open;
+			break;
 		}
 	}
 }
@@ -51,4 +58,6 @@ public static class ModuleIds
 	public const string Picker = "picker";
 
 	public const string Cards = "cards";
+
+	public const string Desks = "desks";
 }
