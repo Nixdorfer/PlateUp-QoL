@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check project
+        id: chk
+        run: |
+          if [ -f src/PlateUpQoL.csproj ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "src/PlateUpQoL.csproj not present yet (import commit), skipping"; fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.chk.outputs.ok == 'true'
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        if: steps.chk.outputs.ok == 'true'
+        run: dotnet build src/PlateUpQoL.csproj -c Release -nologo
+
+      - name: Offline tests
+        if: steps.chk.outputs.ok == 'true'
+        run: |
+          set -e
+          for p in tests/*/*/*.csproj; do
+            echo "::group::$p"
+            dotnet run --project "$p" -c Release
+            echo "::endgroup::"
+          done
+
+      - name: Package
+        if: steps.chk.outputs.ok == 'true'
+        run: |
+          mkdir -p out
+          cp src/bin/Release/net472/PlateUpQoL.dll out/
+          ls -la out
+
+      - name: Release name
+        if: steps.chk.outputs.ok == 'true'
+        id: rel
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=build-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: softprops/action-gh-release@v2
+        if: steps.chk.outputs.ok == 'true'
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            Automatic build of ${{ github.sha }}.
+            Copy `PlateUpQoL.dll` into `PlateUp/Mods/PlateUpQoL/` to install.
+            Unsubscribe the old Restaurant Free Build / Dory's Appliance Picker / Cards Manager mods first.
+          files: out/PlateUpQoL.dll
