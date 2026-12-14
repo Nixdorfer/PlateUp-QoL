@@ -213,6 +213,9 @@ public sealed class MapOverlay
 
 	public int DiffMarks => Diff.Count;
 
+	/// <summary>WP09: tiles of the last build whose floor the apply will unify (merged rooms), marked in Compare mode.</summary>
+	public int UnifyMarks { get; private set; }
+
 	public MapOverlay(LayoutView view, float floorTop)
 	{
 		Root = new GameObject("FreeBuild EditOverlay");
@@ -282,9 +285,11 @@ public sealed class MapOverlay
 			Bar(Grid, din, dout, 0.2f, Height + 0.012f, EntranceMark);
 		}
 		Grid.Commit();
-		BuildRooms(draft, tiles);
+		LayoutBlueprint preview = RoomPartition.Preview(draft);
+		BuildRooms(draft, tiles, preview);
 		Rooms.SetActive(showRooms);
 		Diff.Clear();
+		UnifyMarks = 0;
 		if (mode == DraftMode.Compare)
 		{
 			foreach (EditTarget e in s.ChangedEdges())
@@ -318,21 +323,33 @@ public sealed class MapOverlay
 			{
 				Bar(Diff, bin, bout, 0.16f, Height + 0.011f, Removed);
 			}
+			HashSet<LayoutPosition> painted = new HashSet<LayoutPosition>();
 			foreach (LayoutPosition p in s.ChangedTiles())
 			{
+				painted.Add(p);
 				Color floor = (Floors.Get(draft, p) == RoomType.Kitchen) ? EditTools.KitchenColour : EditTools.DiningColour;
 				Diff.Add(p.x, p.y, 0.8f, 0.8f, Height + 0.008f, new Color(floor.r, floor.g, floor.b, 0.55f));
 				Diff.Frame(p.x, p.y, 0.94f, 0.94f, 0.06f, Height + 0.01f, Added);
+			}
+			// WP09: rooms opened into one take the largest room's floor on apply: show that floor on the tiles it repaints.
+			foreach (LayoutPosition p in RoomPartition.UnifiedTiles(draft, preview))
+			{
+				Color floor = (Floors.Get(preview, p) == RoomType.Kitchen) ? EditTools.KitchenColour : EditTools.DiningColour;
+				if (!painted.Contains(p))
+				{
+					Diff.Add(p.x, p.y, 0.8f, 0.8f, Height + 0.008f, new Color(floor.r, floor.g, floor.b, 0.55f));
+				}
+				Diff.Frame(p.x, p.y, 0.7f, 0.7f, 0.05f, Height + 0.011f, new Color(floor.r, floor.g, floor.b, 0.95f));
+				UnifyMarks++;
 			}
 		}
 		Diff.Commit();
 	}
 
-	private void BuildRooms(LayoutBlueprint draft, List<LayoutPosition> tiles)
+	private void BuildRooms(LayoutBlueprint draft, List<LayoutPosition> tiles, LayoutBlueprint preview)
 	{
 		Rooms.Clear();
 		Labels.Clear();
-		LayoutBlueprint preview = RoomPartition.Preview(draft);
 		List<IGrouping<int, LayoutPosition>> groups = (from p in tiles
 			group p by preview[p].ID into g
 			orderby g.Min(p => p.x), g.Min(p => p.y)
@@ -694,7 +711,8 @@ public sealed class DraftLayer
 		GameObject holder = new GameObject("FreeBuild preview build");
 		holder.SetActive(value: false);
 		holder.transform.SetParent(Root.transform, worldPositionStays: false);
-		LayoutBuilder builder = new LayoutBuilder(new LayoutBlueprint(s.Draft), view.Builder.Prefabs, holder.transform);
+		// WP09: the draft as it will look after apply (merged rooms with one floor); room ids unchanged so the materials still fit.
+		LayoutBuilder builder = new LayoutBuilder(new LayoutBlueprint(RoomPartition.FloorPreview(s.Draft)), view.Builder.Prefabs, holder.transform);
 		try
 		{
 			builder.Materials.Dispose();

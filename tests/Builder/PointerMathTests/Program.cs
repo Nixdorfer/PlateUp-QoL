@@ -234,6 +234,103 @@ internal static class Program
 		Check("drag: reset forgets the swallow", !b.Swallowing && S(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start);
 	}
 
+	// WP09 (design §I1): with a wall tool the right button draws a remove line; a left press while it draws cancels (symmetric).
+	private static void RightDragTests()
+	{
+		PlateUpQoL.Builder.DragButtons b = new PlateUpQoL.Builder.DragButtons();
+		PlateUpQoL.Builder.DragStep W(bool open, bool ld, bool lh, bool rd, bool rh, bool canStart = true, bool canRight = true) => b.Step(open, ld, lh, rd, rh, canStart, canRight, rightDraws: true);
+		PlateUpQoL.Builder.DragStep T(bool open, bool ld, bool lh, bool rd, bool rh) => b.Step(open, ld, lh, rd, rh, true, true, rightDraws: false);
+		const PlateUpQoL.Builder.DragStep None = PlateUpQoL.Builder.DragStep.None;
+		const PlateUpQoL.Builder.DragStep RStart = PlateUpQoL.Builder.DragStep.RightStart;
+		const PlateUpQoL.Builder.DragStep RFinish = PlateUpQoL.Builder.DragStep.RightFinish;
+		// Plain remove drag: press, hold, release = one gesture.
+		Check("rdrag: right press starts a remove gesture", W(false, false, false, true, true) == RStart && b.RightGesture);
+		Check("rdrag: held = nothing", W(true, false, false, false, true) == None);
+		Check("rdrag: release finishes", W(true, false, false, false, false) == RFinish && !b.RightGesture);
+		Check("rdrag: right click within one frame = start + finish", W(false, false, false, true, false) == (RStart | RFinish) && !b.RightGesture);
+		Check("rdrag: never a revert with a wall tool", W(false, false, false, true, true) != PlateUpQoL.Builder.DragStep.RightClick && W(true, false, false, false, false) == RFinish);
+		// Left press while the right button removes: cancel, both swallowed until released.
+		Check("rdrag: start (cancel case)", W(false, false, false, true, true) == RStart);
+		Check("rdrag: left press while removing cancels", W(true, true, true, false, true) == PlateUpQoL.Builder.DragStep.Cancel && b.Swallowing && !b.RightGesture);
+		Check("rdrag: right release after cancel does nothing", W(false, false, true, false, false) == None && b.Swallowing);
+		Check("rdrag: left release after cancel does nothing", W(false, false, false, false, false) == None && !b.Swallowing);
+		Check("rdrag: next right press removes again", W(false, false, false, true, true) == RStart && W(true, false, false, false, false) == RFinish);
+		// Left gesture open: a right press still cancels it (does not start a removal).
+		Check("rdrag: left draw (wall tool)", W(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start);
+		Check("rdrag: right press while the left draws cancels", W(true, false, true, true, true) == PlateUpQoL.Builder.DragStep.Cancel && b.Swallowing && !b.RightGesture);
+		W(false, false, false, false, false);
+		Check("rdrag: swallow cleared", !b.Swallowing);
+		// Refused over the HUD / while a reply is pending, and while the left button is held.
+		Check("rdrag: right press over the HUD = nothing", W(false, false, false, true, true, canStart: false) == None && W(false, false, false, false, false) == None);
+		Check("rdrag: left already held = no removal", W(false, false, true, true, true) == None && W(false, false, false, false, false) == None);
+		// Both pressed in one frame: nothing until both are up.
+		Check("rdrag: left + right in one frame = nothing", W(false, true, true, true, true) == None && b.Swallowing && W(false, false, false, false, false) == None && !b.Swallowing);
+		// Tile tools keep the plain right click = revert.
+		Check("rdrag: tile tool right click reverts", T(false, false, false, true, true) == PlateUpQoL.Builder.DragStep.RightClick && T(false, false, false, false, false) == None);
+		// Gesture closed outside (Esc): the right flag does not leak into the next left gesture.
+		Check("rdrag: start before Esc", W(false, false, false, true, true) == RStart && b.RightGesture);
+		Check("rdrag: Esc closed it (open=false) -> right held = nothing", W(false, false, false, false, true) == None && !b.RightGesture);
+		W(false, false, false, false, false);
+		Check("rdrag: left gesture after Esc finishes on left release", W(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start && W(true, false, false, false, false) == PlateUpQoL.Builder.DragStep.Finish);
+		b.Reset();
+		Check("rdrag: reset clears the right flag", !b.RightGesture && !b.Swallowing);
+	}
+
+	// WP09 (design §I2): rooms opened into one take the floor of the largest old room (tie: smaller id).
+	private static void RoomMergeTests()
+	{
+		const int Dining = 1, Kitchen = 2;
+		Check("merge: one room = no merge", PlateUpQoL.Builder.RoomMerge.Dominant(new[] { 5, 5, 5 }) == null);
+		Check("merge: empty = no merge", PlateUpQoL.Builder.RoomMerge.Dominant(new int[0]) == null);
+		Check("merge: largest wins", PlateUpQoL.Builder.RoomMerge.Dominant(new[] { 7, 7, 7, 3, 3 }) == 7);
+		Check("merge: tie = smaller id", PlateUpQoL.Builder.RoomMerge.Dominant(new[] { 9, 9, 4, 4 }) == 4);
+		Check("merge: negative ids (random room ids)", PlateUpQoL.Builder.RoomMerge.Dominant(new[] { -50, -50, 12 }) == -50 && PlateUpQoL.Builder.RoomMerge.Dominant(new[] { -50, 12 }) == -50);
+		Check("merge: three rooms", PlateUpQoL.Builder.RoomMerge.Dominant(new[] { 1, 2, 2, 3, 3, 3 }) == 3);
+		Check("majority: most common", PlateUpQoL.Builder.RoomMerge.Majority(new[] { Kitchen, Kitchen, Dining }, Dining) == Kitchen);
+		Check("majority: tie prefers preferred", PlateUpQoL.Builder.RoomMerge.Majority(new[] { Kitchen, Dining }, Kitchen) == Kitchen && PlateUpQoL.Builder.RoomMerge.Majority(new[] { Kitchen, Dining }, Dining) == Dining);
+		Check("majority: tie without preferred = smaller", PlateUpQoL.Builder.RoomMerge.Majority(new[] { 5, 3 }, 9) == 3);
+		Check("majority: empty = preferred", PlateUpQoL.Builder.RoomMerge.Majority(new int[0], 4) == 4);
+		// Big kitchen (6 tiles, id 2) opened to a small dining room (3 tiles, id 1): everything kitchen floor.
+		List<(int, int)> area = new List<(int, int)>();
+		for (int i = 0; i < 6; i++) area.Add((2, Kitchen));
+		for (int i = 0; i < 3; i++) area.Add((1, Dining));
+		Check("plan: kitchen dominates", PlateUpQoL.Builder.RoomMerge.Plan(area, id => id == 2 ? Kitchen : Dining, out int dom, out int floor) && dom == 2 && floor == Kitchen);
+		// Dominant room with a painted floor: its own majority floor counts, not its natural one.
+		List<(int, int)> painted = new List<(int, int)> { (4, Dining), (4, Dining), (4, Kitchen), (8, Kitchen) };
+		Check("plan: dominant's painted majority", PlateUpQoL.Builder.RoomMerge.Plan(painted, id => Kitchen, out dom, out floor) && dom == 4 && floor == Dining);
+		// Dominant half painted: tie -> its natural floor.
+		List<(int, int)> half = new List<(int, int)> { (4, Dining), (4, Kitchen), (8, Dining) };
+		Check("plan: tie -> natural floor of the dominant", PlateUpQoL.Builder.RoomMerge.Plan(half, id => id == 4 ? Kitchen : Dining, out dom, out floor) && dom == 4 && floor == Kitchen);
+		// Equal sizes: smaller id decides.
+		List<(int, int)> equal = new List<(int, int)> { (20, Kitchen), (20, Kitchen), (10, Dining), (10, Dining) };
+		Check("plan: equal sizes -> smaller id", PlateUpQoL.Builder.RoomMerge.Plan(equal, id => id == 20 ? Kitchen : Dining, out dom, out floor) && dom == 10 && floor == Dining);
+		Check("plan: single room -> no plan", !PlateUpQoL.Builder.RoomMerge.Plan(new List<(int, int)> { (3, Dining), (3, Kitchen) }, id => Dining, out _, out _));
+		Dictionary<int, int> decor = new Dictionary<int, int> { [2] = 1111, [1] = 2222 };
+		Check("decor: dominant's decor", PlateUpQoL.Builder.RoomMerge.MergedDecor(2, decor) == 1111);
+		Check("decor: dominant without decor = none", PlateUpQoL.Builder.RoomMerge.MergedDecor(5, decor) == 0 && PlateUpQoL.Builder.RoomMerge.MergedDecor(5, null) == 0);
+	}
+
+	// WP09 (design §I3, user U2): lot limit 30 / 32 (48 / 64 experimental), new restaurants +4 on the sides and back.
+	private static void MapRulesTests()
+	{
+		Check("map: default 32", PlateUpQoL.Builder.MapRules.MaxSizeOf(null) == 32 && PlateUpQoL.Builder.MapRules.MaxSizeOf("junk") == 32 && PlateUpQoL.Builder.MapRules.MaxSizeOf("31") == 32);
+		Check("map: choices", PlateUpQoL.Builder.MapRules.MaxSizeOf("30") == 30 && PlateUpQoL.Builder.MapRules.MaxSizeOf("32") == 32 && PlateUpQoL.Builder.MapRules.MaxSizeOf("48") == 48 && PlateUpQoL.Builder.MapRules.MaxSizeOf("64") == 64);
+		Check("map: experimental above 32", !PlateUpQoL.Builder.MapRules.Experimental(30) && !PlateUpQoL.Builder.MapRules.Experimental(32) && PlateUpQoL.Builder.MapRules.Experimental(48));
+		Check("map: beyond texture", !PlateUpQoL.Builder.MapRules.BeyondTexture(32, 32) && PlateUpQoL.Builder.MapRules.BeyondTexture(33, 10) && PlateUpQoL.Builder.MapRules.BeyondTexture(10, 40));
+		Check("map: rooms over 15 warn", !PlateUpQoL.Builder.MapRules.TooManyRooms(15) && PlateUpQoL.Builder.MapRules.TooManyRooms(16));
+		// Vanilla 16x12 lot at -8,-6..7,5: +4 left/right/back, street row (min y) fixed.
+		Check("pad: +4 each side and back", PlateUpQoL.Builder.MapRules.Pad(-8, -6, 7, 5, 4, 32, out int a, out int b2, out int c, out int d) && a == -12 && b2 == -6 && c == 11 && d == 9);
+		Check("pad: 0 = vanilla", !PlateUpQoL.Builder.MapRules.Pad(-8, -6, 7, 5, 0, 32, out a, out b2, out c, out d) && a == -8 && c == 7 && d == 5);
+		// Wide lot near the limit: width capped at 32 (split evenly, the odd tile right), back still +4.
+		Check("pad: width capped", PlateUpQoL.Builder.MapRules.Pad(0, 0, 26, 9, 4, 32, out a, out b2, out c, out d) && a == -2 && c == 29 && c - a + 1 == 32 && d == 13);
+		Check("pad: odd remainder to the right", PlateUpQoL.Builder.MapRules.Pad(0, 0, 28, 9, 4, 32, out a, out b2, out c, out d) && a == -1 && c == 30 && c - a + 1 == 32);
+		Check("pad: height capped", PlateUpQoL.Builder.MapRules.Pad(0, 0, 9, 29, 4, 32, out a, out b2, out c, out d) && d == 31 && d - b2 + 1 == 32 && a == -4 && c == 13);
+		Check("pad: already at the limit = nothing", !PlateUpQoL.Builder.MapRules.Pad(0, 0, 31, 31, 4, 32, out a, out b2, out c, out d) && a == 0 && c == 31 && d == 31);
+		Check("pad: limit 30", PlateUpQoL.Builder.MapRules.Pad(0, 0, 23, 9, 6, 30, out a, out b2, out c, out d) && c - a + 1 == 30 && d == 15);
+		Check("pad: empty lot = nothing", !PlateUpQoL.Builder.MapRules.Pad(0, 0, -1, -1, 4, 32, out _, out _, out _, out _));
+		Check("pad: lot over the limit (experimental lot, limit lowered) never shrinks", !PlateUpQoL.Builder.MapRules.Pad(0, 0, 39, 39, 4, 32, out a, out b2, out c, out d) && a == 0 && c == 39 && d == 39);
+	}
+
 	private static void Check(string name, bool ok)
 	{
 		if (ok)
@@ -398,6 +495,9 @@ internal static class Program
 		FramingTests();
 		OptionPageTests();
 		DragButtonTests();
+		RightDragTests();
+		RoomMergeTests();
+		MapRulesTests();
 		FarAndFallbackTests();
 		Console.WriteLine($"passed={Passed} failed={Failed}");
 		return Failed == 0 ? 0 : 1;

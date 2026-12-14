@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Kitchen;
 using Kitchen.Layouts;
@@ -22,6 +23,9 @@ public sealed class ConstructionJob
 
 	/// <summary>Automatic room repair of old saves; not a player change.</summary>
 	public bool Silent;
+
+	/// <summary>WP09: no FreeBuildBackups file (a new restaurant's extra ground: nothing the player made is replaced).</summary>
+	public bool NoBackup;
 
 	/// <summary>Channel request to answer when the job finishes (null for local jobs).</summary>
 	public NetRequest Request;
@@ -175,18 +179,23 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			PushState(force: false);
 			return;
 		}
-		if (Pending == null && AutoChecked != LayoutEntity)
+		// A new restaurant waiting for its extra ground waits for its layout view too (the job needs it), at most StartPadding.ViewWaitSeconds.
+		if (Pending == null && AutoChecked != LayoutEntity && !(StartPadding.Wants(LayoutEntity) && LayoutViews.FindRestaurant() == null))
 		{
 			AutoChecked = LayoutEntity;
 			LayoutBlueprint current = Read();
-			if (RoomPartition.Normalize(current))
+			bool stale = RoomPartition.Normalize(current);
+			// WP09 (design §I3): a brand-new restaurant gets the F1 extra ground once, on its first night (like pressing + in F8).
+			bool padded = StartPadding.TryPad(LayoutEntity, current);
+			if (stale || padded)
 			{
 				Pending = new ConstructionJob
 				{
 					Layout = current,
-					Silent = true
+					Silent = true,
+					NoBackup = !stale
 				};
-				Debug.Log("[FreeBuild] Existing layout has stale rooms; re-deriving rooms from enclosed areas");
+				Debug.Log("[FreeBuild] " + (stale ? "Existing layout has stale rooms; re-deriving rooms from enclosed areas" : "") + (padded ? " New restaurant: extra ground " + Shape.LotOf(current) : ""));
 			}
 		}
 		if (Pending != null)
@@ -232,14 +241,17 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			{
 				throw new InvalidOperationException("srv.loading");
 			}
-			WriteBackup(before);
+			if (!job.NoBackup)
+			{
+				WriteBackup(before);
+			}
 			cost = (job.Paid && !job.UndoAll) ? ConstructionCosts.Quote(before, next) : 0;
-			RoomPartition.Normalize(next);
+			RoomPartition.Normalize(next, out Dictionary<int, int> merges);
 			Editing.Validate(next);
 			ConstructionCosts.Commit(base.EntityManager, cost, delegate
 			{
 				changed = true;
-				Apply(next, view);
+				Apply(next, view, merges);
 				Snapshot = Read();
 			});
 			if (job.UndoAll)
@@ -443,14 +455,15 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		}
 	}
 
-	private void Apply(LayoutBlueprint bp, LayoutView view)
+	/// <param name="merges">WP09: new room id → dominant old room id of rooms opened into one (their decor follows the dominant room); null = none.</param>
+	private void Apply(LayoutBlueprint bp, LayoutView view, IReadOnlyDictionary<int, int> merges = null)
 	{
 		LayoutBlueprint before = Read();
 		LayoutGeometry.Rebuild(bp, view, ref Geometry);
 		base.EntityManager.GetBuffer<CLayoutRoomTile>(LayoutEntity).Clear();
 		base.EntityManager.GetBuffer<CLayoutFeature>(LayoutEntity).Clear();
 		bp.ToEntity(base.EntityManager, LayoutEntity);
-		RoomPartition.SyncDecor(base.EntityManager, before, bp);
+		RoomPartition.SyncDecor(base.EntityManager, before, bp, merges);
 		RoomPartition.RefreshDecor(view);
 		ShapeEffects.AfterApply(base.EntityManager, base.TileManager, before, bp);
 		base.TileManager.InvalidateTileCache();

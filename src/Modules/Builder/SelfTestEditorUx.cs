@@ -27,7 +27,7 @@ internal static class EditorUxSelfTest
 
 	private static Keyboard KeyboardDevice => Keyboard.current;
 
-	private static IEnumerator MouseAt(Vector2 position, bool left = false, bool right = false, float scroll = 0f)
+	internal static IEnumerator MouseAt(Vector2 position, bool left = false, bool right = false, float scroll = 0f)
 	{
 		MouseState state = new MouseState
 		{
@@ -39,7 +39,7 @@ internal static class EditorUxSelfTest
 		yield return null;
 	}
 
-	private static IEnumerator Keys(float hold, params Key[] keys)
+	internal static IEnumerator Keys(float hold, params Key[] keys)
 	{
 		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState(keys));
 		yield return null;
@@ -57,7 +57,7 @@ internal static class EditorUxSelfTest
 		yield return null;
 	}
 
-	private static IEnumerator CtrlZ() => Keys(0f, Key.LeftCtrl, Key.Z);
+	internal static IEnumerator CtrlZ() => Keys(0f, Key.LeftCtrl, Key.Z);
 
 	private static IEnumerator Wait(float seconds)
 	{
@@ -68,18 +68,18 @@ internal static class EditorUxSelfTest
 		}
 	}
 
-	private static Vector2 ScreenOf(LayoutView view, float lx, float lz)
+	internal static Vector2 ScreenOf(LayoutView view, float lx, float lz)
 	{
 		Vector3 sp = Camera.main.WorldToScreenPoint(view.transform.TransformPoint(new Vector3(lx, 0f, lz)));
 		return new Vector2(sp.x, sp.y);
 	}
 
-	private static bool Usable(Vector2 sp)
+	internal static bool Usable(Vector2 sp)
 	{
 		return sp.x > 4f && sp.y > 4f && sp.x < Screen.width - 4 && sp.y < Screen.height - 4 && !EditHud.PointerOverUi(sp);
 	}
 
-	private static IEnumerator WaitTopDown(PointerCamera cam)
+	internal static IEnumerator WaitTopDown(PointerCamera cam)
 	{
 		float end = Time.realtimeSinceStartup + 6f;
 		while (Time.realtimeSinceStartup < end && !(cam.EditFramed && cam.EditBlend >= 1f))
@@ -112,10 +112,13 @@ internal static class EditorUxSelfTest
 		SelfTest.Check("ux.top-down-lot-clear-of-panels", FramingSelfTest.CheckLive(out string frame), frame);
 		yield return SelfTest.Shot("20-top-down");
 		// Tool hotkeys through the keyboard device.
+		// WP09: the wall group is wall / half wall (hatch) / door, so 2 = half wall and 3 = door.
 		yield return Keys(0f, Key.Digit2);
+		string two = EditMode.Tool.Id;
+		yield return Keys(0f, Key.Digit3);
 		bool door = EditMode.Tool.Id == "door";
 		yield return Keys(0f, Key.Digit1);
-		SelfTest.Check("ux.real-digit-keys-select-tools", door && EditMode.Tool.Id == "wall", "after 2: door=" + door + ", after 1: " + EditMode.Tool.Id);
+		SelfTest.Check("ux.real-digit-keys-select-tools", two == "hatch" && door && EditMode.Tool.Id == "wall", "after 2: " + two + ", after 3: door=" + door + ", after 1: " + EditMode.Tool.Id);
 		yield return WallLine(view, s);
 		yield return BoxSelect(view, s);
 		yield return CameraInput(view, s, cam);
@@ -128,7 +131,7 @@ internal static class EditorUxSelfTest
 	}
 
 	/// <summary>A row of 4 editable non-wall edges (x0..x0+3, y)-(…, y+1) near the lot centre, on screen.</summary>
-	private static bool FindRow(LayoutView view, LayoutBlueprint bp, out int x0, out int y)
+	internal static bool FindRow(LayoutView view, LayoutBlueprint bp, out int x0, out int y)
 	{
 		x0 = y = 0;
 		List<LayoutPosition> tiles = EditOps.InteriorTiles(bp).ToList();
@@ -199,7 +202,7 @@ internal static class EditorUxSelfTest
 		SelfTest.Check("ux.wall-drag-commit-on-release-one-step", !EditMode.Dragging && s.UndoDepth == depth + 1 && done.Count == 2 && done.All(o => o.Kind == 'E' && o.A.x == o.B.x && (FeatureType)o.Value == Editing.Solid), "depth=" + s.UndoDepth + " ops=" + string.Join(";", done));
 		yield return CtrlZ();
 		SelfTest.Check("ux.real-ctrl-z-undoes-line", EditOps.Diff(before, s.Draft).Count == 0 && s.UndoDepth == depth, "left ops=" + EditOps.Diff(before, s.Draft).Count);
-		// Right click on one wall of a 3-wall line reverts just that wall.
+		// Right click on one wall of a 3-wall line removes just that wall (WP09: with a wall tool the right button removes; it was a revert).
 		yield return MouseAt(ScreenOf(view, x0, y + 0.4f));
 		yield return MouseAt(ScreenOf(view, x0, y + 0.4f), left: true);
 		yield return MouseAt(ScreenOf(view, x0 + 2, y), left: true);
@@ -210,9 +213,9 @@ internal static class EditorUxSelfTest
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
 		Func<int, FeatureType> type = k => Editing.EdgeType(s.Draft, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
 		Func<int, FeatureType> orig = k => Editing.EdgeType(before, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
-		SelfTest.Check("ux.right-click-reverts-one-piece", type(1) == orig(1) && type(0) == Editing.Solid && type(2) == Editing.Solid && s.UndoDepth == lineDepth + 1, "types " + type(0) + "/" + type(1) + "/" + type(2) + " depth " + lineDepth + " -> " + s.UndoDepth);
+		SelfTest.Check("ux.right-click-removes-one-piece", type(1) == Editing.Passage && type(0) == Editing.Solid && type(2) == Editing.Solid && s.UndoDepth == lineDepth + 1, "types " + type(0) + "/" + type(1) + "/" + type(2) + " (before " + orig(1) + ") depth " + lineDepth + " -> " + s.UndoDepth);
 		yield return CtrlZ();
-		SelfTest.Check("ux.revert-is-undoable", type(1) == Editing.Solid, type(1).ToString());
+		SelfTest.Check("ux.remove-is-undoable", type(1) == Editing.Solid, type(1).ToString());
 		yield return CtrlZ();
 		SelfTest.Check("ux.wall-tests-cleaned-up", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
 		yield return RightCancelLine(view, s, x0, y, before);
@@ -261,10 +264,11 @@ internal static class EditorUxSelfTest
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), left: true);
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
 		SelfTest.Check("editor.draw.rmb-cancel.right-released-first", untouched() && !EditMode.Dragging && EditMode.RightCancels == cancels + 2, "ops=" + EditOps.Diff(committed, s.Draft).Count + " depth " + depth + " -> " + s.UndoDepth + " cancels=" + (EditMode.RightCancels - cancels));
-		// c) a plain right click afterwards reverts again (the swallow ended with the release).
+		// c) a plain right click afterwards works again (the swallow ended with the release): with the door tool (a wall tool) it
+		// removes the wall under the pointer (WP09; it was a revert).
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
-		bool reverted = s.UndoDepth == depth + 1 && Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.EdgeType(before, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1));
+		bool reverted = s.UndoDepth == depth + 1 && Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.Passage;
 		SelfTest.Check("editor.draw.rmb-cancel.right-click-works-after", reverted, "depth " + depth + " -> " + s.UndoDepth);
 		SelfTest.Check("editor.draw.rmb-cancel.nothing-sent", FreeBuildService.ApplyRequests == applies && !EditMode.AwaitingReply, "apply requests +" + (FreeBuildService.ApplyRequests - applies) + " awaiting=" + EditMode.AwaitingReply + " role=" + (NetChannel.IsAuthority ? "host" : "client"));
 		EditMode.SelectTool(EditTools.Find("wall"));
