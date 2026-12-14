@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 853;
+	public const int HantSourceCount = 868;
 
-	public const string HantSourceHash = "ac903cd873bca35edebd6fb990494147c492700fcb8c20a2579edfdbbe529818";
+	public const string HantSourceHash = "8b95efba704979734e8b76058f7004d0ed0ec33b034ce507036c1e79f150a70b";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(697, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(712, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -185,13 +185,16 @@ public static partial class QolText
 		["只能修改相邻室内格子之间的边。"] = "只能修改相鄰室內格子之間的邊。",
 		["只能修改餐厅室内的地板。"] = "只能修改餐廳室內的地板。",
 		["只能在夜间（营业日之间）于餐厅内改建。"] = "只能在夜間（營業日之間）於餐廳內改建。",
+		["只能放在紧贴外墙（非门）的格子上。在墙角可交互切换朝向。"] = "只能放在緊貼外牆（非門）的格子上。在牆角可交互切換朝向。",
 		["可升级"] = "可升級",
 		["同一房间"] = "同一房間",
+		["同时最多 4 份不同的菜。超时扣一条命。"] = "同時最多 4 份不同的菜。超時扣一條命。",
 		["同类桌子不抢同一个柜子"] = "同類桌子不搶同一個櫃子",
 		["回到总部"] = "回到總部",
 		["回转寿司"] = "迴轉壽司",
 		["在两格之间砌墙。按住拖动：拉出一道直墙，松开左键才放置。"] = "在兩格之間砌牆。按住拖動：拉出一道直牆，鬆開左鍵才放置。",
 		["在可拼的餐桌上沿朝向画一条细线（只在你的屏幕上）。"] = "在可拼的餐桌上沿朝向畫一條細線（只在你的螢幕上）。",
+		["在每个货架上方显示所点菜品和耐心条（只在你的屏幕上）。"] = "在每個貨架上方顯示所點菜品和耐心條（只在你的螢幕上）。",
 		["场景卡"] = "場景卡",
 		["墙"] = "牆",
 		["墙体"] = "牆體",
@@ -200,6 +203,9 @@ public static partial class QolText
 		["复制"] = "複製",
 		["复印桌"] = "複印桌",
 		["外卖"] = "外賣",
+		["外卖订单"] = "外賣訂單",
+		["外卖货架只能靠外墙摆放"] = "外賣貨架只能靠外牆擺放",
+		["外卖货架在商店中的价格（下一个夜晚起生效）。"] = "外賣貨架在商店中的價格（下一個夜晚起生效）。",
 		["外墙：请用室内 / 室外 / 入口工具"] = "外牆：請用室內 / 室外 / 入口工具",
 		["多人游戏中每位玩家各自生效。"] = "多人遊戲中每位玩家各自生效。",
 		["夜间商店"] = "夜間商店",
@@ -471,8 +477,10 @@ public static partial class QolText
 		["此菜品缺少食材或菜单数据。"] = "此菜品缺少食材或菜單資料。",
 		["每 N 天发卡"] = "每 N 天發卡",
 		["每位玩家使用自己的设置，\n碰撞和软核模式以房主为准。"] = "每位玩家使用自己的設定，\n碰撞和軟核模式以房主為準。",
+		["每天外卖单数 = 当天堂食组数 × 该值。0 = 不出外卖单。"] = "每天外賣單數 = 當天堂食組數 × 該值。0 = 不出外賣單。",
 		["每局开始时送这些蓝图。\n在 F6 里编辑列表。"] = "每局開始時送這些藍圖。\n在 F6 裡編輯列表。",
 		["每晚只能改进一次：只指定了升级结果时，附魔桌会跳过此柜（只指定附魔结果时，研究桌会跳过）。"] = "每晚只能改進一次：只指定了升級結果時，附魔桌會跳過此櫃（只指定附魔結果時，研究桌會跳過）。",
+		["每桌堂食对应的外卖单数"] = "每桌堂食對應的外賣單數",
 		["每种上限"] = "每種上限",
 		["每页数量"] = "每頁數量",
 		["汉堡"] = "漢堡",
@@ -605,6 +613,8 @@ public static partial class QolText
 		["请等待上一个操作完成"] = "請等待上一個操作完成",
 		["请进入餐厅后再修改卡片。"] = "請進入餐廳後再修改卡片。",
 		["豪华地毯"] = "豪華地毯",
+		["货架上方的订单气泡"] = "貨架上方的訂單氣泡",
+		["货架价格"] = "貨架價格",
 		["购物车 · {0} 张蓝图"] = "購物車 · {0} 張藍圖",
 		["购物车已满（最多 {0} 张，每种最多 {1} 张）"] = "購物車已滿（最多 {0} 張，每種最多 {1} 張）",
 		["购物车是空的。\n点击蓝图的 + 加入，再点可多买几张。\n今晚不需要蓝图？直接点「跳过」。"] = "購物車是空的。\n點擊藍圖的 + 加入，再點可多買幾張。\n今晚不需要藍圖？直接點「跳過」。",
@@ -623,6 +633,7 @@ public static partial class QolText
 		["软核"] = "軟核",
 		["软核模式"] = "軟核模式",
 		["边缘骑手"] = "邊緣騎手",
+		["边缘骑手外卖架"] = "邊緣騎手外賣架",
 		["边缘骑手外卖货架"] = "邊緣騎手外賣貨架",
 		["这次选卡不能重新随机。"] = "這次選卡不能重新隨機。",
 		["这里是入口，请先移动入口"] = "這裡是入口，請先移動入口",
@@ -661,6 +672,7 @@ public static partial class QolText
 		["门"] = "門",
 		["门口 → 室内空地 → 门前格子堆叠，\n绝不丢弃。"] = "門口 → 室內空地 → 門前格子堆疊，\n絕不丟棄。",
 		["门口不放挖掘机"] = "門口不放挖掘機",
+		["门外的骑手点主菜。把菜放上货架即可交付。"] = "門外的騎手點主菜。把菜放上貨架即可交付。",
 		["阻止冲突组合"] = "阻止衝突組合",
 		["附魔结果"] = "附魔結果",
 		["陶土砖"] = "陶土磚",
@@ -671,6 +683,7 @@ public static partial class QolText
 		["隐藏"] = "隱藏",
 		["雪花图案"] = "雪花圖案",
 		["需要先开启“{0}”"] = "需要先開啟「{0}」",
+		["靠外墙摆放"] = "靠外牆擺放",
 		["面朝指针（C）"] = "面朝指針（C）",
 		["面朝鼠标指针"] = "面朝滑鼠指針",
 		["顶部订单栏"] = "頂部訂單欄",
@@ -694,6 +707,8 @@ public static partial class QolText
 		["餐厅资金数据尚未就绪，请加载完成后再添加此奖励。"] = "餐廳資金資料尚未就緒，請載入完成後再添加此獎勵。",
 		["餐厅里还没有{0}。设置会保留，放下桌子后生效。"] = "餐廳裡還沒有{0}。設定會保留，放下桌子後生效。",
 		["餐厅需要室内格子。"] = "餐廳需要室內格子。",
+		["骑手等待的秒数。超时扣一条命（长线模式：扣金币）。"] = "騎手等待的秒數。超時扣一條命（長線模式：扣金幣）。",
+		["骑手耐心"] = "騎手耐心",
 		["骨头图案"] = "骨頭圖案",
 		["鱼骨纹木地板"] = "魚骨紋木地板",
 		["鹅卵石"] = "鵝卵石",
@@ -714,7 +729,7 @@ public static partial class QolText
 	};
 
 	/// <summary>Per-character fallback for texts composed at run time (characters that are valid Traditional too are left out).</summary>
-	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(253)
+	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(254)
 	{
 		['万'] = '萬',
 		['与'] = '與',
@@ -830,6 +845,7 @@ public static partial class QolText
 		['档'] = '檔',
 		['检'] = '檢',
 		['毡'] = '氈',
+		['气'] = '氣',
 		['汉'] = '漢',
 		['没'] = '沒',
 		['测'] = '測',
