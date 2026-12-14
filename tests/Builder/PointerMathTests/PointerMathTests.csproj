@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests for the pure pointer logic (no Unity / game references). Run: dotnet run -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\RestaurantFreeBuild\Pointer\PointerMath.cs" Link="PointerMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\FramingMath.cs" Link="FramingMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\CentreMath.cs" Link="CentreMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Camera\QuickTween.cs" Link="QuickTween.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionMath.cs" Link="CollisionMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionSession.cs" Link="CollisionSession.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Crane\CraneMath.cs" Link="CraneMath.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\Options\OptionLayout.cs" Link="OptionLayout.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\DragButtons.cs" Link="DragButtons.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapRules.cs" Link="ItemSwapRules.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapTests.cs" Link="ItemSwapTests.cs" />
+  </ItemGroup>
+</Project>
