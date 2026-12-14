@@ -209,6 +209,24 @@ internal static partial class CraneSelfTest
 		SelfTest.Line("INFO left build mode for the pointer checks: crane=" + HostCrane(id));
 	}
 
+	/// <summary>Is the local player in build mode right now (host view)?</summary>
+	public static bool InBuildMode()
+	{
+		return NetChannel.IsAuthority && LocalPlayer(out _, out int id) && HostCrane(id) == true;
+	}
+
+	/// <summary>Undoes <see cref="EnsureCharacter"/> for a phase that found the player in build mode.</summary>
+	public static IEnumerator ReturnToBuildMode()
+	{
+		if (!NetChannel.IsAuthority || !LocalPlayer(out _, out int id) || HostCrane(id) != false)
+		{
+			yield break;
+		}
+		CraneHost.RequestToggle(id);
+		yield return WaitCrane(id, crane: true, 3f);
+		SelfTest.Line("INFO back in build mode for the next phase: crane=" + HostCrane(id));
+	}
+
 	/// <summary>End of the night phases: Tab / hold L / WASD pan / mouse / F8 / K.</summary>
 	public static IEnumerator Run()
 	{

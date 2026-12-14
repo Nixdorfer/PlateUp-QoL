@@ -122,6 +122,8 @@ internal sealed class ItemSwapSelfTest
 			EditMode.Exit(null);
 			yield return new WaitForSecondsRealtime(0.5f);
 		}
+		// Restored at the end: the next phase (quick camera changes) expects the state the build mode phase left.
+		bool wasBuildMode = Crane.CraneSelfTest.InBuildMode();
 		yield return Crane.CraneSelfTest.EnsureCharacter();
 		W = PointerNet.GameWorld;
 		if (W == null || LocalPlayers.Local().Count == 0)
@@ -204,6 +206,10 @@ internal sealed class ItemSwapSelfTest
 		yield return PointerSelfTest.Teleport(View, startTile);
 		yield return new WaitForSecondsRealtime(0.3f);
 		Info("chef back at " + Tile(LocalPlayers.Position(View)) + " (phase start " + startTile + "), hand emptied=" + (left != Entity.Null));
+		if (wasBuildMode)
+		{
+			yield return Crane.CraneSelfTest.ReturnToBuildMode();
+		}
 	}
 
 	// ---------------- cases ----------------
