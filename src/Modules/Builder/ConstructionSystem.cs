@@ -44,7 +44,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	public int Revision;
 
-	public string Status = "Зайди в ресторан между рабочими днями.";
+	public string Status = "srv.enterRestaurant";
 
 	/// <summary>Layout before the first FreeBuild change of this night (target of "Undo all").</summary>
 	public LayoutBlueprint Origin;
@@ -113,7 +113,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 	protected override void OnStopRunning()
 	{
 		Ready = false;
-		Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+		Fail("srv.nightOnly");
 		PushState(force: true);
 		base.OnStopRunning();
 	}
@@ -121,7 +121,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 	protected override void OnDestroy()
 	{
 		Ready = false;
-		Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+		Fail("srv.nightOnly");
 		if (Current == this)
 		{
 			Current = null;
@@ -136,16 +136,16 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		job?.Request?.Reply(ok: false, null, reason);
 	}
 
-	/// <summary>Queues a job. Returns an error message (Russian source text) or null.</summary>
+	/// <summary>Queues a job. Returns an error message (a UiText key, see UiText.Message) or null.</summary>
 	public string Enqueue(ConstructionJob job)
 	{
 		if (!Ready)
 		{
-			return "Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.";
+			return "srv.nightOnly";
 		}
 		if (Pending != null)
 		{
-			return "Применяем планировку…";
+			return "srv.applying";
 		}
 		Pending = job;
 		return null;
@@ -171,7 +171,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		}
 		if (!Ready)
 		{
-			Fail("Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+			Fail("srv.nightOnly");
 			PushState(force: false);
 			return;
 		}
@@ -230,7 +230,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			LayoutView view = LayoutViews.Find(before, UnityEngine.Object.FindObjectsOfType<LayoutView>());
 			if (view == null)
 			{
-				throw new InvalidOperationException("Ресторан загружается. Закрой панель и открой её снова через несколько секунд.");
+				throw new InvalidOperationException("srv.loading");
 			}
 			WriteBackup(before);
 			cost = (job.Paid && !job.UndoAll) ? ConstructionCosts.Quote(before, next) : 0;
@@ -259,7 +259,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			}
 			Undo = before;
 			Revision++;
-			Status = (job.UndoAll ? "Все изменения этой ночи отменены." : "Готово! Планировка применена, комнаты пересчитаны по стенам.");
+			Status = (job.UndoAll ? "srv.undoneAll" : "srv.applied");
 			Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt; cost=" + cost + "; refund=" + refund + (job.UndoAll ? "; undo all" : ""));
 			job.Request?.Reply(ok: true, JsonUtility.ToJson(new ApplyResult
 			{
@@ -285,7 +285,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 					Debug.LogException(exception);
 				}
 			}
-			Status = "Изменения не применены: " + ex.Message;
+			Status = UiText.Msg("srv.notApplied", ex.Message);
 			Debug.LogException(ex);
 			job.Request?.Reply(ok: false, null, ex.Message);
 		}

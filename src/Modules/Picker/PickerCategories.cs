@@ -67,11 +67,11 @@ public static class PickerCategories
 		{
 			if (type == DecorationType.Refined)
 			{
-				return "雅致";
+				return L10n.Zh("雅致");
 			}
 			if (SeriesFallbackChinese.TryGetValue(type, out var zh))
 			{
-				return zh;
+				return L10n.Zh(zh);
 			}
 		}
 		return series;

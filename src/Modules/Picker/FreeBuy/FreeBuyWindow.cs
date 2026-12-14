@@ -552,10 +552,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 	private void BuildWindow()
 	{
 		_builtForLocale = Localisation.CurrentLocale;
-		if (_font == null)
-		{
-			_font = ApplianceGUI.LoadFont();
-		}
+		_font = ApplianceGUI.LoadFont();
 		_root = new GameObject("DorysAppliancePickerNightShopWindow", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
 		UnityEngine.Object.DontDestroyOnLoad(_root);
 		Canvas canvas = _root.GetComponent<Canvas>();

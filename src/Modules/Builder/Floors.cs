@@ -47,7 +47,7 @@ public static class Floors
 	{
 		if (!bp.Tiles.ContainsKey(p) || !Editing.Interior(bp[p]))
 		{
-			throw new InvalidOperationException("Пол меняется только внутри ресторана.");
+			throw new InvalidOperationException("srv.floorInsideOnly");
 		}
 		if (type != RoomType.Kitchen && type != RoomType.Dining)
 		{

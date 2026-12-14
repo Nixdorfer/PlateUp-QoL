@@ -8,6 +8,7 @@ using PlateUpQoL.Builder.Options;
 using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.CameraControl;
 
@@ -541,8 +542,8 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		try
 		{
-			PointerL10n.Lang lang = PointerL10n.Current;
-			EditHud.Toast(PointerL10n.T(CentreMath.LabelKey(mode), lang) + (lang == PointerL10n.Lang.Chinese ? "：" : ": ") + PointerL10n.T(CentreMath.ValueKey(next == CentreSetting.Player), lang), error: false, seconds: 1.5f);
+			QolLang lang = PointerL10n.Current;
+			EditHud.Toast(PointerL10n.T(CentreMath.LabelKey(mode), lang) + PointerL10n.Colon(lang) + PointerL10n.T(CentreMath.ValueKey(next == CentreSetting.Player), lang), error: false, seconds: 1.5f);
 		}
 		catch (Exception ex)
 		{

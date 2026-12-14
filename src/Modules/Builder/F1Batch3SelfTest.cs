@@ -184,10 +184,10 @@ internal static class F1Batch3SelfTest
 		_registered = true;
 		Def.Choice(TestMode, "slow", new[] { "slow", "fast" }, "sushi/selftest", SettingScope.Host);
 		Def.Float(TestChild, 1.5f, 1f, 3f, 0.25f, "sushi/selftest", SettingScope.Host, requires: TestMode + "=fast");
-		QolText.Add("set." + TestMode, "Self-test speed", "自测速度", "Тест скорость", "Selbsttest Tempo");
-		QolText.Add("set." + TestMode + ".slow", "Slow", "低速", "Медленно", "Langsam");
-		QolText.Add("set." + TestMode + ".fast", "Fast", "高速", "Быстро", "Schnell");
-		QolText.Add("set." + TestChild, "Self-test: only when fast", "自测：仅高速时有效", "Тест: только быстро", "Selbsttest: nur schnell");
+		QolText.Def("set." + TestMode, "Self-test speed", "自测速度", "Selbsttest Tempo");
+		QolText.Def("set." + TestMode + ".slow", "Slow", "低速", "Langsam");
+		QolText.Def("set." + TestMode + ".fast", "Fast", "高速", "Schnell");
+		QolText.Def("set." + TestChild, "Self-test: only when fast", "自测：仅高速时有效", "Selbsttest: nur schnell");
 	}
 
 	private static Transform Row(string key)

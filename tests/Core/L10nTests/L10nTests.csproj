@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of QoL's one text table (WP02): languages en / zh-Hans / zh-Hant / de, no Russian left in src/, the generated
+       zh-Hant table matches the sources (tools/gen_hant.py), placeholders agree, module prefixes. Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\L10n\QolText*.cs" Link="L10n\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -114,7 +114,7 @@ public partial class SelfTest
 	private IEnumerator LockChecks(FreeBuySession session, FreeBuyWindow window, int machine)
 	{
 		List<string> texts = window.RootObject.GetComponentsInChildren<Text>(includeInactive: true).Select((Text t) => t.text ?? "").ToList();
-		string[] closeWords = new string[6] { "×", "Cancel", "取消", "Abbrechen", "Отмена", "Close" };
+		string[] closeWords = new string[6] { "×", "Cancel", "取消", "Abbrechen", "Close", "Schließen" };
 		List<string> found = texts.Where((string t) => closeWords.Contains(t.Trim())).ToList();
 		Check("shop lock: no Cancel / close button in the window", !window.HasCloseControls && found.Count == 0 && session.Cart.IsEmpty, string.Join(", ", found.ToArray()));
 		Check("shop lock: the Ready button is the only bottom button", window.RootObject.transform.Find("Window/Ready") != null && window.RootObject.transform.Find("Window/Cancel") == null);

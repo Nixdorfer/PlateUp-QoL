@@ -139,10 +139,13 @@ internal sealed class UndoEntry
 
 	internal const string DeliveredMarkerZh = " · 已送到门口：";
 
+	/// <summary>DeliveredMarkerZh as zh-Hant shows it (CMText converts Simplified text before display; L10nTests checks it matches QolText.Hant).</summary>
+	internal const string DeliveredMarkerHant = " · 已送到門口：";
+
 	/// <summary>The completion text of a "+ Run" says parcels were posted (host and client see the same text).</summary>
 	internal static bool MentionsDelivery(string message)
 	{
-		return !string.IsNullOrEmpty(message) && (message.Contains(DeliveredMarkerEn) || message.Contains(DeliveredMarkerZh));
+		return !string.IsNullOrEmpty(message) && (message.Contains(DeliveredMarkerEn) || message.Contains(DeliveredMarkerZh) || message.Contains(DeliveredMarkerHant));
 	}
 
 	/// <summary>

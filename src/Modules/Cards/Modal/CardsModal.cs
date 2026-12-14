@@ -666,28 +666,14 @@ public class CardsModal : MonoBehaviour
 	/// <summary>An OS font that covers both Latin and CJK text, so card names never show as boxes.</summary>
 	private static Font LoadFont()
 	{
-		try
-		{
-			Font font = Font.CreateDynamicFontFromOSFont(new string[8] { "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Arial" }, 16);
-			if (font != null)
-			{
-				return font;
-			}
-		}
-		catch (Exception ex)
-		{
-			CardsModule.LogWarning("OS font unavailable: " + ex.Message);
-		}
-		return Resources.GetBuiltinResource<Font>("Arial.ttf");
+		// Shared, cached, and recreated when zh-Hant is switched on or off (Traditional glyph shapes first).
+		return PlateUpQoL.Core.UI.QolUi.Font;
 	}
 
 	private void BuildWindow()
 	{
 		_builtLocale = Localisation.CurrentLocale;
-		if (_font == null)
-		{
-			_font = LoadFont();
-		}
+		_font = LoadFont();
 		_autoOffLabel = CMText.Get("btn.autoadd");
 		_autoOnLabel = "√ " + _autoOffLabel;
 		_shownMode = -1;

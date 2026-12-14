@@ -101,12 +101,12 @@ public static class FreeBuildService
 		ConstructionSystem cs = ConstructionSystem.Current;
 		if (cs == null || !cs.Ready)
 		{
-			req.Reply(ok: false, null, "Стройка доступна хосту между днями. Зайди в ресторан и дождись загрузки.");
+			req.Reply(ok: false, null, "srv.nightOnly");
 			return null;
 		}
 		if (cs.Busy)
 		{
-			req.Reply(ok: false, null, "Применяем планировку…");
+			req.Reply(ok: false, null, "srv.applying");
 			return null;
 		}
 		return cs;
@@ -173,7 +173,7 @@ public static class FreeBuildService
 		ConstructionSystem cs = ConstructionSystem.Current;
 		if (cs != null && cs.Busy)
 		{
-			req.Reply(ok: false, null, "Применяем планировку…");
+			req.Reply(ok: false, null, "srv.applying");
 			return;
 		}
 		ConstructionCosts.Set(req.Payload == "on");

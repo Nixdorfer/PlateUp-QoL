@@ -169,12 +169,12 @@ public static class ConstructionCosts
 		using EntityQuery entityQuery = em.CreateEntityQuery(typeof(SMoney));
 		if (entityQuery.CalculateEntityCount() != 1)
 		{
-			throw new InvalidOperationException("Баланс ресторана ещё не готов.");
+			throw new InvalidOperationException("srv.balanceNotReady");
 		}
 		SMoney singleton = entityQuery.GetSingleton<SMoney>();
 		if (singleton.Amount < cost)
 		{
-			throw new InvalidOperationException("Недостаточно монет. Нужно: " + cost);
+			throw new InvalidOperationException(UiText.Msg("srv.notEnoughCoins", cost));
 		}
 		singleton.Amount -= cost;
 		entityQuery.SetSingleton(singleton);

@@ -30,37 +30,25 @@ public static class UiKit
 
 	private static Sprite RoundedSprite;
 
-	private static Font OSFont;
-
 	public static Font Font { get; private set; }
 
 	/// <summary>Picks a font for the current language (Alphakind when it has the glyphs, CJK fallback).</summary>
 	public static void LoadFont()
 	{
 		Font[] all = Resources.FindObjectsOfTypeAll<Font>();
-		Func<Font, bool> covers = (Font f) => f != null && f.HasCharacter('С') && f.HasCharacter('ä') && f.HasCharacter('ß');
+		Func<Font, bool> covers = (Font f) => f != null && f.HasCharacter('ä') && f.HasCharacter('ß');
 		Font font = all.FirstOrDefault((Font f) => f != null && f.name.IndexOf("Alphakind", StringComparison.OrdinalIgnoreCase) >= 0 && covers(f)) ?? all.FirstOrDefault(covers);
 		if (L10n.IsChinese)
 		{
-			font = all.FirstOrDefault((Font f) => f != null && !f.dynamic && f.HasCharacter('厨') && f.HasCharacter('С')) ?? OsFont() ?? font;
+			// The OS CJK font covers every Han glyph (Traditional shapes first in zh-Hant); a static game font may only bake a few.
+			font = OsFont() ?? font;
 		}
 		Font = font ?? OsFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
 	}
 
 	private static Font OsFont()
 	{
-		if (OSFont == null)
-		{
-			try
-			{
-				OSFont = Font.CreateDynamicFontFromOSFont(new string[7] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Segoe UI", "Arial" }, 16);
-			}
-			catch (Exception ex)
-			{
-				Debug.LogWarning("[FreeBuild] OS font unavailable: " + ex.Message);
-			}
-		}
-		return OSFont;
+		return Core.UI.QolUi.Font;
 	}
 
 	/// <summary>9-sliced rounded rectangle generated at runtime (built-in UI sprites are not loadable).</summary>

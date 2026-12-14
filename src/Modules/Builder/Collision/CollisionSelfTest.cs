@@ -7,6 +7,7 @@ using Kitchen.Layouts;
 using PlateUpQoL.Builder.Options;
 using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Collision;
 
@@ -87,10 +88,10 @@ public sealed class CollisionSelfTest
 		string missing = "";
 		foreach (string key in new[] { "collTitle", "collPlayers", "collCustomers", "collDoors", "collBuilding", "collInfo", "collOriginal" })
 		{
-			foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+			foreach (QolLang lang in PointerL10n.All)
 			{
 				string t = PointerL10n.T(key, lang);
-				if (string.IsNullOrEmpty(t) || t == key || (lang != PointerL10n.Lang.English && t == PointerL10n.T(key, PointerL10n.Lang.English)))
+				if (string.IsNullOrEmpty(t) || t == key || (lang != QolLang.En && t == PointerL10n.T(key, QolLang.En)))
 				{
 					localised = false;
 					missing += key + "/" + lang + " ";

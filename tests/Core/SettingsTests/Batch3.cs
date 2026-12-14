@@ -31,11 +31,11 @@ internal static class TestSushiTable
 		SlowOrMedium = Def.Int("sushi.test.slowOrMedium", 10, 0, 40, "sushi/test", SettingScope.Host, requires: "sushi.test.mode = slow | medium");
 		foreach (string k in new[] { "sushi.test.mode", "sushi.test.fastOnly", "sushi.test.notFast", "sushi.test.slowOrMedium" })
 		{
-			QolText.Add("set." + k, "Test " + k, "测试 " + k, "Тест " + k, "Test " + k);
+			QolText.Def("set." + k, "Test " + k, "测试 " + k, "Test " + k);
 		}
 		foreach (string c in new[] { "slow", "medium", "fast" })
 		{
-			QolText.Add("set.sushi.test.mode." + c, "Mode " + c, "模式 " + c, "Режим " + c, "Modus " + c);
+			QolText.Def("set.sushi.test.mode." + c, "Mode " + c, "模式 " + c, "Modus " + c);
 		}
 	}
 }
@@ -140,7 +140,7 @@ public static partial class Program
 		Check("b3.titles zh (J1: sidebar shows 边缘骑手 / 回转寿司)", QolText.T("page.facility", QolLang.ZhHans) == "设施设置" && QolText.T("page.facility/takeout", QolLang.ZhHans) == "边缘骑手" && QolText.T("page.facility/sushi", QolLang.ZhHans) == "回转寿司"
 			&& QolText.T("page.facility/conveyors", QolLang.ZhHans) == "传送带" && QolText.T("page.facility/tables", QolLang.ZhHans) == "餐桌" && QolText.T("page.gameplay/renovation", QolLang.ZhHans) == "装修商店" && QolText.T("page.gameplay/extras", QolLang.ZhHans) == "便利功能"
 			&& QolText.T("page.facility/buffet", QolLang.ZhHans) == "自助餐" && QolText.T("page.facility/dishes", QolLang.ZhHans) == "洗碗");
-		Check("b3.titles en / de / Hant", titles.All(t => QolText.Has(t) && QolText.T(t, QolLang.De) != QolText.T(t, QolLang.En) && QolText.T(t, QolLang.ZhHant) == QolText.T(t, QolLang.ZhHans)));
+		Check("b3.titles en / de / Hant", titles.All(t => QolText.Has(t) && QolText.T(t, QolLang.De) != QolText.T(t, QolLang.En) && QolText.T(t, QolLang.ZhHant) == QolText.Hant(QolText.T(t, QolLang.ZhHans))));
 		string[] labels = ModuleIds.All.Skip(4).Select(e => "set.general.module." + e.Id).Concat(new[] { "set.orderHud.enabled", "set.orderHud.maxCells" }).ToList().ToArray();
 		Check("b3.labels en / zh / de", labels.All(l => QolText.Has(l) && QolText.Has(l + ".info") && QolText.T(l, QolLang.ZhHans) != QolText.T(l, QolLang.En) && QolText.T(l, QolLang.De) != QolText.T(l, QolLang.En)));
 		Check("b3.search finds facility rows by section title", SettingsTree.Search(QolSettings.All, "边缘骑手").Any(d => d.Key == "general.module.takeout") && SettingsTree.Search(QolSettings.All, "回转寿司").Any(d => d.Key == "general.module.sushi"));

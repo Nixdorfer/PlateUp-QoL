@@ -315,28 +315,14 @@ public sealed class DeskWindow : MonoBehaviour
 
 	private static Font LoadFont()
 	{
-		try
-		{
-			Font font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Segoe UI", "Arial" }, 16);
-			if (font != null)
-			{
-				return font;
-			}
-		}
-		catch (Exception ex)
-		{
-			DesksModule.Warn("OS font unavailable: " + ex.Message);
-		}
-		return Resources.GetBuiltinResource<Font>("Arial.ttf");
+		// Shared, cached, and recreated when zh-Hant is switched on or off (Traditional glyph shapes first).
+		return PlateUpQoL.Core.UI.QolUi.Font;
 	}
 
 	private void Build()
 	{
 		_builtFor = Localisation.CurrentLocale;
-		if (_font == null)
-		{
-			_font = LoadFont();
-		}
+		_font = LoadFont();
 		_root = new GameObject("PlateUpQoL.DeskWindow.Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
 		DontDestroyOnLoad(_root);
 		Canvas canvas = _root.GetComponent<Canvas>();

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using KitchenData;
 using PlateUpQoL.Core.L10n;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.GameMode;
 

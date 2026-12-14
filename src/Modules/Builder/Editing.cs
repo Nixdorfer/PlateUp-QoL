@@ -39,7 +39,7 @@ public static class Editing
 	{
 		if (Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) != 1 || !bp.Tiles.ContainsKey(a) || !bp.Tiles.ContainsKey(b) || !Interior(bp[a]) || !Interior(bp[b]))
 		{
-			throw new InvalidOperationException("Менять можно внутренние границы соседних клеток.");
+			throw new InvalidOperationException("srv.interiorEdgesOnly");
 		}
 		bp.Features.RemoveAll((Feature f) => Matches(f, a, b));
 		bp.Features.Add(new Feature(a, b, mode));
@@ -111,7 +111,7 @@ public static class Editing
 		Feature feature = bp.Features.FirstOrDefault((Feature f) => f.Type == FeatureType.FrontDoor);
 		if (feature == null)
 		{
-			throw new InvalidOperationException("Не найден вход ресторана.");
+			throw new InvalidOperationException("srv.noEntrance");
 		}
 		if (!Shape.EntrancesOnOuterWall(bp))
 		{
@@ -145,7 +145,7 @@ public static class Editing
 		}
 		if (bp.Tiles.Any((KeyValuePair<LayoutPosition, Room> t) => Interior(t.Value) && !seen.Contains(t.Key)))
 		{
-			throw new InvalidOperationException("Комната отрезана от входа. Добавь дверь или проход.");
+			throw new InvalidOperationException("srv.roomCutOff");
 		}
 	}
 }
