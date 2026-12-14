@@ -302,12 +302,14 @@ internal static class Program
 	// WP10: L key (ping) at the pointer: when the press / release frames are rewritten, the per-player flag on the wire.
 	private static void PingTests(PointerState s)
 	{
-		Check("ping: press frame -> target + location", PointerMath.ChoosePing(true, true, true, false) == PingOverride.TargetAndLocation);
-		Check("ping: release frame -> location only", PointerMath.ChoosePing(true, true, false, true) == PingOverride.LocationOnly);
-		Check("ping: press wins over a same-frame release", PointerMath.ChoosePing(true, true, true, true) == PingOverride.TargetAndLocation);
-		Check("ping: other frames untouched", PointerMath.ChoosePing(true, true, false, false) == PingOverride.None);
-		Check("ping: option off = vanilla", PointerMath.ChoosePing(true, false, true, false) == PingOverride.None && PointerMath.ChoosePing(true, false, false, true) == PingOverride.None);
-		Check("ping: no active pointer (gamepad / pointer off) = vanilla", PointerMath.ChoosePing(false, true, true, false) == PingOverride.None && PointerMath.ChoosePing(false, true, false, true) == PingOverride.None);
+		Check("ping: press frame -> target + location", PointerMath.ChoosePing(true, true, true, false, true) == PingOverride.TargetAndLocation);
+		Check("ping: release frame -> location only", PointerMath.ChoosePing(true, true, false, true, true) == PingOverride.LocationOnly);
+		Check("ping: press wins over a same-frame release", PointerMath.ChoosePing(true, true, true, true, true) == PingOverride.TargetAndLocation);
+		Check("ping: other frames untouched", PointerMath.ChoosePing(true, true, false, false, true) == PingOverride.None);
+		Check("ping: option off = vanilla", PointerMath.ChoosePing(true, false, true, false, true) == PingOverride.None && PointerMath.ChoosePing(true, false, false, true, true) == PingOverride.None);
+		Check("ping: release frame with a Grab / Act attempt keeps its location", PointerMath.ChoosePing(true, true, false, true, false) == PingOverride.None);
+		Check("ping: press frame does not depend on the look flag", PointerMath.ChoosePing(true, true, true, false, false) == PingOverride.TargetAndLocation);
+		Check("ping: no active pointer (gamepad / pointer off) = vanilla", PointerMath.ChoosePing(false, true, true, false, true) == PingOverride.None && PointerMath.ChoosePing(false, true, false, true, true) == PingOverride.None);
 		Check("ping: choice enum keeps the old values", (int)InteractionChoice.Vanilla == 0 && (int)InteractionChoice.PointerTarget == 1 && (int)InteractionChoice.PointerLocation == 2 && (int)InteractionChoice.PointerPing == 3);
 		PointerState on = s;
 		on.PingAtPointer = true;

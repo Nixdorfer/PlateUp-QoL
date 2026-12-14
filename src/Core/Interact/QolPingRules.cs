@@ -44,6 +44,12 @@ public static class QolPingRules
 	/// <summary>Largest state payload a handler may send (bigger = dropped to "", the window then asks the host itself).</summary>
 	public const int MaxStateLength = 16 * 1024;
 
+	/// <summary>
+	/// Largest whole <c>ping.open</c> payload (after JSON escaping). <see cref="Format"/> never produces a longer one (the state is
+	/// dropped to "" instead) and <see cref="TryParse"/> rejects longer ones, so sender and receivers agree.
+	/// </summary>
+	public const int MaxPayloadLength = MaxStateLength + 512;
+
 	/// <summary>Kind names: 1..32 of [a-z0-9._-].</summary>
 	public static bool ValidKind(string kind)
 	{
@@ -71,6 +77,10 @@ public static class QolPingRules
 		return (int)Math.Floor(v + 0.5f);
 	}
 
+	/// <summary>
+	/// The push payload. A state longer than <see cref="MaxStateLength"/>, or one whose JSON escaping makes the payload longer than
+	/// <see cref="MaxPayloadLength"/> (many quotes / control characters), is sent as "" (the window then asks the host itself).
+	/// </summary>
 	public static string Format(QolPingOpen o)
 	{
 		string state = o.State ?? "";
@@ -78,6 +88,16 @@ public static class QolPingRules
 		{
 			state = "";
 		}
+		string json = Serialize(o, state);
+		if (json.Length > MaxPayloadLength && state.Length > 0)
+		{
+			json = Serialize(o, "");
+		}
+		return json;
+	}
+
+	private static string Serialize(QolPingOpen o, string state)
+	{
 		return MiniJson.Serialize(new Dictionary<string, object>
 		{
 			["player"] = (long)o.Player,
@@ -91,7 +111,7 @@ public static class QolPingRules
 	public static bool TryParse(string payload, out QolPingOpen o)
 	{
 		o = default(QolPingOpen);
-		if (string.IsNullOrEmpty(payload) || payload.Length > MaxStateLength + 512 || !MiniJson.TryParseObject(payload, out Dictionary<string, object> d))
+		if (string.IsNullOrEmpty(payload) || payload.Length > MaxPayloadLength || !MiniJson.TryParseObject(payload, out Dictionary<string, object> d))
 		{
 			return false;
 		}
@@ -188,7 +208,9 @@ public static class QolPingRules
 /// <summary>
 /// Client side of <c>ping.open</c> (every player, host included): modules listen per kind; a push opens a window only on the game
 /// instance that owns the pinging player (<see cref="IsLocalPlayer"/>), only while the listener's module is on and no local blocker
-/// (F8 editor, a modal window) says no. Pure: the runtime wires <see cref="IsLocalPlayer"/> to <c>Players.Main</c>.
+/// (F8 editor, a modal window) says no. Keyboard-only listeners (the default) skip a local player who plays with a gamepad
+/// (<see cref="IsLocalGamepad"/>; design: "手柄玩家不开"): the owning instance is the only one that knows the controller, so this
+/// is where the gamepad rule holds for remote players too. Pure: the runtime wires the callbacks to <c>Players.Main</c> / the input source.
 /// </summary>
 public sealed class QolPingListeners
 {
@@ -197,6 +219,8 @@ public sealed class QolPingListeners
 		public string Module;
 
 		public string Kind;
+
+		public bool KeyboardOnly;
 
 		public Action<QolPingOpen> Run;
 	}
@@ -207,6 +231,9 @@ public sealed class QolPingListeners
 
 	/// <summary>True when the player id belongs to this game instance (runtime: <c>Players.Main.Get(id).IsLocalUser</c>).</summary>
 	public Func<int, bool> IsLocalPlayer = _ => false;
+
+	/// <summary>True when the local player of this id plays with a gamepad (runtime: the game's input source; false = keyboard / unknown).</summary>
+	public Func<int, bool> IsLocalGamepad = _ => false;
 
 	/// <summary>Module gate (runtime: <see cref="QolGate.IsOpen"/>).</summary>
 	public Func<string, bool> GateOpen = QolGate.IsOpen;
@@ -222,9 +249,9 @@ public sealed class QolPingListeners
 
 	/// <summary>
 	/// Listens to pings of <paramref name="kind"/> for <paramref name="module"/>. The same delegate is added once; a kind may have
-	/// several listeners (all run, in registration order).
+	/// several listeners (all run, in registration order). <paramref name="keyboardOnly"/> (default): not run for a gamepad player.
 	/// </summary>
-	public void Listen(string module, string kind, Action<QolPingOpen> listener)
+	public void Listen(string module, string kind, Action<QolPingOpen> listener, bool keyboardOnly = true)
 	{
 		if (!QolPingRules.ValidKind(kind) || listener == null)
 		{
@@ -235,10 +262,11 @@ public sealed class QolPingListeners
 			if (e.Kind == kind && e.Run == listener)
 			{
 				e.Module = module;
+				e.KeyboardOnly = keyboardOnly;
 				return;
 			}
 		}
-		Entries.Add(new Entry { Module = module, Kind = kind, Run = listener });
+		Entries.Add(new Entry { Module = module, Kind = kind, Run = listener, KeyboardOnly = keyboardOnly });
 	}
 
 	public bool Unlisten(string kind, Action<QolPingOpen> listener)
@@ -258,6 +286,11 @@ public sealed class QolPingListeners
 		{
 			Blockers.Add(blocked);
 		}
+	}
+
+	public bool HasBlocker(Func<bool> blocked)
+	{
+		return blocked != null && Blockers.Contains(blocked);
 	}
 
 	public bool RemoveBlocker(Func<bool> blocked)
@@ -315,11 +348,33 @@ public sealed class QolPingListeners
 		}
 		int ran = 0;
 		bool gated = false;
+		bool padSkipped = false;
+		bool? gamepad = null;
 		foreach (Entry e in Entries.ToArray())
 		{
 			if (e.Kind != o.Kind)
 			{
 				continue;
+			}
+			if (e.KeyboardOnly)
+			{
+				if (!gamepad.HasValue)
+				{
+					try
+					{
+						gamepad = IsLocalGamepad != null && IsLocalGamepad(o.Player);
+					}
+					catch (Exception ex)
+					{
+						LogException(ex);
+						gamepad = false;
+					}
+				}
+				if (gamepad.Value)
+				{
+					padSkipped = true;
+					continue;
+				}
 			}
 			bool open;
 			try
@@ -345,7 +400,7 @@ public sealed class QolPingListeners
 				LogException(ex);
 			}
 		}
-		LastDropReason = ran > 0 ? "" : (gated ? "module off" : "no listener");
+		LastDropReason = ran > 0 ? "" : (gated ? "module off" : (padSkipped ? "gamepad" : "no listener"));
 		return ran;
 	}
 

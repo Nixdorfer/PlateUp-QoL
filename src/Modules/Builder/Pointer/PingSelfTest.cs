@@ -45,6 +45,8 @@ public sealed class PingSelfTest
 
 		public bool ViaPointer;
 
+		public bool ViaGamepad;
+
 		public bool MatchAll;
 
 		public Entity Want;
@@ -86,7 +88,7 @@ public sealed class PingSelfTest
 		SelfTest.Check("ping.mono.wire-roundtrip", QolPingRules.TryParse(QolPingRules.Format(o), out QolPingOpen r) && r.Player == 4 && r.X == -2 && r.Z == 9 && r.Kind == "conv" && r.State == o.State);
 		List<int> prio = new List<int> { 1, 5, 5, 3 };
 		SelfTest.Check("ping.mono.pick-priority-then-order", QolPingRules.Pick(prio, p => p, p => null, _ => true, p => true) == 1);
-		SelfTest.Check("ping.mono.choose-ping", PointerMath.ChoosePing(true, true, true, false) == PingOverride.TargetAndLocation && PointerMath.ChoosePing(true, true, false, true) == PingOverride.LocationOnly && PointerMath.ChoosePing(false, true, true, true) == PingOverride.None);
+		SelfTest.Check("ping.mono.choose-ping", PointerMath.ChoosePing(true, true, true, false, true) == PingOverride.TargetAndLocation && PointerMath.ChoosePing(true, true, false, true, true) == PingOverride.LocationOnly && PointerMath.ChoosePing(true, true, false, true, false) == PingOverride.None && PointerMath.ChoosePing(false, true, true, true, true) == PingOverride.None);
 		PointerState s = new PointerState { PlayerId = 1, Active = true, Arm = 1, PingAtPointer = true };
 		SelfTest.Check("ping.mono.wire-flag", PointerWire.TryParse(PointerWire.Format(s), out PointerState w) && w.PingAtPointer);
 	}
@@ -109,13 +111,14 @@ public sealed class PingSelfTest
 		SelfTest.Check("ping.ready", ok: true, "night=" + Crane.CraneHost.Preparation + " systems: QolPingSystem=" + (PointerNet.GameWorld.GetExistingSystem<QolPingSystem>() != null));
 		SelfTest.Check("ping.system-created", PointerNet.GameWorld.GetExistingSystem<QolPingSystem>() != null);
 		SelfTest.Check("ping.setting-registered", global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.PingAtPointer != null && global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.PingAtPointer.D.Scope == global::PlateUpQoL.Core.Settings.SettingScope.PerPlayer && global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.PingAtPointer.Value, "default on, per player");
-		SelfTest.Check("ping.editor-blocker-registered", !QolPingRouter.Listeners.Blocked() && !EditMode.IsActive, "blocked=" + QolPingRouter.Listeners.Blocked());
+		SelfTest.Check("ping.editor-blocker-registered", QolPingRouter.Listeners.HasBlocker(PointerFeature.PingBlockedByEditor) && !QolPingRouter.Listeners.Blocked() && !EditMode.IsActive, "registered=" + QolPingRouter.Listeners.HasBlocker(PointerFeature.PingBlockedByEditor) + " blocked=" + QolPingRouter.Listeners.Blocked());
 		PointerOptions.TestFacing = true;
 		PointerOptions.TestArm = 1;
 		PointerOptions.TestObstacles = true;
 		PointerOptions.TestWalkThrough = false;
 		PointerOptions.TestPingAtPointer = true;
 		LocalPointer.TestForceKeyboard = true;
+		QolPingRouter.TestForceKeyboard = true;
 		List<Entity> released = PointerSelfTest.ReleaseInputCaptures();
 		IEnumerator body = Body();
 		try
@@ -148,6 +151,7 @@ public sealed class PingSelfTest
 			QolPingRouter.Unlisten(LowKind, OnDelivered);
 			QolGate.Builder = true;
 			QolGate.Conveyors = true;
+			QolPingRouter.TestForceKeyboard = false;
 			PointerSelfTest.RestoreInputCaptures(released);
 			PointerSelfTest.Restore();
 		}
@@ -207,7 +211,7 @@ public sealed class PingSelfTest
 		Press p2 = default(Press);
 		yield return PressL(em, r => p2 = r);
 		SelfTest.Check("ping.route-handler-opened", High.Opened == 1 && High.Target == Appliance && High.Tile.x == ApplianceTile.x && High.Tile.z == ApplianceTile.y && High.Player == PlayerEntity(em), "opened=" + High.Opened + " matched=" + High.Matched + " target=" + High.Target + " tile=" + High.Tile.x + "," + High.Tile.z + " want " + ApplianceTile);
-		SelfTest.Check("ping.route-via-pointer", High.ViaPointer, "");
+		SelfTest.Check("ping.route-via-pointer", High.ViaPointer && !High.ViaGamepad, "viaPointer=" + High.ViaPointer + " viaGamepad=" + High.ViaGamepad);
 		QolPingOpen? last = QolPingRouter.LastOpened;
 		SelfTest.Check("ping.route-push", last.HasValue && last.Value.Kind == TestKind && last.Value.Player == PlayerId && last.Value.State == "state-high", last?.ToString() ?? "none");
 		SelfTest.Check("ping.route-local-listener", Delivered.Count == 1 && Delivered[0].Kind == TestKind && Delivered[0].X == ApplianceTile.x && Delivered[0].Z == ApplianceTile.y && Delivered[0].State == "state-high", "delivered=" + Delivered.Count + " drop=" + QolPingRouter.Listeners.LastDropReason);
@@ -246,13 +250,17 @@ public sealed class PingSelfTest
 		SelfTest.Check("ping.option-off-vanilla", !p5.Decided && !p5.Released && High.Opened == opened && p5.Markers.Count > 0 && p5.Markers.All(m => Flat(m, chef) < 1.5f), Describe(p5) + " opened " + opened + " -> " + High.Opened);
 		PointerOptions.TestPingAtPointer = true;
 
-		// 6. Builder module off: vanilla ping as well (the pointer postfix does nothing).
+		// 6. Builder module off: vanilla ping as well (the pointer postfix does nothing). The far-appliance handler now belongs to
+		//    another (open) module, so only the missing pointer target can keep it from opening; the vanilla marker must appear.
+		QolPingRouter.Unregister(TestKind);
+		QolPingRouter.Register(ModuleIds.Conveyors, TestKind, 1000, (ctx, target, tile) => Match(High, target, tile), (ctx, player, target, tile) => Open(High, player, target, tile, "state-high"));
 		QolGate.Builder = false;
 		yield return new WaitForSecondsRealtime(0.4f);
+		yield return WaitNoCard(em);
 		opened = High.Opened;
 		Press p6 = default(Press);
 		yield return PressL(em, r => p6 = r);
-		SelfTest.Check("ping.builder-off-vanilla", !p6.Decided && !p6.Released && High.Opened == opened && p6.Markers.All(m => Flat(m, chef) < 1.5f), Describe(p6));
+		SelfTest.Check("ping.builder-off-vanilla", !p6.Decided && !p6.Released && High.Opened == opened && !p6.InfoCard && p6.Markers.Count > 0 && p6.Markers.All(m => Flat(m, chef) < 1.5f), Describe(p6) + " opened " + opened + " -> " + High.Opened);
 		QolGate.Builder = true;
 		yield return new WaitForSecondsRealtime(0.4f);
 
@@ -267,6 +275,20 @@ public sealed class PingSelfTest
 		yield return new WaitForSecondsRealtime(3f);
 		QolPingRouter.Listeners.Deliver(QolPingRules.Format(new QolPingOpen { Player = PlayerId, X = 0, Z = 0, Kind = TestKind, State = "after-edit" }));
 		SelfTest.Check("ping.editor-closed-window-again", !EditMode.IsActive && Delivered.Count == deliveredBefore + 1, "drop=" + QolPingRouter.Listeners.LastDropReason);
+		Func<int, bool> usesGamepad = QolPingRouter.UsesGamepad;
+		QolPingRouter.UsesGamepad = _ => true;
+		int padRan;
+		string padReason;
+		try
+		{
+			padRan = QolPingRouter.Listeners.Deliver(QolPingRules.Format(new QolPingOpen { Player = PlayerId, Kind = TestKind, State = "pad" }));
+			padReason = QolPingRouter.Listeners.LastDropReason;
+		}
+		finally
+		{
+			QolPingRouter.UsesGamepad = usesGamepad;
+		}
+		SelfTest.Check("ping.gamepad-no-window", padRan == 0 && padReason == "gamepad" && Delivered.Count == deliveredBefore + 1, "ran=" + padRan + " drop=" + padReason);
 		SelfTest.Check("ping.remote-player-no-window", QolPingRouter.Listeners.Deliver(QolPingRules.Format(new QolPingOpen { Player = PlayerId + 7777, Kind = TestKind })) == 0 && QolPingRouter.Listeners.LastDropReason == "not a local player");
 
 		// 8. Build (crane) mode: no window even when a handler matches everything.
@@ -276,8 +298,22 @@ public sealed class PingSelfTest
 		bool crane = Crane.CraneSelfTest.InBuildMode();
 		if (crane)
 		{
+			int guarded = QolPingRouter.GuardedCount;
+			int matched = High.Matched;
 			yield return PressL(em, _ => { });
-			SelfTest.Check("ping.crane-mode-no-window", High.Opened == opened, "opened " + opened + " -> " + High.Opened);
+			if (QolPingRouter.GuardedCount > guarded)
+			{
+				// A Notify reached the router in build mode and the crane guard refused it before any handler was asked.
+				SelfTest.Check("ping.crane-mode-no-window", High.Opened == opened && High.Matched == matched, "guarded " + guarded + " -> " + QolPingRouter.GuardedCount + " opened " + opened + " -> " + High.Opened + " matched " + matched + " -> " + High.Matched);
+			}
+			else
+			{
+				SelfTest.Line("SKIP ping.crane-mode-no-window - no Notify attempt reached the ping system in build mode (vanilla sends none; opened " + opened + " -> " + High.Opened + ")");
+				if (High.Opened != opened)
+				{
+					SelfTest.Check("ping.crane-mode-no-window", ok: false, "a window opened in build mode without the guard");
+				}
+			}
 			yield return Crane.CraneSelfTest.EnsureCharacter();
 		}
 		else
@@ -303,6 +339,7 @@ public sealed class PingSelfTest
 		p.Target = target;
 		p.Tile = tile;
 		p.ViaPointer = QolPingRouter.LastViaPointer;
+		p.ViaGamepad = QolPingRouter.LastViaGamepad;
 		return state;
 	}
 

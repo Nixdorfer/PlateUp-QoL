@@ -200,7 +200,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				}
 				Entity picked = Pick(em, interactives, state);
 				CAttemptingInteraction attempt = em.GetComponentData<CAttemptingInteraction>(player);
-				PingOverride ping = PointerMath.ChoosePing(pointerActive: true, state.PingAtPointer, attempt.Type == InteractionType.Notify, input.State.SecondaryAction2 == ButtonState.Released);
+				PingOverride ping = PointerMath.ChoosePing(pointerActive: true, state.PingAtPointer, attempt.Type == InteractionType.Notify, input.State.SecondaryAction2 == ButtonState.Released, attempt.Type == InteractionType.Look);
 				if (ping == PingOverride.TargetAndLocation)
 				{
 					ApplyPing(em, player, cPlayer.ID, attempt, picked, state);

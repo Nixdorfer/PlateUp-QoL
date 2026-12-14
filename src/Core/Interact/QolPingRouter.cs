@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Controllers;
 using Kitchen;
+using Platforms;
 using PlateUpQoL.Core.Net;
 using Unity.Entities;
 using UnityEngine;
@@ -33,6 +35,7 @@ public interface IQolPingHandler
 	/// <summary>
 	/// Host: the ping is taken (the vanilla info card / other Notify systems do not run for it). Returns the state for the
 	/// <c>ping.open</c> push (null = ""); the push goes to every player, the owner of <paramref name="player"/> opens the window.
+	/// Throwing = the ping is not taken (vanilla info card), reported once per kind.
 	/// </summary>
 	string Open(EntityContext ctx, Entity player, Entity target, IntVector3 tile);
 }
@@ -77,8 +80,29 @@ public static class QolPingRouter
 	/// </summary>
 	public static Func<int, bool> ViaPointer = _ => false;
 
-	/// <summary>Host: whether the ping being handled right now came from the pointer (valid inside Matches / Open).</summary>
+	/// <summary>
+	/// Host: whether the ping being handled right now was aimed with the pointer (valid inside Matches / Open). False does NOT mean
+	/// gamepad: a keyboard + mouse player with the pointer / "ping at the pointer" off, or with the Builder module off, pings the
+	/// vanilla way too. For the design rule "手柄玩家不开" use <see cref="LastViaGamepad"/> (host) and the keyboard-only
+	/// <see cref="Listen"/> (default, holds for remote players as well).
+	/// </summary>
 	public static bool LastViaPointer { get; internal set; }
+
+	/// <summary>
+	/// Host: the ping being handled right now comes from a player of this game instance who plays with a gamepad (valid inside
+	/// Matches / Open). A handler whose window needs the mouse returns false from Matches then, so that player keeps the vanilla info
+	/// card. Remote players are unknown here (false); their own instance drops the window (keyboard-only listeners).
+	/// </summary>
+	public static bool LastViaGamepad { get; internal set; }
+
+	/// <summary>Controller check of a local player (true = gamepad). Default: the game's input source.</summary>
+	public static Func<int, bool> UsesGamepad = DefaultUsesGamepad;
+
+	/// <summary>Self-test: the local players count as keyboard + mouse.</summary>
+	public static bool TestForceKeyboard;
+
+	/// <summary>Host: Notify attempts the router saw but refused for the player state (crane / build mode, captured input); diagnostics.</summary>
+	public static int GuardedCount { get; internal set; }
 
 	/// <summary>Host: player id of the ping being handled right now (valid inside Matches / Open).</summary>
 	public static int LastPlayerId { get; internal set; }
@@ -135,11 +159,14 @@ public static class QolPingRouter
 		return Handlers.Exists(h => h.Kind == kind);
 	}
 
-	/// <summary>Client: opens the module's window when a ping of <paramref name="kind"/> by a local player arrives.</summary>
-	public static void Listen(string module, string kind, Action<QolPingOpen> listener)
+	/// <summary>
+	/// Client: opens the module's window when a ping of <paramref name="kind"/> by a local player arrives.
+	/// <paramref name="keyboardOnly"/> (default): not for a local player who plays with a gamepad (design: "手柄玩家不开").
+	/// </summary>
+	public static void Listen(string module, string kind, Action<QolPingOpen> listener, bool keyboardOnly = true)
 	{
 		EnsureSubscribed();
-		Listeners.Listen(module, kind, listener);
+		Listeners.Listen(module, kind, listener, keyboardOnly);
 	}
 
 	public static bool Unlisten(string kind, Action<QolPingOpen> listener)
@@ -162,6 +189,7 @@ public static class QolPingRouter
 		}
 		Subscribed = true;
 		Listeners.IsLocalPlayer = IsLocalPlayer;
+		Listeners.IsLocalGamepad = IsLocalGamepad;
 		Listeners.LogException = Debug.LogException;
 		QolNet.Subscribe("core", QolNetTopics.PingOpen, Deliver);
 	}
@@ -181,6 +209,29 @@ public static class QolPingRouter
 			return false;
 		}
 		return players.Get(playerId).IsLocalUser;
+	}
+
+	/// <summary>True when the player belongs to this game instance and plays with a gamepad.</summary>
+	public static bool IsLocalGamepad(int playerId)
+	{
+		return IsLocalPlayer(playerId) && UsesGamepad(playerId);
+	}
+
+	private static bool DefaultUsesGamepad(int playerId)
+	{
+		if (TestForceKeyboard)
+		{
+			return false;
+		}
+		BaseInputSource source = InputSourceIdentifier.DefaultInputSource;
+		if (source == null)
+		{
+			return false;
+		}
+		// Unknown input source / no controller = treat as keyboard (never hide a window by mistake).
+		ControllerType c = source.GetCurrentController(playerId);
+		const ControllerType pads = ControllerType.Xbox | ControllerType.Playstation | ControllerType.SwitchJoyConL | ControllerType.SwitchJoyConR | ControllerType.SwitchFull;
+		return (c & pads) != 0 && (c & (ControllerType.Keyboard | ControllerType.Mouse)) == 0;
 	}
 
 	/// <summary>Host: the handler that takes this ping, or null.</summary>

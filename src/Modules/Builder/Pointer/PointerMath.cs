@@ -278,10 +278,11 @@ public static class PointerMath
 	/// <summary>
 	/// L key (ping) at the pointer (WP10, design §2.D2). The press frame (Notify) takes the object under the pointer at any distance,
 	/// through walls, and the pointed floor point as the location; the release frame (when the vanilla MakePing puts the marker at
-	/// the attempt location) only moves the location. Needs an active pointer (keyboard + mouse, pointer on) and the per-player
-	/// option; otherwise vanilla (marker in front of the chef, target = what the chef faces).
+	/// the attempt location) only moves the location, and only for a Look attempt (a Grab / Act pressed or held in the release
+	/// frame keeps the drop / act location the pointer logic chose). Needs an active pointer (keyboard + mouse, pointer on) and the
+	/// per-player option; otherwise vanilla (marker in front of the chef, target = what the chef faces).
 	/// </summary>
-	public static PingOverride ChoosePing(bool pointerActive, bool pingAtPointer, bool notifyPress, bool pingReleased)
+	public static PingOverride ChoosePing(bool pointerActive, bool pingAtPointer, bool notifyPress, bool pingReleased, bool lookAttempt)
 	{
 		if (!pointerActive || !pingAtPointer)
 		{
@@ -291,7 +292,7 @@ public static class PointerMath
 		{
 			return PingOverride.TargetAndLocation;
 		}
-		return pingReleased ? PingOverride.LocationOnly : PingOverride.None;
+		return pingReleased && lookAttempt ? PingOverride.LocationOnly : PingOverride.None;
 	}
 
 	/// <summary>Stable key of an interaction choice (what, where, holding what).</summary>

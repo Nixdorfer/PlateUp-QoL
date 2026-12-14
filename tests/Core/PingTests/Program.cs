@@ -88,6 +88,12 @@ public static class Program
 		Check(tag + " wire: bad kind rejected", !QolPingRules.TryParse("{\"player\":1,\"x\":1,\"z\":2,\"kind\":\"Conv\"}", out _) && !QolPingRules.TryParse("{\"player\":1,\"x\":1,\"z\":2,\"kind\":\"\"}", out _));
 		string big = new string('x', QolPingRules.MaxStateLength + 1);
 		Check(tag + " wire: oversized state dropped to \"\"", QolPingRules.TryParse(QolPingRules.Format(new QolPingOpen { Player = 1, Kind = "k", State = big }), out QolPingOpen b) && b.State == "");
+		string quotes = new string('"', QolPingRules.MaxStateLength - 10);
+		string qjson = QolPingRules.Format(new QolPingOpen { Player = 1, Kind = "k", State = quotes });
+		Check(tag + " wire: state under the raw limit but over the payload limit once escaped -> \"\" (sender and receiver agree)", qjson.Length <= QolPingRules.MaxPayloadLength && QolPingRules.TryParse(qjson, out QolPingOpen q) && q.State == "", "len=" + qjson.Length);
+		string fits = new string('"', 200) + new string('y', QolPingRules.MaxStateLength - 400);
+		string fjson = QolPingRules.Format(new QolPingOpen { Player = 1, Kind = "k", State = fits });
+		Check(tag + " wire: escaped state that fits is kept", fjson.Length <= QolPingRules.MaxPayloadLength && QolPingRules.TryParse(fjson, out QolPingOpen fq) && fq.State == fits, "len=" + fjson.Length);
 		Check(tag + " wire: negative / large tiles", QolPingRules.TryParse(QolPingRules.Format(new QolPingOpen { Player = int.MaxValue, X = int.MinValue, Z = 40, Kind = "a" }), out QolPingOpen l) && l.Player == int.MaxValue && l.X == int.MinValue);
 	}
 
@@ -160,6 +166,7 @@ public static class Program
 		Func<bool> blocker = () => editing;
 		l.AddBlocker(blocker);
 		l.AddBlocker(blocker);
+		Check("listen: HasBlocker", l.HasBlocker(blocker) && !l.HasBlocker(() => true) && !l.HasBlocker(null));
 		Check("listen: blocker (F8 editor) -> no window", l.Deliver(ping) == 0 && conv.Count == 1 && l.LastDropReason == "blocked");
 		editing = false;
 		Check("listen: blocker released -> window", l.Deliver(ping) == 1 && conv.Count == 2);
@@ -170,6 +177,21 @@ public static class Program
 		l.Listen("sushi", "sushi", o => throw new InvalidOperationException("listener"));
 		int before = logged.Count;
 		Check("listen: throwing listener does not stop the others", l.Deliver(QolPingRules.Format(new QolPingOpen { Player = 3, Kind = "sushi" })) == 1 && sushi.Count == 1 && logged.Count == before + 2, "logged " + before + " -> " + logged.Count + " (the throwing blocker from above logs once per push, the listener once)");
+		bool pad = true;
+		List<QolPingOpen> any = new List<QolPingOpen>();
+		l.IsLocalGamepad = id => pad;
+		int convBefore = conv.Count;
+		Check("listen: gamepad player -> keyboard-only listener skipped", l.Deliver(ping) == 0 && conv.Count == convBefore && l.LastDropReason == "gamepad");
+		Action<QolPingOpen> onAny = o => any.Add(o);
+		l.Listen("conveyors", "conv", onAny, keyboardOnly: false);
+		Check("listen: gamepad player -> listener that allows gamepads runs", l.Deliver(ping) == 1 && any.Count == 1 && conv.Count == convBefore && l.LastDropReason == "");
+		pad = false;
+		Check("listen: keyboard player -> both run", l.Deliver(ping) == 2 && conv.Count == convBefore + 1 && any.Count == 2);
+		l.IsLocalGamepad = _ => throw new InvalidOperationException("pad");
+		int loggedPad = logged.Count;
+		Check("listen: gamepad check throwing = keyboard, logged", l.Deliver(ping) == 2 && logged.Count > loggedPad);
+		l.IsLocalGamepad = _ => false;
+		l.Unlisten("conv", onAny);
 		l.IsLocalPlayer = _ => throw new InvalidOperationException("players");
 		Check("listen: local check throwing = not local", l.Deliver(ping) == 0 && l.LastDropReason == "not a local player");
 		l.IsLocalPlayer = id => local.Contains(id);

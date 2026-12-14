@@ -11,17 +11,23 @@ namespace PlateUpQoL.Core.Interact;
 /// The single Notify (L key) interaction of the mod (design §1 "Ping 路由", WP10). Any interaction mode (day and night), before the
 /// vanilla appliance info card: asks the registered <see cref="IQolPingHandler"/>s (module gate, priority); a hit runs the
 /// handler's Open, marks the attempt Performed (so the vanilla info card and the other Notify systems skip it; the ping marker of
-/// MakePing still appears on release) and pushes <c>ping.open {player, tile, kind, state}</c>. No handler matches = nothing
-/// changes (vanilla). No window for a player in crane (build) mode or with captured input.
+/// MakePing still appears on release) and pushes <c>ping.open {player, tile, kind, state}</c>. No handler matches, or the chosen
+/// handler's Open throws = nothing changes (vanilla): Open runs inside IsPossible because the base class marks a Notify Performed
+/// whenever IsPossible says yes. Ordered before every vanilla Notify info system (appliance, cabinet, blueprint desk).
+/// No window for a player in crane (build) mode or with captured input.
 /// Core: never switched off as a whole; each handler is gated by its own module (QolGate), so with every module off this system
 /// never touches an attempt.
 /// </summary>
 [UpdateBefore(typeof(ShowPingedApplianceInfo))]
+[UpdateBefore(typeof(ShowPingedCabinetInfo))]
+[UpdateBefore(typeof(ShowPingedBlueprintDeskInfo))]
 public class QolPingSystem : InteractionSystem, IModSystem
 {
 	private IQolPingHandler Chosen;
 
 	private IntVector3 ChosenTile;
+
+	private string ChosenState;
 
 	private static bool LoggedError;
 
@@ -49,6 +55,7 @@ public class QolPingSystem : InteractionSystem, IModSystem
 			bool captured = ctx.Has<CInputData>(player) && ctx.Get<CInputData>(player).IsCaptured;
 			if (!QolPingRules.PlayerMayOpen(crane, captured))
 			{
+				QolPingRouter.GuardedCount++;
 				return false;
 			}
 			Entity target = data.Target;
@@ -65,9 +72,28 @@ public class QolPingSystem : InteractionSystem, IModSystem
 			int playerId = ctx.Has<CPlayer>(player) ? ctx.Get<CPlayer>(player).ID : 0;
 			QolPingRouter.LastPlayerId = playerId;
 			QolPingRouter.LastViaPointer = SafeViaPointer(playerId);
-			Chosen = QolPingRouter.Choose(ctx, target, tile);
+			QolPingRouter.LastViaGamepad = SafeViaGamepad(playerId);
+			IQolPingHandler handler = QolPingRouter.Choose(ctx, target, tile);
+			if (handler == null)
+			{
+				return false;
+			}
+			// Open here, not in Perform: a throwing Open must leave the attempt alone (vanilla info card), and the base class
+			// sets Result = Performed after Perform no matter what.
+			string state;
+			try
+			{
+				state = handler.Open(ctx, player, target, tile) ?? "";
+			}
+			catch (Exception ex)
+			{
+				QolPingRouter.Report(handler, ex);
+				return false;
+			}
+			Chosen = handler;
 			ChosenTile = tile;
-			return Chosen != null;
+			ChosenState = state;
+			return true;
 		}
 		catch (Exception ex)
 		{
@@ -80,21 +106,11 @@ public class QolPingSystem : InteractionSystem, IModSystem
 	protected override void Perform(ref InteractionData data)
 	{
 		IQolPingHandler handler = Chosen;
+		string state = ChosenState ?? "";
 		Chosen = null;
+		ChosenState = null;
 		if (handler == null)
 		{
-			return;
-		}
-		EntityContext ctx = data.Context;
-		Entity target = data.Target != Entity.Null && ctx.Has<CPosition>(data.Target) ? data.Target : Entity.Null;
-		string state;
-		try
-		{
-			state = handler.Open(ctx, data.Interactor, target, ChosenTile) ?? "";
-		}
-		catch (Exception ex)
-		{
-			QolPingRouter.Report(handler, ex);
 			return;
 		}
 		QolPingOpen open = new QolPingOpen
@@ -121,6 +137,18 @@ public class QolPingSystem : InteractionSystem, IModSystem
 		try
 		{
 			return QolPingRouter.ViaPointer(playerId);
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+
+	private static bool SafeViaGamepad(int playerId)
+	{
+		try
+		{
+			return QolPingRouter.IsLocalGamepad(playerId);
 		}
 		catch (Exception)
 		{
