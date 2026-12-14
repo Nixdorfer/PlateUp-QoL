@@ -54,6 +54,7 @@ public static class Program
 		Rules();
 		Codec();
 		Sidecar();
+		Icons();
 		Console.WriteLine();
 		Console.WriteLine("Desks offline tests: " + _pass + " passed, " + _fail + " failed");
 		return (_fail == 0) ? 0 : 1;
@@ -262,5 +263,71 @@ public static class Program
 		Check("pick exact day", days.Pick(3).Day == 3);
 		Check("pick closest day", days.Pick(9).Day == 4 && days.Pick(1).Day == 2);
 		Check("file name is sanitised", DeskSidecar.FileNameFor("a/b:c d") == "restaurant-a_b_c_d.json" && DeskSidecar.FileNameFor("") == "restaurant-unknown.json");
+	}
+
+	private static IconSource Managed(DeskKind kind, CabIcon effect, bool inScope = true, bool active = true)
+	{
+		return new IconSource { Kind = kind, Managed = true, Active = active, Effect = effect, InScope = inScope };
+	}
+
+	private static IconSource Vanilla(CabIcon effect, bool inRange = true, bool active = true, DeskKind? kind = null)
+	{
+		return new IconSource { Kind = kind, Managed = false, Active = active, Effect = effect, VanillaInRange = inRange };
+	}
+
+	/// <summary>Cabinet indicators (flask / copier / discount): a managed desk lights a cabinet iff it would respond to it.</summary>
+	private static void Icons()
+	{
+		DeskModel m = Model(4);
+		// 1 = adjacent but greyed, 2 = far and enabled, 3 = far and greyed, 4 = far, enabled, not upgradable, price 1.
+		foreach (DeskKind k in new[] { DeskKind.Research, DeskKind.Copy, DeskKind.Discount })
+		{
+			m.SetEnabled(k, 1, on: false);
+			m.SetEnabled(k, 3, on: false);
+		}
+		m.Observe(4, 3, 0, 200, 1, CabFlags.InUse, 0);
+		IconSource research = Managed(DeskKind.Research, CabIcon.Upgrade);
+		IconSource copy = Managed(DeskKind.Copy, CabIcon.Copy);
+		IconSource discount = Managed(DeskKind.Discount, CabIcon.MakeFree);
+		IconSource[] desks = { research, copy, discount };
+		CabIcon all = CabIcon.Upgrade | CabIcon.Copy | CabIcon.MakeFree;
+		Check("icons: adjacent greyed cabinet is dark", CabinetIcons.Compute(CabIcon.None, desks, m, 1) == CabIcon.None);
+		Check("icons: far enabled cabinet shows all three", CabinetIcons.Compute(CabIcon.None, desks, m, 2) == all);
+		Check("icons: far greyed cabinet is dark", CabinetIcons.Compute(CabIcon.None, desks, m, 3) == CabIcon.None);
+		Check("icons: not upgradable / price 1 -> copier only", CabinetIcons.Compute(CabIcon.None, desks, m, 4) == CabIcon.Copy, CabinetIcons.Compute(CabIcon.None, desks, m, 4).ToString());
+		Check("icons: unknown cabinet (not in the model yet) is dark for managed desks", CabinetIcons.Compute(CabIcon.None, desks, m, 99) == CabIcon.None);
+		Check("icons: cabinet defaults stay", CabinetIcons.Compute(CabIcon.Copy, desks, m, 1) == CabIcon.Copy);
+		m.SetEnabled(DeskKind.Research, 1, on: true);
+		Check("icons: re-enabled kind lights only its icon", CabinetIcons.Compute(CabIcon.None, desks, m, 1) == CabIcon.Upgrade);
+		m.SetEnabled(DeskKind.Copy, 2, on: false);
+		Check("icons: greying one kind turns only its icon off", CabinetIcons.Compute(CabIcon.None, desks, m, 2) == (CabIcon.Upgrade | CabIcon.MakeFree));
+		Check("icons: priority order does not matter", m.Move(DeskKind.Research, 2, 1) && CabinetIcons.Compute(CabIcon.None, desks, m, 2) == (CabIcon.Upgrade | CabIcon.MakeFree));
+		Check("icons: out of scope -> dark", CabinetIcons.Compute(CabIcon.None, new[] { Managed(DeskKind.Research, CabIcon.Upgrade, inScope: false) }, m, 2) == CabIcon.None);
+		Check("icons: inactive (held) desk -> dark", CabinetIcons.Compute(CabIcon.None, new[] { Managed(DeskKind.Research, CabIcon.Upgrade, active: false) }, m, 2) == CabIcon.None);
+		Check("icons: desk without a cabinet effect lights nothing", CabinetIcons.Compute(CabIcon.None, new[] { Managed(DeskKind.Research, CabIcon.None) }, m, 2) == CabIcon.None);
+		// Unmanaged sources (kind switched off, another mod's desk, other effects): vanilla range.
+		Check("icons: unmanaged in range lights even a greyed cabinet", CabinetIcons.Compute(CabIcon.None, new[] { Vanilla(CabIcon.Copy, kind: DeskKind.Copy) }, m, 3) == CabIcon.Copy);
+		Check("icons: unmanaged out of range -> dark", CabinetIcons.Compute(CabIcon.None, new[] { Vanilla(CabIcon.Copy, inRange: false) }, m, 2) == CabIcon.None);
+		Check("icons: unmanaged inactive -> dark", CabinetIcons.Compute(CabIcon.None, new[] { Vanilla(CabIcon.Copy, active: false) }, m, 2) == CabIcon.None);
+		Check("icons: managed flag without a kind falls back to vanilla", CabinetIcons.Contribution(new IconSource { Managed = true, Active = true, Effect = CabIcon.Upgrade, VanillaInRange = true }, m, 3) == CabIcon.Upgrade);
+		Check("icons: mixed sources combine", CabinetIcons.Compute(CabIcon.None, new[] { research, Vanilla(CabIcon.MakeFree) }, m, 3) == CabIcon.MakeFree);
+		Check("icons: no sources -> defaults", CabinetIcons.Compute(CabIcon.MakeFree, null, m, 2) == CabIcon.MakeFree);
+		Check("icons: Of maps the three flags", CabinetIcons.Of(true, false, true) == (CabIcon.Upgrade | CabIcon.MakeFree) && CabinetIcons.Of(false, true, false) == CabIcon.Copy);
+		DeskModel made = Model(1);
+		made.Observe(1, 0, 0, 100, 10, Upgradable | CabFlags.MadeFree, 0);
+		Check("icons: already discounted stays lit (page shows it)", CabinetIcons.Compute(CabIcon.None, new[] { discount }, made, 1) == CabIcon.MakeFree);
+		DeskModel empty = Model(1);
+		empty.Observe(1, 0, 0, 0, 0, CabFlags.None, 0);
+		Check("icons: empty cabinet is dark", CabinetIcons.Compute(CabIcon.None, desks, empty, 1) == CabIcon.None);
+		Check("icons: null model -> managed desks light nothing", CabinetIcons.Compute(CabIcon.None, desks, null, 1) == CabIcon.None);
+		DeskModel enchant = Model(1);
+		enchant.Observe(1, 0, 0, 100, 10, CabFlags.InUse | CabFlags.CanEnchant, 0);
+		Check("icons: enchanting desk follows the Enchant page", CabinetIcons.Compute(CabIcon.None, new[] { Managed(DeskKind.Enchant, CabIcon.Upgrade) }, enchant, 1) == CabIcon.Upgrade && CabinetIcons.Compute(CabIcon.None, new[] { research }, enchant, 1) == CabIcon.None);
+		enchant.SetEnabled(DeskKind.Enchant, 1, on: false);
+		Check("icons: greyed for enchanting -> dark", CabinetIcons.Compute(CabIcon.None, new[] { Managed(DeskKind.Enchant, CabIcon.Upgrade) }, enchant, 1) == CabIcon.None);
+		// Scope geometry (same as the targeting).
+		Check("scope: adjacent = 8 neighbours, same room", CabinetIcons.InScope(DeskScope.Adjacent, 1, 1, sameRoom: true) && CabinetIcons.InScope(DeskScope.Adjacent, -1, 0, sameRoom: true) && !CabinetIcons.InScope(DeskScope.Adjacent, 2, 0, sameRoom: true) && !CabinetIcons.InScope(DeskScope.Adjacent, 0, 0, sameRoom: true) && !CabinetIcons.InScope(DeskScope.Adjacent, 1, 0, sameRoom: false));
+		Check("scope: room", CabinetIcons.InScope(DeskScope.Room, 9, 9, sameRoom: true) && !CabinetIcons.InScope(DeskScope.Room, 1, 0, sameRoom: false));
+		Check("scope: restaurant", CabinetIcons.InScope(DeskScope.Restaurant, 30, -30, sameRoom: false));
 	}
 }
