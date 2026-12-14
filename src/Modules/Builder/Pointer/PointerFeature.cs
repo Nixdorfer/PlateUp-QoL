@@ -55,6 +55,7 @@ public static class PointerFeature
 		UiBlockers.Extra.Add(() => EditMode.CapturesMouse);
 		// Ping route (WP10): handlers may ask whether the L key was aimed with the pointer; no module window while F8 is open.
 		global::PlateUpQoL.Core.Interact.QolPingRouter.ViaPointer = PointerInteractionSystem.PingViaPointer;
+		global::PlateUpQoL.Core.Interact.QolPingRouter.RemoteUsesGamepad = global::PlateUpQoL.Builder.Crane.CraneHost.RemoteUsesGamepad;
 		global::PlateUpQoL.Core.Interact.QolPingRouter.AddClientBlocker(PingBlockedByEditor);
 		Debug.Log("[FreeBuild] Pointer facing, reach, walk-through and camera features loaded.");
 	}
