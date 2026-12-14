@@ -54,6 +54,7 @@ public static class DesksModule
 		}
 		Ecs.DeskTargetingPatch.Apply(harmony);
 		Ecs.UpgradeChoicePatch.Apply(harmony);
+		Net.CoreDeskTransport.Install();
 		DeskWindow.EnsureInstance();
 		Log("initialised");
 	}
@@ -70,8 +71,8 @@ public static class DesksModule
 }
 
 /// <summary>
-/// Runtime settings (all hot). Plain static fields for now; the F1 settings registry binds to them (see the
-/// integration notes). Defaults follow desks.md §9 and the user decisions.
+/// Runtime settings (all hot). Plain static fields, pushed from the F1 registry (Core DesksOptions + the
+/// general.hotkeys.desks key) by QolSettingsBindings on start and on every change. Defaults follow desks.md §9.
 /// </summary>
 public static class DesksSettings
 {

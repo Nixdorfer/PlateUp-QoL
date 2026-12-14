@@ -38,8 +38,7 @@ public static class UiBlockers
 	public static bool QolWindowsOpen()
 	{
 		return global::PlateUpQoL.Core.UI.QolWindowStack.AnyOpen || global::PlateUpQoL.Core.UI.QolInputBlocker.IsBlocking
-			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking
-			|| global::PlateUpQoL.Desks.UI.DeskInputBlocker.IsBlocking;
+			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking;
 	}
 
 	private static List<Func<bool>> Resolved;

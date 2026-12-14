@@ -1,14 +1,11 @@
 using System;
-using Kitchen;
-using Platforms;
 using PlateUpQoL.Desks.Ecs;
 using PlateUpQoL.Desks.Logic;
 
 namespace PlateUpQoL.Desks.Net;
 
 /// <summary>
-/// The pipe to the QoL Core channel (merge-plan §2.6: Core.Channel, prefix "desk."). Core implements this and
-/// assigns <see cref="DeskNet.Transport" />; until then <see cref="LocalTransport" /> serves single player / host.
+/// The pipe to the host: <see cref="CoreDeskTransport" /> (the QoL Core channel, ops "desk.*"; merge-plan §2.6).
 /// </summary>
 public interface IDeskTransport
 {
@@ -25,29 +22,6 @@ public interface IDeskTransport
 	void Broadcast(string payload);
 }
 
-/// <summary>Stand-in until the Core channel exists: works for the host and single player; a client can view nothing.</summary>
-public sealed class LocalTransport : IDeskTransport
-{
-	private bool _warned;
-
-	public bool IsClient => Session.NetworkedPlayState == NetworkedPlayState.Client;
-
-	public bool Connected => !IsClient;
-
-	public void SendToHost(string payload)
-	{
-		if (!_warned)
-		{
-			_warned = true;
-			DesksModule.Warn("no host channel wired yet: desk edits stay local on this client");
-		}
-	}
-
-	public void Broadcast(string payload)
-	{
-	}
-}
-
 /// <summary>
 /// Host-authoritative sync (desks.md §5, decision 6). The host applies every edit to <see cref="DeskHost.Model" />
 /// and broadcasts a snapshot when its version moves; a client applies its own edit optimistically and then takes
@@ -55,7 +29,7 @@ public sealed class LocalTransport : IDeskTransport
 /// </summary>
 public static class DeskNet
 {
-	public static IDeskTransport Transport = new LocalTransport();
+	public static IDeskTransport Transport = new CoreDeskTransport();
 
 	private static DeskModel _remote;
 

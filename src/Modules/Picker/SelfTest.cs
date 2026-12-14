@@ -230,11 +230,9 @@ public partial class SelfTest : MonoBehaviour
 		Step("network codec", NetworkChecks);
 		Step("open window", delegate
 		{
-			if (!NativeMenu.IsBuilt)
-			{
-				NativeMenu.Build();
-			}
-			Check("pause menu built", NativeMenu.IsBuilt);
+			// Options moved from the PreferenceSystem pause menu to F1 (Core registry).
+			global::PlateUpQoL.Core.UI.QolCoreSelfTest.Registry("picker", Check, "picker.window.enabled", "picker.spawn.originalPrice", "picker.deleter.enabled", "picker.loadout.enabled", "picker.nightShop.mode");
+			global::PlateUpQoL.Core.UI.QolCoreSelfTest.Gate("picker", Check);
 			_gui = ApplianceGUI.EnsureInstance();
 			_gui.TestOpen();
 			Check("window opens (ApplianceGUI.IsOpen)", ApplianceGUI.IsOpen && _gui.RootObject != null && _gui.RootObject.activeSelf);
@@ -243,6 +241,8 @@ public partial class SelfTest : MonoBehaviour
 		yield return null;
 		if (_gui != null && ApplianceGUI.IsOpen)
 		{
+			// F1 over F6: F1 on top, Esc closes F1 only.
+			yield return global::PlateUpQoL.Core.UI.QolCoreSelfTest.Window("picker", Check, () => ApplianceGUI.IsOpen);
 			Step("window content", WindowChecks);
 			Step("price labels", PriceChecks);
 			Step("starting loadout", LoadoutChecks);
@@ -1014,7 +1014,8 @@ public partial class SelfTest : MonoBehaviour
 					select label).ToList();
 				Check("qualified names in Chinese, no English (zh)", mixed.Count == 0, string.Join(", ", mixed.ToArray()));
 			}
-			Check("pause menu follows the language (" + tag + ")", NativeMenu.TrackedTexts > 0 && NativeMenu.UntrackedTexts == 0 && NativeMenu.StaleTexts() == 0, "tracked=" + NativeMenu.TrackedTexts + " untracked=" + NativeMenu.UntrackedTexts + " stale=" + NativeMenu.StaleTexts());
+			string f1Label = global::PlateUpQoL.Core.L10n.QolText.T("set.picker.window.enabled");
+			Check("F1 picker labels follow the language (" + tag + ")", L10n.IsChinese == f1Label.Any(c => c >= '一' && c <= '鿿'), f1Label);
 			_gui.TestSelect("All");
 		});
 		float until = Time.realtimeSinceStartup + 25f;

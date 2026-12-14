@@ -43,7 +43,7 @@ public sealed class QolInputBlocker : IInputConsumer
 	}
 
 	/// <summary>A QoL window is open, or input is still held back after closing one.</summary>
-	public static bool IsBlocking => QolWindowStack.Count > 0 || _mouseLatched || Time.frameCount - _closedFrame <= 2;
+	public static bool IsBlocking => QolWindowStack.Count > 0 || QolWindowStack.BlockingExternalOpen || _mouseLatched || Time.frameCount - _closedFrame <= 2;
 
 	public InputConsumerState TakeInput(int player_id, InputState state)
 	{

@@ -285,6 +285,10 @@ internal sealed class SelfTest : MonoBehaviour
 		});
 		List<Unlock> display = UnlockHelpers.GetDisplayUnlocksEnumerable().ToList();
 		Check("catalog.count", modal.CellCount == display.Count, "window=" + modal.CellCount + ", catalog=" + display.Count);
+		// Options moved from PreferenceSystem to F1 (Core registry); F1 over F7, Esc closes F1 only.
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Registry("cards", Check, "cards.mode", "cards.resetMode", "cards.groups", "cards.dayInterval", "cards.preventInvalidCombos");
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Gate("cards", Check);
+		yield return global::PlateUpQoL.Core.UI.QolCoreSelfTest.Window("cards", Check, () => CardsModal.IsOpen);
 		CategoryChecks(modal);
 		yield return SearchChecks(modal);
 		yield return ToggleChecks(modal);
@@ -503,7 +507,7 @@ internal sealed class SelfTest : MonoBehaviour
 		Run("toggle.persisted", delegate
 		{
 			string file = FindPreferenceFile(started);
-			Assert(file != null, "no CardsManager preference file was written after the toggle (searched " + Application.persistentDataPath + ")");
+			Assert(file != null, "cards.json was not written after the toggle (" + global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Data.Path + ")");
 			return file;
 		});
 		if (clicked)
@@ -527,21 +531,11 @@ internal sealed class SelfTest : MonoBehaviour
 		});
 	}
 
+	/// <summary>cards.json (Core side file that replaced the PreferenceSystem CardsManager file) when written since <paramref name="since"/>.</summary>
 	private static string FindPreferenceFile(DateTime since)
 	{
-		string root = Application.persistentDataPath;
-		if (!Directory.Exists(root))
-		{
-			return null;
-		}
-		foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
-		{
-			if (file.IndexOf("IcedMilo.PlateUp.CardsManager", StringComparison.OrdinalIgnoreCase) >= 0 && File.GetLastWriteTime(file) >= since)
-			{
-				return file;
-			}
-		}
-		return null;
+		string file = global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Data.Path;
+		return File.Exists(file) && File.GetLastWriteTime(file) >= since ? file : null;
 	}
 
 	private void FavouriteChecks(CardsModal modal)

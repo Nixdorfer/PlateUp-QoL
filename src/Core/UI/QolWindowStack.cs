@@ -12,11 +12,15 @@ namespace PlateUpQoL.Core.UI;
 /// </summary>
 public static class QolWindowStack
 {
-	public const int BaseOrder = 31000;
+	/// <summary>Above the module windows that are not QolWindows yet (F5 / F6 / F7 / shop: 32000–32010), so F1 opens on top of them.</summary>
+	public const int BaseOrder = 32100;
 
 	private static readonly List<QolWindow> Stack = new List<QolWindow>();
 
-	private static readonly List<(string id, Func<bool> isOpen)> External = new List<(string, Func<bool>)>();
+	private static readonly List<(string id, Func<bool> isOpen, bool blocksInput)> External = new List<(string, Func<bool>, bool)>();
+
+	/// <summary>Frame on which Esc went to a QolWindow (QolUiHost); external windows ignore that Esc.</summary>
+	public static int EscapeFrame = -1;
 
 	/// <summary>Raised after every push / remove.</summary>
 	public static event Action Changed;
@@ -34,29 +38,46 @@ public static class QolWindowStack
 	{
 		get
 		{
-			foreach ((string _, Func<bool> isOpen) in External)
+			foreach ((string _, Func<bool> isOpen, bool _) in External)
 			{
-				try
+				if (SafeProbe(isOpen))
 				{
-					if (isOpen())
-					{
-						return true;
-					}
-				}
-				catch (Exception)
-				{
+					return true;
 				}
 			}
 			return false;
 		}
 	}
 
+	/// <summary>An external window that relies on the Core input blocker (registered with blocksInput) is open.</summary>
+	public static bool BlockingExternalOpen
+	{
+		get
+		{
+			foreach ((string _, Func<bool> isOpen, bool blocks) in External)
+			{
+				if (blocks && SafeProbe(isOpen))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// An external window may react to its keys (Esc, its hotkey) on frame <paramref name="frame"/>: no QolWindow
+	/// is open (QolWindows always sit on top) and Esc did not already close / serve one this frame.
+	/// </summary>
+	public static bool ExternalKeysFree(int frame) => Stack.Count == 0 && EscapeFrame != frame;
+
 	public static bool IsOpen(string id) => Stack.Any(w => w.Id == id) || External.Any(e => e.id == id && SafeProbe(e.isOpen));
 
-	public static void RegisterExternal(string id, Func<bool> isOpen)
+	/// <summary>A module window not built on QolWindow. <paramref name="blocksInput"/> = the Core input blocker holds game input while it is open.</summary>
+	public static void RegisterExternal(string id, Func<bool> isOpen, bool blocksInput = false)
 	{
 		External.RemoveAll(e => e.id == id);
-		External.Add((id, isOpen));
+		External.Add((id, isOpen, blocksInput));
 	}
 
 	/// <summary>Opens <paramref name="w"/> on top (already open = moved to the top).</summary>

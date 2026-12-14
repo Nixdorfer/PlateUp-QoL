@@ -109,28 +109,18 @@ public sealed class CollisionSelfTest
 		}
 		SelfTest.Line("INFO original collision mods loaded: " + (originals.Length == 0 ? "none" : originals));
 		Check("originals_left_alone", owned, originals);
-		PointerL10n.Lang current = PointerL10n.Current;
-		PointerOptions.TestRelabel(PointerL10n.Lang.Chinese);
-		bool infoZh = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.Chinese);
-		string buttonZh = PointerOptions.MenuButtonName();
-		string originalsZh = CollisionRules.OriginalsInfo(PointerL10n.Lang.Chinese);
-		bool lineZh = originalsZh == null || PointerOptions.MenuText("collOriginal") == OptionLayout.OriginalsText(PointerL10n.T("collOriginal", PointerL10n.Lang.Chinese), originalsZh);
-		PointerOptions.TestRelabel(PointerL10n.Lang.English);
-		bool infoEn = PointerOptions.MenuText("collInfo") == PointerL10n.T("collInfo", PointerL10n.Lang.English);
-		string buttonEn = PointerOptions.MenuButtonName();
-		string originalsEn = CollisionRules.OriginalsInfo(PointerL10n.Lang.English);
-		bool lineEn = originalsEn == null || PointerOptions.MenuText("collOriginal") == OptionLayout.OriginalsText(PointerL10n.T("collOriginal", PointerL10n.Lang.English), originalsEn);
-		PointerOptions.TestRelabel(current);
-		Check("menu_follows_game_language", infoZh && infoEn, "current=" + current);
-		// The mod-list button itself (PreferenceSystem shows the manager's English name unless renamed).
-		SelfTest.Check("options.menu-button-follows-game-language", buttonZh == PointerL10n.T("menuName", PointerL10n.Lang.Chinese) && buttonEn == PointerL10n.T("menuName", PointerL10n.Lang.English), "zh=" + (buttonZh ?? "null") + " en=" + (buttonEn ?? "null"));
-		// Paged menu: structure, fit, every option once, stored values kept, page texts follow the language.
-		OptionsSelfTest.Run();
-		if (originalsEn == null)
+		// The options now live in F1 (Core registry): the four switches are registered, labelled in both languages.
+		List<string> unlabelled = new List<string>();
+		foreach (string key in new[] { "builder.collision.players", "builder.collision.customers", "builder.collision.doors", "builder.collision.building" })
 		{
-			SelfTest.Line("INFO no original mod loaded: original-mod line not in the menu");
+			string zh = global::PlateUpQoL.Core.L10n.QolText.T("set." + key, global::PlateUpQoL.Core.L10n.QolLang.ZhHans);
+			string en = global::PlateUpQoL.Core.L10n.QolText.T("set." + key, global::PlateUpQoL.Core.L10n.QolLang.En);
+			if (global::PlateUpQoL.Core.Settings.QolSettings.Find(key) == null || zh == en || en == "set." + key)
+			{
+				unlabelled.Add(key);
+			}
 		}
-		Check("original_line_follows_game_language", lineZh && lineEn, PointerOptions.MenuText("collOriginal") ?? "none");
+		Check("f1_options_registered_and_labelled", unlabelled.Count == 0, string.Join(", ", unlabelled));
 		yield break;
 	}
 

@@ -476,11 +476,12 @@ public class CardsModal : MonoBehaviour
 			CardsInputBlocker.Ensure();
 			TrackUndoScope();
 			FitWindow();
-			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Cards)) && !OtherTextFieldFocused() && (IsOpen || (global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Window?.On ?? true)))
+			bool keys = global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree;
+			if (keys && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Cards)) && !OtherTextFieldFocused() && (IsOpen || (global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Window?.On ?? true)))
 			{
 				Toggle();
 			}
-			else if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
+			else if (keys && IsOpen && Input.GetKeyDown(KeyCode.Escape))
 			{
 				CloseWindow();
 			}

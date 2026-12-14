@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Core" />
-    <!-- Every reference-only assembly in lib/ (game + Workshop libraries). PreferenceSystem stays referenced until WP-4. -->
+    <!-- Every reference-only assembly in lib/ (game + Workshop libraries). PreferenceSystem is no longer referenced. -->
     <Reference Include="..\lib\*.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>

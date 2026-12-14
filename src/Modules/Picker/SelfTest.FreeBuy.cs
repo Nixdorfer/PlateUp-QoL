@@ -84,7 +84,7 @@ public partial class SelfTest
 				NativeMenu.SetNightShop(NightShopMode.Random);
 				bool random = NativeMenu.NightShop == NightShopMode.Random && FreeBuyShop.Mode == NightShopMode.Random;
 				Check("night shop: option switches Random / Free purchase", free && random);
-				Check("night shop: pause menu texts tracked", NativeMenu.UntrackedTexts == 0 && NativeMenu.StaleTexts() == 0, "untracked=" + NativeMenu.UntrackedTexts + " stale=" + NativeMenu.StaleTexts());
+				Check("night shop: F1 option is a host setting", global::PlateUpQoL.Core.Settings.Registry.PickerSettings.NightShopMode?.D.Scope == global::PlateUpQoL.Core.Settings.SettingScope.Host);
 			});
 			Step("night shop: catalog rules (live shop options)", delegate
 			{

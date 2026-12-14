@@ -73,7 +73,7 @@ public static class QolSettingsBindings
 		QolWindowStack.RegisterExternal("picker", () => global::PlateUpQoL.Picker.PickerModule.ShowMenu);
 		QolWindowStack.RegisterExternal("nightShop", () => global::PlateUpQoL.Picker.FreeBuy.FreeBuyWindow.IsOpen);
 		QolWindowStack.RegisterExternal("cards", () => global::PlateUpQoL.Cards.CardsModal.IsOpen);
-		QolWindowStack.RegisterExternal("desks", () => global::PlateUpQoL.Desks.UI.DeskWindow.IsOpen);
+		QolWindowStack.RegisterExternal("desks", () => global::PlateUpQoL.Desks.UI.DeskWindow.IsOpen, blocksInput: true);
 	}
 
 	private static void Actions()

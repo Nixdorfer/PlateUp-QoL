@@ -50,6 +50,7 @@ public static class Program
 		Tree();
 		Keys();
 		Json();
+		Envelope();
 		Texts();
 		Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail);
 		return _fail;
@@ -405,6 +406,20 @@ public static class Program
 		Check("json.rejects trailing", !MiniJson.TryParseObject("{} x", out _));
 		Check("json.rejects array as object", !MiniJson.TryParseObject("[1]", out _));
 		Check("json.exponent", MiniJson.Parse("1e3") is double e && e == 1000.0);
+	}
+
+	// ------------------------------------------------------------------ channel envelope (desk.* over the Core channel)
+
+	private static void Envelope()
+	{
+		string payload = "desk.snap|3|1;2,0|x\"y\n中";
+		string text = ChannelEnvelope.Wrap("desk.snap", payload);
+		Check("envelope.round trip", ChannelEnvelope.TryUnwrap(text, out string op, out string back) && op == "desk.snap" && back == payload, text);
+		Check("envelope.is a channel message", SettingsSync.TryDecode(text, out _, out string op2) && op2 == "desk.snap");
+		Check("envelope.hello", ChannelEnvelope.TryUnwrap(ChannelEnvelope.Hello(), out string hop, out string hp) && hop == ChannelEnvelope.OpHello && hp == "");
+		Check("envelope.rejects non-json", !ChannelEnvelope.TryUnwrap("desk.op|1", out _, out _));
+		Check("envelope.desk ops not cfg", !"desk.op".StartsWith("cfg.") && !ChannelEnvelope.OpHello.StartsWith("cfg."));
+		Check("texts.desks table in QolText", QolText.Has(QolText.DeskPrefix + "Desks & blueprint cabinets") && QolText.T(QolText.DeskPrefix + "Ignored", QolLang.ZhHans) == "忽略" && QolText.T(QolText.DeskPrefix + "Ignored", QolLang.ZhHant) == "忽略" && QolText.T(QolText.DeskPrefix + "Ignored", QolLang.De) == "Ignoriert");
 	}
 
 	// ------------------------------------------------------------------ texts

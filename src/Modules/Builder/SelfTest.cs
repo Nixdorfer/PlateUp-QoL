@@ -60,7 +60,7 @@ public static class SelfTest
 	/// <summary><c>--freebuild-softcore-selftest</c>: offline checks + the softcore phase (ends the run).</summary>
 	public static bool SoftcoreOnly { get; private set; }
 
-	/// <summary>Options menu pages only (real pause menu + shots), in the HQ with <c>--freebuild-selftest-startrun</c>.</summary>
+	/// <summary>F1 settings checks only (registry, module gate, F1 window, Esc), in the HQ with <c>--freebuild-selftest-startrun</c>. Was the PreferenceSystem options menu phase.</summary>
 	public const string MenuArgument = "--freebuild-menu-selftest";
 
 	/// <summary><c>--freebuild-menu-selftest</c>: offline checks + the options menu phase.</summary>
@@ -902,6 +902,18 @@ public class SelfTestRunner : MonoBehaviour
 		yield return Wait(1f);
 	}
 
+	/// <summary>F1 settings registry / sheet and window stack (replaced the PreferenceSystem options menu phase; same --freebuild-menu-selftest flag).</summary>
+	private static IEnumerator SettingsChecks()
+	{
+		SelfTest.Line("PHASE F1 settings (registry, module gate, window, Esc)");
+		Action<string, bool, string> check = (name, ok, detail) => SelfTest.Check(name, ok, detail);
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Registry("builder", check, "builder.pointer.enabled", "builder.pointer.facing", "builder.camera.wheelZoom", "builder.collision.players", "builder.collision.customers", "builder.collision.doors", "builder.collision.building", "builder.itemSwap.enabled");
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Registry("desks", check, "desks.targeting.enabled", "desks.range", "desks.upgradeChoice.enabled", "desks.net.clientsEdit");
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Gate("builder", check);
+		global::PlateUpQoL.Core.UI.QolCoreSelfTest.Gate("desks", check);
+		yield return global::PlateUpQoL.Core.UI.QolCoreSelfTest.Window("builder", check);
+	}
+
 	private IEnumerator Run()
 	{
 		SelfTest.Line("PHASE offline");
@@ -928,8 +940,7 @@ public class SelfTestRunner : MonoBehaviour
 			{
 				yield return StartRun(hqOnly: true);
 			}
-			Options.OptionsSelfTest.Run();
-			yield return Options.OptionsMenuSelfTest.Run();
+			yield return SettingsChecks();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1258,7 +1269,7 @@ public class SelfTestRunner : MonoBehaviour
 		yield return pointerTest.EditModeIntegration();
 		yield return pointerTest.Run();
 		yield return new Collision.CollisionSelfTest().Run();
-		yield return Options.OptionsMenuSelfTest.Run();
+		yield return SettingsChecks();
 		// Before build mode: the build mode phase hands its exact state (crane position) to the quick camera
 		// phase, so nothing may run in between.
 		yield return new ItemSwap.ItemSwapSelfTest().Run();
