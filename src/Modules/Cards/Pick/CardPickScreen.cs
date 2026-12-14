@@ -153,7 +153,8 @@ internal static class CardPickScreen
 		};
 		request.Ids.Add(a);
 		request.Ids.Add(b);
-		if (!CardsNet.Send(request, result => done?.Invoke(result != null && result.Ok, (result == null) ? CardPickRules.ReasonNoHost : (string.IsNullOrEmpty(result.Message) ? null : result.Message))))
+		// An older host does not know the op: it rejects it as invalid (no reason text) -> "the host does not have this feature".
+		if (!CardsNet.Send(request, result => done?.Invoke(result != null && result.Ok, (result == null || (!result.Ok && result.ErrorKey == "net.invalid" && string.IsNullOrEmpty(result.Message))) ? CardPickRules.ReasonNoHost : (string.IsNullOrEmpty(result.Message) ? null : result.Message))))
 		{
 			done?.Invoke(false, CardPickRules.ReasonNoHost);
 		}

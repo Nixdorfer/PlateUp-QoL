@@ -98,7 +98,6 @@ internal static class Program
 		return _failed == 0 ? 0 : 1;
 	}
 
-	/// <summary>State categories keep the list taken when they were entered.</summary>
 	/// <summary>Card choice screen: paid reroll rules (cost range, which pair replaces the current one, reasons) and the request / state codec.</summary>
 	private static void PickChecks()
 	{
@@ -133,8 +132,11 @@ internal static class Program
 		Check(mirror.PickReason == "" && mirror.PickCost == 10, "pick: mirror keeps an enabled status and the cost");
 		mirror.Clear();
 		Check(mirror.PickReason == "" && mirror.PickCost == 0 && !mirror.Valid, "pick: mirror cleared");
+		string oldHost = System.Text.RegularExpressions.Regex.Replace(CardsChannelCodec.Encode(new CardsState { InKitchen = true }), @"\|pick[rc]=[^|]*", "");
+		Check(!oldHost.Contains("pickr") && CardsChannelCodec.TryDecodeState(oldHost, out CardsState s5) && s5.PickReason == CardPickRules.ReasonNoHost, "pick: a host without the reroll (no pickr) reads as 'host does not have this feature'");
 	}
 
+	/// <summary>State categories keep the list taken when they were entered.</summary>
 	private static void SnapshotChecks()
 	{
 		Check(CategorySnapshot.IsStateCategory("enabled") && CategorySnapshot.IsStateCategory("disabled") && CategorySnapshot.IsStateCategory("fav") && CategorySnapshot.IsStateCategory("autoadd"), "state categories use a snapshot");

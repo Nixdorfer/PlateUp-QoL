@@ -640,7 +640,8 @@ internal static class CardsChannelCodec
 			Pending = CardRules.ParseIds(Get(map, "pend")),
 			Enabled = CardRules.ParseIds(Get(map, "en")),
 			AutoAdd = CardRules.ParseIds(Get(map, "auto")),
-			PickReason = Get(map, "pickr") ?? "",
+			// A host without the card choice reroll (older QoL) sends no "pickr": not "reroll possible".
+			PickReason = map.ContainsKey("pickr") ? Get(map, "pickr") : global::PlateUpQoL.Cards.Pick.CardPickRules.ReasonNoHost,
 			PickCost = ToInt(Get(map, "pickc"))
 		};
 		foreach (KeyValuePair<string, string> pair in map)

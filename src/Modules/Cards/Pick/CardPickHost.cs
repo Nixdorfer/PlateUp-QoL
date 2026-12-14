@@ -256,11 +256,29 @@ public class CardPickHost : RestaurantSystem, IModSystem
 				_currentIds.Add(u.ID);
 			}
 		}
+		// The vanilla Reroll button asks for skip RerollIndex + 1 (FindBonusUnlocks; RerollIndex counts the run's used
+		// vanilla rerolls, QoL rerolls are not among them). Same seed, same skip = same pair: QoL never uses that skip
+		// nor offers that pair, so a vanilla reroll after a QoL one still changes the cards.
+		int vanillaNext = GetOrDefault<SCardActionDetails>().RerollIndex + 1;
+		(int, int) vanillaPair = (0, 0);
+		try
+		{
+			using FixedSeedContext seed = Seed(SeedCategory, day);
+			using (seed.UseSubcontext(1))
+			{
+				UnlockOptions v = pack.GetOptions(_currentIds, new UnlockRequest(day, tier), vanillaNext);
+				vanillaPair = (v.Unlock1?.ID ?? 0, v.Unlock2?.ID ?? 0);
+			}
+		}
+		catch (Exception)
+		{
+		}
+		int start = Math.Max(_lastSkip, vanillaNext);
 		List<(int, int)> pairs = new List<(int, int)>();
 		List<int> skips = new List<int>();
 		for (int i = 1; i <= CardPickRules.MaxTries; i++)
 		{
-			int skip = _lastSkip + i;
+			int skip = start + i;
 			UnlockOptions options;
 			try
 			{
@@ -275,7 +293,12 @@ public class CardPickHost : RestaurantSystem, IModSystem
 				CardsModule.LogWarning("Card reroll: the unlock pack failed: " + ex.Message);
 				break;
 			}
-			pairs.Add((options.Unlock1?.ID ?? 0, options.Unlock2?.ID ?? 0));
+			(int, int) pair = (options.Unlock1?.ID ?? 0, options.Unlock2?.ID ?? 0);
+			if (vanillaPair.Item1 != 0 && CardPickRules.Compare(vanillaPair.Item1, vanillaPair.Item2, pair.Item1, pair.Item2) == PairDiff.Same)
+			{
+				continue;
+			}
+			pairs.Add(pair);
 			skips.Add(skip);
 			if (CardPickRules.Compare(a, b, pairs[pairs.Count - 1].Item1, pairs[pairs.Count - 1].Item2) == PairDiff.Disjoint)
 			{
