@@ -574,6 +574,6 @@ internal static class Program
 		UndoEntry batch = new UndoEntry { Kind = UndoKind.Enable, Batch = true, Value = true };
 		batch.Ids.Add(1);
 		Check(batch.Inverse().Batch && !batch.Inverse().Value, "batch flag kept by the inverse");
-		Check(UndoEntry.MentionsDelivery("Added Burgers" + UndoEntry.DeliveredMarkerEn + "Hob") && UndoEntry.MentionsDelivery("已添加：汉堡" + UndoEntry.DeliveredMarkerZh + "灶台") && !UndoEntry.MentionsDelivery("Added Sharp Cutlery") && !UndoEntry.MentionsDelivery(null), "delivery marker detected in both languages only when parcels were posted");
+		Check(UndoEntry.MentionsDelivery("Added Burgers" + UndoEntry.DeliveredMarkerEn + "Hob") && UndoEntry.MentionsDelivery("已添加：汉堡" + UndoEntry.DeliveredMarkerZh + "灶台") && UndoEntry.MentionsDelivery("已添加：漢堡" + UndoEntry.DeliveredMarkerHant + "灶台") && !UndoEntry.MentionsDelivery("Added Sharp Cutlery") && !UndoEntry.MentionsDelivery(null), "delivery marker detected in en / zh-Hans / zh-Hant only when parcels were posted");
 	}
 }

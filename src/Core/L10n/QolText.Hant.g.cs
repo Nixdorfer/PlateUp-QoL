@@ -7,9 +7,9 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 836;
+	public const int HantSourceCount = 837;
 
-	public const string HantSourceHash = "82b80acd5dc305df8b4a6d49ecb4246bc69621990f0fd6db2031038038b36d85";
+	public const string HantSourceHash = "73b89b06fc4231a45690d8357fbd1c40e8f530d155588c6da37665d09c2236d3";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
 	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(685, System.StringComparer.Ordinal)

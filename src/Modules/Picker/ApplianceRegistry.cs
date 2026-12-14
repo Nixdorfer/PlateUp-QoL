@@ -253,7 +253,9 @@ public static class ApplianceRegistry
 			if (entry.Decor != null)
 			{
 				string asset = AssetName(entry.Decor);
-				key = DecorNames.Display(asset, entry.IsFloor, chinese: true) + "\n" + DecorNames.Display(asset, entry.IsFloor, chinese: false) + "\n" + asset;
+				string zhHans = DecorNames.Display(asset, entry.IsFloor, chinese: true);
+				// The shown name (Traditional in zh-Hant) plus Simplified, English and the asset name.
+				key = L10n.Zh(zhHans) + "\n" + zhHans + "\n" + DecorNames.Display(asset, entry.IsFloor, chinese: false) + "\n" + asset;
 			}
 			else
 			{

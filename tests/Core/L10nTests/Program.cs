@@ -194,6 +194,10 @@ public static class Program
 		}
 		Check("hant.generated table matches the sources (run: python tools/gen_hant.py)", hash == QolText.HantSourceHash && found.Count == QolText.HantSourceCount,
 			"scan " + found.Count + " literals " + hash.Substring(0, 12) + " vs generated " + QolText.HantSourceCount + " " + QolText.HantSourceHash.Substring(0, 12));
+		string undo = File.ReadAllText(Path.Combine(src, "Modules", "Cards", "Modal", "CardsUndo.cs"));
+		string markZh = Regex.Match(undo, "DeliveredMarkerZh = \"([^\"]*)\"").Groups[1].Value;
+		string markHant = Regex.Match(undo, "DeliveredMarkerHant = \"([^\"]*)\"").Groups[1].Value;
+		Check("hant.Cards delivery marker matches what zh-Hant shows", markZh.Length > 0 && QolText.Hant(markZh) == markHant, markZh + " -> " + QolText.Hant(markZh) + " vs " + markHant);
 		Check("hant.whole string", QolText.Hant("重新随机") == "重新隨機" && QolText.Hant("设施设置") == "設施設定" && QolText.Hant("开") == "開");
 		Check("hant.term overrides (TW usage)", QolText.T("page.system", QolLang.ZhHant) == "系統設定" && !QolText.Keys.Any(k => QolText.T(k, QolLang.ZhHant).Contains("默認")));
 		Check("hant.per character for composed texts", QolText.Hant("门 12 · 墙") == "門 12 · 牆", QolText.Hant("门 12 · 墙"));

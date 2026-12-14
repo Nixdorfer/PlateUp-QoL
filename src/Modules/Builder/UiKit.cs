@@ -30,8 +30,6 @@ public static class UiKit
 
 	private static Sprite RoundedSprite;
 
-	private static Font OSFont;
-
 	public static Font Font { get; private set; }
 
 	/// <summary>Picks a font for the current language (Alphakind when it has the glyphs, CJK fallback).</summary>
@@ -42,26 +40,15 @@ public static class UiKit
 		Font font = all.FirstOrDefault((Font f) => f != null && f.name.IndexOf("Alphakind", StringComparison.OrdinalIgnoreCase) >= 0 && covers(f)) ?? all.FirstOrDefault(covers);
 		if (L10n.IsChinese)
 		{
-			char cjk = Core.L10n.QolLocale.IsHant ? '廚' : '厨';
-			font = all.FirstOrDefault((Font f) => f != null && !f.dynamic && f.HasCharacter(cjk) && f.HasCharacter('ä')) ?? OsFont() ?? font;
+			// The OS CJK font covers every Han glyph (Traditional shapes first in zh-Hant); a static game font may only bake a few.
+			font = OsFont() ?? font;
 		}
 		Font = font ?? OsFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
 	}
 
 	private static Font OsFont()
 	{
-		if (OSFont == null)
-		{
-			try
-			{
-				OSFont = Font.CreateDynamicFontFromOSFont(Core.L10n.QolLocale.OsFontNames(), 16);
-			}
-			catch (Exception ex)
-			{
-				Debug.LogWarning("[FreeBuild] OS font unavailable: " + ex.Message);
-			}
-		}
-		return OSFont;
+		return Core.UI.QolUi.Font;
 	}
 
 	/// <summary>9-sliced rounded rectangle generated at runtime (built-in UI sprites are not loadable).</summary>

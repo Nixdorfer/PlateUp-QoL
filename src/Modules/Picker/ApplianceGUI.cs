@@ -429,28 +429,14 @@ public partial class ApplianceGUI : MonoBehaviour
 	/// <summary>An OS font that covers both Latin and CJK text, so translated names never show as boxes.</summary>
 	internal static Font LoadFont()
 	{
-		try
-		{
-			Font font = Font.CreateDynamicFontFromOSFont(PlateUpQoL.Core.L10n.QolLocale.OsFontNames(), 16);
-			if (font != null)
-			{
-				return font;
-			}
-		}
-		catch (Exception ex)
-		{
-			UnityEngine.Debug.LogWarning("[Dory's Appliance Picker] OS font unavailable: " + ex.Message);
-		}
-		return Resources.GetBuiltinResource<Font>("Arial.ttf");
+		// Shared, cached, and recreated when zh-Hant is switched on or off (Traditional glyph shapes first).
+		return PlateUpQoL.Core.UI.QolUi.Font;
 	}
 
 	private void BuildWindow()
 	{
 		_builtForLocale = Localisation.CurrentLocale;
-		if (_font == null)
-		{
-			_font = LoadFont();
-		}
+		_font = LoadFont();
 		_root = new GameObject("DorysAppliancePickerWindow", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
 		UnityEngine.Object.DontDestroyOnLoad(_root);
 		Canvas canvas = _root.GetComponent<Canvas>();
