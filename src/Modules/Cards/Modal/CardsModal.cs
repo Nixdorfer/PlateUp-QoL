@@ -476,12 +476,9 @@ public class CardsModal : MonoBehaviour
 			CardsInputBlocker.Ensure();
 			TrackUndoScope();
 			FitWindow();
+			// F7 itself is read by Core (QolExclusiveWindows): one window at a time, F7 again closes.
 			bool keys = global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree;
-			if (keys && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Cards)) && !OtherTextFieldFocused() && (IsOpen || (global::PlateUpQoL.Core.Settings.Registry.CardsSettings.Window?.On ?? true)))
-			{
-				Toggle();
-			}
-			else if (keys && IsOpen && Input.GetKeyDown(KeyCode.Escape))
+			if (keys && IsOpen && Input.GetKeyDown(KeyCode.Escape))
 			{
 				CloseWindow();
 			}
@@ -542,6 +539,10 @@ public class CardsModal : MonoBehaviour
 
 	private void OpenWindow(string category)
 	{
+		if (!IsOpen)
+		{
+			global::PlateUpQoL.Core.UI.QolExclusiveWindows.Activating("cards");
+		}
 		if (_root != null && _builtLocale != Localisation.CurrentLocale)
 		{
 			DestroyWindow();

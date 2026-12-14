@@ -11,16 +11,15 @@ namespace PlateUpQoL.Core.UI;
 /// The one MonoBehaviour of Core: ticks the settings (save), reads the window hotkeys, routes Esc and
 /// Ctrl+Z / Ctrl+Y to the top QoL window, rebuilds windows after a language / scale change.
 ///
-/// Hotkey rule (F1 vs F5 never conflict): every action has its own key (QolKeys refuses doubles). F1
-/// works everywhere (title, HQ, restaurant) and opens on top of any window; other window keys open
-/// only when no QoL window is open or toggle their own window when it is the top one. While a text
-/// field has focus only the function keys (F1-F15) fire; every other hotkey is typing (QolKeys.TextBlocks).
+/// Hotkey rule (F1 vs F5 never conflict): every action has its own key (QolKeys refuses doubles). The window
+/// keys (F1 / F5 / F6 / F7 / F8) are all read here by <see cref="QolExclusiveWindows"/>: one window at a time,
+/// its own key closes it, another window's key switches to that window (F1 works everywhere: title, HQ,
+/// restaurant). While a text field has focus only the function keys (F1-F15) fire; every other hotkey is
+/// typing (QolKeys.TextBlocks).
 /// </summary>
 public sealed class QolUiHost : MonoBehaviour
 {
 	private static QolUiHost _instance;
-
-	private static readonly List<(QolAction action, Func<QolWindow> window, Func<bool> allowed)> WindowKeys = new List<(QolAction, Func<QolWindow>, Func<bool>)>();
 
 	public static SettingsSheet Settings { get; private set; }
 
@@ -51,6 +50,7 @@ public sealed class QolUiHost : MonoBehaviour
 		SettingsSync.Rejected += (key, error) => Settings.ShowRejected(key, error);
 		QolLocale.Install();
 		QolInputBlocker.Ensure();
+		QolExclusiveWindows.Register("settings", QolAction.Settings, () => Settings.IsOpen, () => Settings.Open(), () => Settings.Close());
 		QolKeeper.Keep(KeeperName, () => _instance, () => LastUpdateFrame, Create);
 	}
 
@@ -66,11 +66,13 @@ public sealed class QolUiHost : MonoBehaviour
 		Debug.Log("[QoL/Core] UI host destroyed at frame " + Time.frameCount + " (last update frame " + LastUpdateFrame + ")");
 	}
 
-	/// <summary>Binds a window to a hotkey (desks: QolAction.Desks; picker / cards once ported). <paramref name="allowed"/> = scene check (null = always).</summary>
-	public static void RegisterWindowHotkey(QolAction action, Func<QolWindow> window, Func<bool> allowed = null)
+	/// <summary>
+	/// Binds a QolWindow to a hotkey and makes it one of the exclusive F-key windows (desks / picker / cards once ported).
+	/// <paramref name="id"/> = the window's <see cref="QolWindow.Id"/>; <paramref name="allowed"/> = module / scene check (null = always).
+	/// </summary>
+	public static void RegisterWindowHotkey(string id, QolAction action, Func<QolWindow> window, Func<bool> allowed = null)
 	{
-		WindowKeys.RemoveAll(k => k.action == action);
-		WindowKeys.Add((action, window, allowed));
+		QolExclusiveWindows.Register(id, action, () => window()?.IsOpen ?? false, () => window()?.Open(), () => window()?.Close(), allowed);
 	}
 
 	private void Update()
@@ -88,6 +90,21 @@ public sealed class QolUiHost : MonoBehaviour
 		catch (Exception ex)
 		{
 			Debug.LogWarning("[QoL/Core] hotkeys failed: " + ex.Message);
+		}
+		try
+		{
+			QolExclusiveWindows.Tick();
+			if (QolWindowStack.Count > 0)
+			{
+				// Like the module windows: the game hides the cursor again during play (seen in the kitchen after the
+				// window that F1 replaced restored its saved state), so a QoL window keeps it visible every frame.
+				Cursor.visible = true;
+				Cursor.lockState = CursorLockMode.None;
+			}
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[QoL/Core] window exclusivity failed: " + ex.Message);
 		}
 		try
 		{
@@ -157,31 +174,8 @@ public sealed class QolUiHost : MonoBehaviour
 			// The settings sheet is waiting for a new binding: no hotkey fires this frame.
 			return;
 		}
-		if (QolKeys.Down(QolAction.Settings))
-		{
-			Settings.Toggle();
-			return;
-		}
-		foreach ((QolAction action, Func<QolWindow> window, Func<bool> allowed) in WindowKeys)
-		{
-			if (!QolKeys.Down(action))
-			{
-				continue;
-			}
-			QolWindow w = window();
-			if (w == null || (allowed != null && !allowed()))
-			{
-				continue;
-			}
-			if (QolWindowStack.Top == w)
-			{
-				w.Close();
-			}
-			else if (QolWindowStack.Count == 0 && !QolWindowStack.AnyExternalOpen)
-			{
-				w.Open();
-			}
-			return;
-		}
+		// F1 / F5 / F6 / F7 / F8: the only reader of these keys (the module windows no longer read their own), so one press
+		// never reaches two windows.
+		QolExclusiveWindows.HandleKeys();
 	}
 }

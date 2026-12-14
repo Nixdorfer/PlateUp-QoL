@@ -20,7 +20,7 @@ namespace PlateUpQoL.Picker;
 /// Left: All, Favourites, Starting loadout and the categories (see PickerCategories). Right: a grid of blueprint
 /// cards with the picture, the in-game name, in original-price mode the price, and a "+ Add to start" button
 /// (in the Starting loadout category: − count + ×). Hovering a card shows the same details as the game's own
-/// info card. While searching, only "All" is available.
+/// info card. While searching the other categories are dimmed; clicking one clears the search and opens it.
 /// </summary>
 public partial class ApplianceGUI : MonoBehaviour
 {
@@ -276,12 +276,9 @@ public partial class ApplianceGUI : MonoBehaviour
 		{
 			InputBlocker.Ensure();
 			NativeMenu.SyncLanguage();
+			// F6 itself is read by Core (QolExclusiveWindows): one window at a time, F6 again closes.
 			bool keys = global::PlateUpQoL.Core.UI.QolUiHost.ExternalKeysFree;
-			if (keys && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Picker)) && (PickerModule.ShowMenu || (global::PlateUpQoL.Core.Settings.Registry.PickerSettings.Window?.On ?? true)))
-			{
-				SetOpen(!PickerModule.ShowMenu);
-			}
-			else if (keys && PickerModule.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
+			if (keys && PickerModule.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
 			{
 				SetOpen(open: false);
 			}
@@ -328,6 +325,10 @@ public partial class ApplianceGUI : MonoBehaviour
 
 	private void Open()
 	{
+		if (!PickerModule.ShowMenu)
+		{
+			global::PlateUpQoL.Core.UI.QolExclusiveWindows.Activating("picker");
+		}
 		ApplianceRegistry.EnsureCurrent();
 		EnsureBuilt();
 		EnsureEventSystem();
@@ -920,13 +921,17 @@ public partial class ApplianceGUI : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// A sidebar category was clicked. While a search is typed the categories other than "All" stay clickable (dimmed): a click
+	/// clears the search and opens the category. "All" keeps the search (it is the category searches run in).
+	/// </summary>
 	private void Select(string key)
 	{
-		if (_query.Length > 0 && key != PickerCategories.All)
-		{
-			return;
-		}
 		_selected = key;
+		if (key != PickerCategories.All && _search != null && _search.text.Length > 0)
+		{
+			_search.SetTextWithoutNotify("");
+		}
 		Refresh(resetScroll: true);
 	}
 
@@ -985,9 +990,11 @@ public partial class ApplianceGUI : MonoBehaviour
 		{
 			item.Count = ApplianceRegistry.Entries.Count((PickerEntry e) => PickerCategories.InCategory(e, item.Key));
 			item.Text.text = item.Label + "  (" + item.Count + ")";
-			item.Button.interactable = !searching || item.Key == PickerCategories.All;
-			item.Background.color = ((item.Key == _selected) ? Lime : Blueprint);
-			item.Text.color = (item.Button.interactable ? Color.white : Muted);
+			// Searching searches every category ("All" lit); the others look dimmed but stay clickable (Select clears the search).
+			bool dimmed = searching && item.Key != PickerCategories.All;
+			item.Button.interactable = true;
+			item.Background.color = ((item.Key == _selected) ? Lime : (dimmed ? new Color(Blueprint.r, Blueprint.g, Blueprint.b, Blueprint.a * 0.55f) : Blueprint));
+			item.Text.color = (dimmed ? Muted : Color.white);
 			bool always = item.Key == PickerCategories.All || item.Key == PickerCategories.Favourites || item.Key == PickerCategories.StartLoadout;
 			item.Button.gameObject.SetActive(always || item.Count > 0);
 		}

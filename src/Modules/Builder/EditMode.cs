@@ -165,22 +165,7 @@ public static class EditMode
 			{
 				Debug.LogError("[FreeBuild] Build mode tick error: " + ex);
 			}
-			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Editor)) && (IsActive || (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.Editor?.On ?? true)))
-			{
-				if (IsActive)
-				{
-					Exit(null);
-				}
-				else if (CameraControl.UiBlockers.OtherUiOpen())
-				{
-					// A text field, the pause menu or another mod's window owns the keyboard/mouse.
-					EditHud.Toast(UiText.Get("msg.closeMenus"), error: true);
-				}
-				else
-				{
-					RequestEnter();
-				}
-			}
+			// F8 itself is read by Core (QolExclusiveWindows -> HotkeyEnter / Exit): one window at a time, F8 again leaves.
 			if (!IsActive)
 			{
 				return;
@@ -216,6 +201,55 @@ public static class EditMode
 		}
 	}
 
+	/// <summary>The editor ticks (the player / menu views update: HQ or restaurant), so F8 may act.</summary>
+	public static bool Ticking => Frame >= 0 && Time.frameCount - Frame <= 5;
+
+	/// <summary>F8 (QolExclusiveWindows, after the other F-key windows closed): enter unless another UI still owns the keyboard / mouse.</summary>
+	public static void HotkeyEnter()
+	{
+		if (IsActive)
+		{
+			return;
+		}
+		if (CameraControl.UiBlockers.OtherUiOpen())
+		{
+			// A text field, the pause menu or another mod's window owns the keyboard/mouse.
+			EditHud.Toast(UiText.Get("msg.closeMenus"), error: true);
+			return;
+		}
+		RequestEnter();
+	}
+
+	private const float EnterPendingTimeout = 10f;
+
+	private static int _enterSeq;
+
+	private static int _enterPending;
+
+	private static float _enterPendingUntil;
+
+	/// <summary>
+	/// An F8 enter waits for the host's state (client with stale state). It counts as the open window of the exclusive set,
+	/// so F8 again or another F-key window cancels it instead of the late reply taking over.
+	/// </summary>
+	public static bool EnterPending => _enterPending != 0 && Time.unscaledTime < _enterPendingUntil;
+
+	/// <summary>Drops a pending enter: its state reply no longer opens the editor.</summary>
+	public static void CancelEnter()
+	{
+		_enterPending = 0;
+	}
+
+	/// <summary>F8 window close (QolExclusiveWindows): leaves the editor, or cancels an enter still waiting for the host.</summary>
+	public static void HotkeyClose()
+	{
+		if (IsActive)
+		{
+			Exit(null);
+		}
+		_enterPending = 0;
+	}
+
 	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
 	public static void RequestEnter()
 	{
@@ -234,8 +268,17 @@ public static class EditMode
 			Enter();
 			return;
 		}
+		int token = ++_enterSeq;
+		_enterPending = token;
+		_enterPendingUntil = Time.unscaledTime + EnterPendingTimeout;
 		FreeBuildService.RequestState(delegate
 		{
+			if (_enterPending != token)
+			{
+				// Cancelled (F8 again, or another F-key window opened while the host's state was on its way).
+				return;
+			}
+			_enterPending = 0;
 			if (FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null)
 			{
 				Enter();
@@ -263,6 +306,8 @@ public static class EditMode
 		{
 			return;
 		}
+		// The state reply can arrive after another F-key window opened: the editor is the one window now.
+		global::PlateUpQoL.Core.UI.QolExclusiveWindows.Activating("editor");
 		LayoutBlueprint bp = View.Builder.Blueprint;
 		if (Session == null)
 		{

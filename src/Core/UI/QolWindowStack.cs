@@ -66,7 +66,7 @@ public static class QolWindowStack
 	}
 
 	/// <summary>
-	/// An external window may react to its keys (Esc, its hotkey) on frame <paramref name="frame"/>: no QolWindow
+	/// An external window may react to Esc on frame <paramref name="frame"/> (F-key hotkeys are read by <see cref="QolExclusiveWindows"/> only): no QolWindow
 	/// is open (QolWindows always sit on top) and Esc did not already close / serve one this frame.
 	/// </summary>
 	public static bool ExternalKeysFree(int frame) => Stack.Count == 0 && EscapeFrame != frame;
@@ -86,6 +86,11 @@ public static class QolWindowStack
 		if (w == null)
 		{
 			return;
+		}
+		if (w.Exclusive && !w.IsOpen)
+		{
+			// One F-key window at a time: the others close before this one saves the cursor state.
+			QolExclusiveWindows.Activating(w.Id);
 		}
 		Stack.Remove(w);
 		Stack.Add(w);
