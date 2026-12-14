@@ -46,6 +46,9 @@ public abstract class QolWindow
 	/// <summary>Stable id ("settings", "desks").</summary>
 	public abstract string Id { get; }
 
+	/// <summary>One of the F-key windows of which only one is open at a time (<see cref="QolExclusiveWindows"/>). False for a dialog that opens over another window.</summary>
+	public virtual bool Exclusive => true;
+
 	/// <summary>Panel size in reference pixels (default 90 % × 88 % of 1280×720, merge-plan §3.6).</summary>
 	public virtual float Width => 1152f;
 

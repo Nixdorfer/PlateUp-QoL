@@ -87,6 +87,11 @@ public static class QolWindowStack
 		{
 			return;
 		}
+		if (w.Exclusive && !w.IsOpen)
+		{
+			// One F-key window at a time: the others close before this one saves the cursor state.
+			QolExclusiveWindows.Activating(w.Id);
+		}
 		Stack.Remove(w);
 		Stack.Add(w);
 		QolInputBlocker.MoveToFront();

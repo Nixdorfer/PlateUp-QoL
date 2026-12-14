@@ -165,22 +165,7 @@ public static class EditMode
 			{
 				Debug.LogError("[FreeBuild] Build mode tick error: " + ex);
 			}
-			if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.Editor)) && (IsActive || (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.Editor?.On ?? true)))
-			{
-				if (IsActive)
-				{
-					Exit(null);
-				}
-				else if (CameraControl.UiBlockers.OtherUiOpen())
-				{
-					// A text field, the pause menu or another mod's window owns the keyboard/mouse.
-					EditHud.Toast(UiText.Get("msg.closeMenus"), error: true);
-				}
-				else
-				{
-					RequestEnter();
-				}
-			}
+			// F8 itself is read by Core (QolExclusiveWindows -> HotkeyEnter / Exit): one window at a time, F8 again leaves.
 			if (!IsActive)
 			{
 				return;
@@ -214,6 +199,25 @@ public static class EditMode
 		{
 			Debug.LogError("[FreeBuild] Edit mode error: " + ex);
 		}
+	}
+
+	/// <summary>The editor ticks (the player / menu views update: HQ or restaurant), so F8 may act.</summary>
+	public static bool Ticking => Frame >= 0 && Time.frameCount - Frame <= 5;
+
+	/// <summary>F8 (QolExclusiveWindows, after the other F-key windows closed): enter unless another UI still owns the keyboard / mouse.</summary>
+	public static void HotkeyEnter()
+	{
+		if (IsActive)
+		{
+			return;
+		}
+		if (CameraControl.UiBlockers.OtherUiOpen())
+		{
+			// A text field, the pause menu or another mod's window owns the keyboard/mouse.
+			EditHud.Toast(UiText.Get("msg.closeMenus"), error: true);
+			return;
+		}
+		RequestEnter();
 	}
 
 	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
@@ -263,6 +267,8 @@ public static class EditMode
 		{
 			return;
 		}
+		// The state reply can arrive after another F-key window opened: the editor is the one window now.
+		global::PlateUpQoL.Core.UI.QolExclusiveWindows.Activating("editor");
 		LayoutBlueprint bp = View.Builder.Blueprint;
 		if (Session == null)
 		{
