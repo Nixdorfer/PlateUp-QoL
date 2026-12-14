@@ -42,6 +42,13 @@ public static class FreeBuyOps
 	/// <summary>Machine Id's window was closed or failed to show (Count = session): the machine counts as ready.</summary>
 	public const string Lost = "fb_lost";
 
+	/// <summary>
+	/// The host ends the shop for everyone now (as if everyone were ready). Host only: the host's own window calls
+	/// FreeBuyNet.HostFinishNow directly; this op arriving over the channel (a client, or anyone) is ignored
+	/// (<see cref="FreeBuySession.Apply" /> refuses it).
+	/// </summary>
+	public const string FinishNow = "fb_finish";
+
 	public static bool IsOp(string op)
 	{
 		return op != null && op.StartsWith("fb_", StringComparison.Ordinal);
@@ -84,6 +91,9 @@ public sealed class FreeBuyState
 
 	/// <summary>The random shop prices card: the letters get random prices.</summary>
 	public bool RandomPrices;
+
+	/// <summary>The host ended the shop before everyone was ready ("Finish now").</summary>
+	public bool EndedByHost;
 
 	/// <summary>Letters spawned when the session was done.</summary>
 	public int Spawned;
@@ -140,6 +150,9 @@ public sealed class FreeBuyState
 
 	public int ReadyCount => Present.Count((int m) => Ready.Contains(m) || Lost.Contains(m));
 
+	/// <summary>Present machines that are neither ready nor lost (the ones the host's "Finish now" would not wait for).</summary>
+	public List<int> NotReady => Present.Where((int m) => !Ready.Contains(m) && !Lost.Contains(m)).ToList();
+
 	/// <summary>True when <paramref name="other" /> is a later state of the same or of a newer session.</summary>
 	public bool IsNewerThan(FreeBuyState other)
 	{
@@ -162,7 +175,7 @@ public sealed class FreeBuyState
 		Put(sb, "cs", I(CartStamp));
 		Put(sb, "d", I(Day));
 		Put(sb, "m", I(Mode));
-		Put(sb, "f", I((Open ? 1 : 0) | (Done ? 2 : 0) | (Blocked ? 4 : 0) | (CanStart ? 8 : 0) | (RandomPrices ? 16 : 0)));
+		Put(sb, "f", I((Open ? 1 : 0) | (Done ? 2 : 0) | (Blocked ? 4 : 0) | (CanStart ? 8 : 0) | (RandomPrices ? 16 : 0) | (EndedByHost ? 32 : 0)));
 		Put(sb, "n", I(Spawned));
 		Put(sb, "c", string.Join(",", Catalog.Select(I).ToArray()));
 		Put(sb, "p", string.Join(",", Prices.Select(I).ToArray()));
@@ -206,6 +219,7 @@ public sealed class FreeBuyState
 			Blocked = (flags & 4) != 0,
 			CanStart = (flags & 8) != 0,
 			RandomPrices = (flags & 16) != 0,
+			EndedByHost = (flags & 32) != 0,
 			Spawned = ToInt(Get(map, "n")),
 			Catalog = Ints(Get(map, "c")),
 			Prices = Ints(Get(map, "p")),
@@ -269,7 +283,8 @@ public sealed class FreeBuyState
 /// every ready flag (everybody agrees to the final cart). Players joining / leaving update <see cref="Present" />;
 /// the ready set only counts present machines, so a player who leaves never blocks the others and a player who
 /// joins has to be ready too.
-/// The window cannot be cancelled or closed: it closes for everyone when everyone is ready. A machine whose window
+/// The window cannot be cancelled or closed: it closes for everyone when everyone is ready, or when the host ends the
+/// shop now (<see cref="HostFinishNow" />, host only; the same letters from the current cart). A machine whose window
 /// is lost counts as ready (<see cref="Lost" />): the window reported it was closed / failed to show
 /// (<see cref="FreeBuyOps.Lost" />), it never reported being shown within <see cref="ShowTimeout" /> seconds of
 /// unblocked shopping (no mod, failed to open), or it stopped reporting for <see cref="LostTimeout" /> seconds
@@ -337,6 +352,12 @@ public sealed class FreeBuySession
 
 	public bool RandomPrices { get; private set; }
 
+	/// <summary>The host asked to end the shop now (<see cref="HostFinishNow" />); the host's next frame finishes it.</summary>
+	public bool FinishRequested { get; private set; }
+
+	/// <summary>The session finished because the host ended it, not because everyone was ready.</summary>
+	public bool EndedByHost { get; private set; }
+
 	public int Spawned { get; private set; }
 
 	public int Version { get; private set; }
@@ -363,6 +384,29 @@ public sealed class FreeBuySession
 
 	/// <summary>Every present machine is ready or lost (and at least one is present).</summary>
 	public bool AllReady => Open && !Done && !Blocked && _present.Count > 0 && _present.All((int m) => _ready.Contains(m) || _lost.Contains(m));
+
+	/// <summary>
+	/// The host finishes the session now (spawns the cart's letters, every window closes): everyone is ready, or the
+	/// host ended it (<see cref="HostFinishNow" />). Never while the game shows a popup / card choice first.
+	/// </summary>
+	public bool ShouldFinish => AllReady || (FinishRequested && Open && !Done && !Blocked && _present.Count > 0);
+
+	/// <summary>
+	/// The host ends the shop for everyone now, with the current cart, without waiting for the players that are not
+	/// ready (the user's decision: an idle player must not hold everyone in the shop). Host only: called by the host's
+	/// own window, never from a channel request (<see cref="Apply" /> ignores <see cref="FreeBuyOps.FinishNow" />).
+	/// Refused while the game blocks the shop (popup / card choice). True when it changed anything.
+	/// </summary>
+	public bool HostFinishNow()
+	{
+		if (!Open || Done || Blocked || _present.Count == 0 || FinishRequested)
+		{
+			return false;
+		}
+		FinishRequested = true;
+		Changed();
+		return true;
+	}
 
 	private void Changed()
 	{
@@ -601,6 +645,9 @@ public sealed class FreeBuySession
 			return count == Id && WindowShown(id);
 		case FreeBuyOps.Lost:
 			return count == Id && WindowLost(id);
+		case FreeBuyOps.FinishNow:
+			// Host only (HostFinishNow): a request over the channel never ends the shop.
+			return false;
 		default:
 			return false;
 		}
@@ -634,9 +681,10 @@ public sealed class FreeBuySession
 		return SetReady(machine, ready: true);
 	}
 
-	/// <summary>Everyone was ready and the letters were spawned: the session is over.</summary>
+	/// <summary>Everyone was ready (or the host ended it) and the letters were spawned: the session is over.</summary>
 	public void Finish(int spawned)
 	{
+		EndedByHost = !AllReady && FinishRequested;
 		Spawned = spawned;
 		Done = true;
 		Open = false;
@@ -663,6 +711,7 @@ public sealed class FreeBuySession
 			Done = Done,
 			Blocked = Blocked,
 			RandomPrices = RandomPrices,
+			EndedByHost = EndedByHost,
 			Spawned = Spawned,
 			Catalog = _catalog.ToList(),
 			Prices = _prices.ToList(),
@@ -752,10 +801,66 @@ public static class FreeBuyLabels
 		return ready ? "★ Ready {0}" : "Ready {0}";
 	}
 
+	/// <summary>
+	/// The host's "Finish now" button: shown only to the host while the shop is open with more than one machine in the
+	/// game (alone, Ready / Skip already ends it). Clients never see it.
+	/// </summary>
+	public static bool ShowFinishNow(bool isHost, FreeBuyState state)
+	{
+		return isHost && state != null && state.Open && !state.Done && state.Present.Count > 1;
+	}
+
+	/// <summary>The host's "Finish now" button: "{0}" = players not ready; armed = waiting for the confirming click.</summary>
+	public static string FinishNowButton(bool armed)
+	{
+		return armed ? "Click again: finish for everyone" : "Finish now ({0} not ready)";
+	}
+
+	/// <summary>The note shown when the first click arms "Finish now". {0} = names not ready, {1} = seconds.</summary>
+	public const string FinishNowConfirmNote = "End the shop for everyone now with the current cart? Not ready: {0}. Click again within {1} s to confirm.";
+
 	/// <summary>The note after this machine's Ready / Skip was cleared by a cart change.</summary>
 	public static string CartChanged(bool cartEmpty)
 	{
 		return cartEmpty ? "The cart changed: check it and press Skip again." : "The cart changed: check it and press Ready again.";
+	}
+}
+
+/// <summary>
+/// Two-click confirmation of the host's "Finish now": the first click arms it, a second click within
+/// <see cref="Seconds" /> confirms; later the first click arms again. Pure (verified offline).
+/// </summary>
+public sealed class FinishNowConfirm
+{
+	public const float Seconds = 4f;
+
+	private float _armedUntil = float.NegativeInfinity;
+
+	private int _session;
+
+	/// <summary>Armed for session <paramref name="session" /> at <paramref name="now" /> (waiting for the second click).</summary>
+	public bool Armed(int session, float now)
+	{
+		return session == _session && now <= _armedUntil;
+	}
+
+	/// <summary>One click at <paramref name="now" />. True: confirmed (finish now); false: armed (show the confirmation).</summary>
+	public bool Click(int session, float now)
+	{
+		if (Armed(session, now))
+		{
+			Reset();
+			return true;
+		}
+		_session = session;
+		_armedUntil = now + Seconds;
+		return false;
+	}
+
+	public void Reset()
+	{
+		_armedUntil = float.NegativeInfinity;
+		_session = 0;
 	}
 }
 

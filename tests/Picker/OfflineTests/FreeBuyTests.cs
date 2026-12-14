@@ -29,6 +29,7 @@ public static class FreeBuyTests
 		SkipTests();
 		StateTests();
 		LostWindowTests();
+		FinishNowTests();
 		SidebarTests();
 	}
 
@@ -198,6 +199,92 @@ public static class FreeBuyTests
 		Check("lost: state round trip with lost machines", FreeBuyState.TryDecode(state.Encode(), out var back) && back.IsLost(2) && !back.IsLost(1) && back.ReadyCount == 2 && back.Encode() == state.Encode(), state.Encode());
 		Check("lost: an old state without the lost field decodes (no lost machines)", FreeBuyState.TryDecode("fbs1;s=1;v=2;o=1,2;r=1", out var old) && old.Lost.Count == 0 && old.ReadyCount == 1);
 		Check("lost: window report ops are shop ops", FreeBuyOps.IsOp(FreeBuyOps.Shown) && FreeBuyOps.IsOp(FreeBuyOps.Lost));
+	}
+
+	/// <summary>
+	/// The host's "Finish now" (user decision: an idle player must not hold everyone): the host ends the shop with the
+	/// current cart while others are not ready; a client's request over the channel is ignored. Host 1, clients 2, 3.
+	/// </summary>
+	private static void FinishNowTests()
+	{
+		FreeBuySession s = NewSession(1, 2, 3);
+		s.Tick(0f);
+		s.Apply(FreeBuyOps.Add, 100, 2);
+		s.Apply(FreeBuyOps.Add, 200, 1);
+		s.SetReadyFor(1, s.CartStamp);
+		Check("finish: host ready, 2 and 3 idle -> not all ready, nothing to finish", !s.AllReady && !s.ShouldFinish && s.Snapshot(1).NotReady.SequenceEqual(new[] { 2, 3 }));
+		// A client asks over the channel: ignored (no flag, no finish, no version bump).
+		int version = s.Version;
+		Check("finish: a client's FinishNow request is ignored", !s.Apply(FreeBuyOps.FinishNow, 2, 0) && !s.Apply(FreeBuyOps.FinishNow, 2, s.Id) && !s.Apply(FreeBuyOps.FinishNow, 1, 1) && !s.FinishRequested && !s.ShouldFinish && s.Version == version && s.Open);
+		Check("finish: FinishNow is a shop op (routed to the session, which refuses it)", FreeBuyOps.IsOp(FreeBuyOps.FinishNow));
+		// Blocked by the game's popup / card choice: refused.
+		s.SetBlocked(blocked: true);
+		Check("finish: refused while the game blocks the shop", !s.HostFinishNow() && !s.FinishRequested && !s.ShouldFinish);
+		s.SetBlocked(blocked: false);
+		// The host ends it.
+		Check("finish: the host ends it -> should finish now (others still not ready)", s.HostFinishNow() && s.FinishRequested && s.ShouldFinish && !s.AllReady);
+		Check("finish: a second request changes nothing", !s.HostFinishNow());
+		List<int> letters = s.Cart.Expand();
+		Check("finish: the letters are the current cart (same as all ready)", letters.Count == 3 && letters.Count((int i) => i == 100) == 2 && letters.Contains(200));
+		s.Finish(letters.Count);
+		Check("finish: done, closed, ended by the host", s.Done && !s.Open && s.EndedByHost && s.Spawned == 3 && !s.ShouldFinish);
+		FreeBuyState state = s.Snapshot(1);
+		Check("finish: the closed state reaches every client (window closes), flag round trip", FreeBuyState.TryDecode(state.Encode(), out var back) && back.Done && !back.Open && back.EndedByHost && back.Spawned == 3 && back.Encode() == state.Encode(), state.Encode());
+		Check("finish: a finished session refuses another finish", !s.HostFinishNow());
+		// Everyone ready the normal way is not "ended by the host".
+		FreeBuySession n = NewSession(1, 2);
+		n.SetReadyFor(1, n.CartStamp);
+		n.SetReadyFor(2, n.CartStamp);
+		n.Finish(0);
+		Check("finish: all ready -> not ended by the host", n.Done && !n.EndedByHost && !n.Snapshot(1).EndedByHost);
+		// The host requested it, then everyone became ready the same frame: a normal finish.
+		FreeBuySession r = NewSession(1, 2);
+		r.HostFinishNow();
+		r.SetReadyFor(1, r.CartStamp);
+		r.SetReadyFor(2, r.CartStamp);
+		r.Finish(0);
+		Check("finish: requested but everyone ready anyway -> counts as all ready", !r.EndedByHost);
+		// A pending request waits while the game blocks the shop (letters only after the popup / card choice).
+		FreeBuySession b = NewSession(1, 2);
+		b.HostFinishNow();
+		b.SetBlocked(blocked: true);
+		Check("finish: a pending request waits while blocked", !b.ShouldFinish);
+		b.SetBlocked(blocked: false);
+		Check("finish: ... and applies after the unblock", b.ShouldFinish);
+		// A discarded session (the day started) never finishes.
+		FreeBuySession d = NewSession(1, 2);
+		d.HostFinishNow();
+		d.Discard();
+		Check("finish: a discarded session never finishes", !d.ShouldFinish && !d.HostFinishNow());
+		// Who sees the button: the host with others in the game; never a client, never alone.
+		FreeBuyState two = NewSession(1, 2).Snapshot(1);
+		FreeBuyState solo = NewSession(1).Snapshot(1);
+		Check("finish: button shown to the host with 2+ machines", FreeBuyLabels.ShowFinishNow(isHost: true, two));
+		Check("finish: button hidden for clients", !FreeBuyLabels.ShowFinishNow(isHost: false, two));
+		Check("finish: button hidden in single player (Ready ends it)", !FreeBuyLabels.ShowFinishNow(isHost: true, solo));
+		Check("finish: button hidden once done / without a state", !FreeBuyLabels.ShowFinishNow(isHost: true, state) && !FreeBuyLabels.ShowFinishNow(isHost: true, null));
+		// Two clicks to confirm.
+		FinishNowConfirm c = new FinishNowConfirm();
+		Check("confirm: first click only arms", !c.Click(5, 10f) && c.Armed(5, 10f));
+		Check("confirm: second click within the time confirms", c.Click(5, 10f + FinishNowConfirm.Seconds - 0.5f) && !c.Armed(5, 12f));
+		Check("confirm: a click after the time arms again", !c.Click(5, 20f) && !c.Click(5, 20f + FinishNowConfirm.Seconds + 0.1f) && c.Armed(5, 25f));
+		Check("confirm: arming does not carry over to another session", !c.Click(6, 25.5f) && c.Armed(6, 25.5f) && !c.Armed(5, 25.5f));
+		Check("confirm: labels", FreeBuyLabels.FinishNowButton(armed: false).Contains("{0}") && FreeBuyLabels.FinishNowButton(armed: true) != FreeBuyLabels.FinishNowButton(armed: false) && FreeBuyLabels.FinishNowConfirmNote.Contains("{0}") && FreeBuyLabels.FinishNowConfirmNote.Contains("{1}"));
+		// Every text has zh / ru / de.
+		string text = File.ReadAllText(Path.Combine(SourceDir(), "FreeBuy", "FreeBuyText.cs"));
+		string[] keys = { FreeBuyLabels.FinishNowButton(armed: false), FreeBuyLabels.FinishNowButton(armed: true), FreeBuyLabels.FinishNowConfirmNote };
+		List<string> counts = keys.Select((string k) => k + " x" + CountOf(text, "[\"" + k + "\"] = \"")).Where((string k) => !k.EndsWith(" x3")).ToList();
+		Check("finish: the button / note texts exist in zh, ru and de", counts.Count == 0, string.Join(" | ", counts));
+	}
+
+	private static int CountOf(string text, string part)
+	{
+		int n = 0;
+		for (int i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + part.Length, StringComparison.Ordinal))
+		{
+			n++;
+		}
+		return n;
 	}
 
 	private static bool Blocked(FreeBuySession s)
