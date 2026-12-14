@@ -17,5 +17,7 @@
     <Compile Include="..\..\src\RestaurantFreeBuild\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\Options\OptionLayout.cs" Link="OptionLayout.cs" />
     <Compile Include="..\..\src\RestaurantFreeBuild\DragButtons.cs" Link="DragButtons.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapRules.cs" Link="ItemSwapRules.cs" />
+    <Compile Include="..\..\src\RestaurantFreeBuild\ItemSwap\ItemSwapTests.cs" Link="ItemSwapTests.cs" />
   </ItemGroup>
 </Project>

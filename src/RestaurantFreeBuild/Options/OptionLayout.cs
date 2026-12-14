@@ -79,6 +79,8 @@ public static class OptionLayout
 
 	public const string KeyWalkThrough = "pointerWalkThroughWalls";
 
+	public const string KeyItemSwap = ItemSwap.ItemSwapRules.OptionKey;
+
 	/// <summary>
 	/// Elements a page may hold, Back button included. The old single page showed about 22 rows
 	/// before the cut at 1280×720 and 1920×1080 (the menu scales with the screen height); the
@@ -135,14 +137,16 @@ public static class OptionLayout
 		{
 			Id = "pointer",
 			ButtonKey = "title",
-			Items = new OptionItem[6]
+			Items = new OptionItem[8]
 			{
 				T(KeyFacing),
 				I("facingInfo"),
 				new OptionItem(OptionKind.Arm, KeyArm),
 				I("armInfo"),
 				T(KeyObstacles),
-				T(KeyWalkThrough)
+				T(KeyWalkThrough),
+				T(KeyItemSwap),
+				I("swapInfo")
 			}
 		},
 		new OptionPage
@@ -261,6 +265,7 @@ public static class OptionLayout
 			KeyZoom => "zoom",
 			KeyObstacles => "obstacles",
 			KeyWalkThrough => "walk",
+			KeyItemSwap => "swap",
 			SoftcoreRules.Key => "softcore",
 			"collisionPlayers" => "collPlayers",
 			"collisionCustomers" => "collCustomers",
@@ -428,10 +433,10 @@ public static class OptionLayout
 	}
 
 	/// <summary>The options the menu had before it was split into pages (saved keys must stay).</summary>
-	public static readonly string[] LegacyKeys = new string[11]
+	public static readonly string[] LegacyKeys = new string[12]
 	{
 		KeyFacing, KeyArm, KeyObstacles, KeyWalkThrough, KeyCentred, KeyZoom, SoftcoreRules.Key,
-		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding"
+		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding", KeyItemSwap
 	};
 
 }

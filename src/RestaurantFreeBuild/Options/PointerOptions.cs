@@ -522,6 +522,7 @@ public static class PointerOptions
 				KeyZoom => DefaultZoom,
 				KeyObstacles => DefaultObstacles,
 				KeyWalkThrough => DefaultWalkThrough,
+				OptionLayout.KeyItemSwap => ItemSwap.ItemSwapRules.DefaultOn,
 				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
 				_ when Array.IndexOf(CollisionMath.OptionKeys, key) >= 0 => true,
 				_ => false,

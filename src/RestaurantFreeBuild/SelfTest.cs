@@ -66,6 +66,9 @@ public static class SelfTest
 	/// <summary><c>--freebuild-menu-selftest</c>: offline checks + the options menu phase.</summary>
 	public static bool MenuOnly { get; private set; }
 
+	/// <summary><c>--freebuild-swap-selftest</c>: offline checks + the item swap phase (restaurant, night).</summary>
+	public static bool SwapOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -73,7 +76,8 @@ public static class SelfTest
 		bool pointer = args.Contains(PointerArgument);
 		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
 		bool menu = args.Contains(MenuArgument);
-		if (!full && !pointer && !softcore && !menu)
+		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap)
 		{
 			return;
 		}
@@ -81,10 +85,11 @@ public static class SelfTest
 		PointerOnly = pointer && !full;
 		SoftcoreOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
+		SwapOnly = swap && !full && !pointer && !softcore && !menu;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -906,6 +911,7 @@ public class SelfTestRunner : MonoBehaviour
 		Softcore.SoftcoreSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
+		ItemSwap.ItemSwapSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (SelfTest.MenuOnly)
 		{
@@ -933,6 +939,13 @@ public class SelfTestRunner : MonoBehaviour
 		if (SelfTest.SoftcoreOnly)
 		{
 			yield return new Softcore.SoftcoreSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.SwapOnly)
+		{
+			yield return WaitForNight();
+			yield return new ItemSwap.ItemSwapSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1232,6 +1245,32 @@ public class SelfTestRunner : MonoBehaviour
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
+		yield return new ItemSwap.ItemSwapSelfTest().Run();
 		SelfTest.Finish();
+	}
+
+	/// <summary>Short form of the full run's start: restaurant at night reached, day-1 popups closed, build mode entered.</summary>
+	private IEnumerator WaitForNight()
+	{
+		float start = Time.realtimeSinceStartup;
+		while (!(FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null && ConstructionSystem.Current != null && ConstructionSystem.Current.Snapshot != null))
+		{
+			if (Time.realtimeSinceStartup - start > 600f)
+			{
+				SelfTest.Check("restaurant-at-night-reached", ok: false, "timed out after 10 min");
+				yield break;
+			}
+			yield return Wait(1f);
+		}
+		yield return Wait(2f);
+		for (int round = 0; round < 8; round++)
+		{
+			if (DismissPopups() == 0 && round > 0)
+			{
+				break;
+			}
+			yield return Wait(1.5f);
+		}
+		yield return Crane.CraneSelfTest.NightStart();
 	}
 }
