@@ -13,6 +13,11 @@ namespace RestaurantFreeBuild.CameraControl;
 
 /// <summary>
 /// Local camera control: mouse-wheel zoom (camera distance) and player-centred framing (X).
+/// Centring is kept per camera mode (<see cref="CameraMode"/>: normal play, build mode, the F8
+/// editor), each saved on its own (<see cref="PointerOptions.GetCentre"/>): X changes the setting of
+/// the mode that is active, entering a mode applies that mode's setting and leaving it applies the
+/// setting of the mode you return to. The setting is read every frame, so nothing (view swaps between
+/// chef and crane, day start, building size checks) can reset it.
 /// Also reads the C key (pointer facing on / off, <see cref="FacingHotkey"/>) with the same guards as X.
 /// Uses an own Cinemachine virtual camera with a higher priority than the game's (game + 50). Each frame it reads the game camera's pose, finds the
 /// point it looks at on the floor, and places itself along the same view direction at
@@ -24,8 +29,9 @@ namespace RestaurantFreeBuild.CameraControl;
 /// into a straight top-down view from directly above the lot (<see cref="EditFraming"/> fits the whole
 /// lot between the editor's side columns, status bar and layer bar at any resolution). In that view
 /// the wheel changes the height and WASD / arrow keys move the camera; neither is an undo step, and
-/// the framing only grows with the lot (undoing a resize never moves the camera). X is ignored. The
-/// player's zoom and centring choice are kept and the gameplay camera comes back exactly on exit.
+/// the framing only grows with the lot (undoing a resize never moves the camera). X there switches the
+/// editor's own centring: on the player (top-down view moved over the chef / crane) or on the whole
+/// lot. The player's zoom and gameplay centring are kept and the gameplay camera comes back exactly on exit.
 /// Far clip: whenever the own camera is live its far plane covers every visible floor point and the
 /// whole lot. When only the vanilla framing of a large lot would clip, the game's own virtual camera
 /// just gets a longer far plane in its lens (no takeover, no priority change: the gameplay camera,
@@ -72,7 +78,8 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
-	/// WASD pans the gameplay camera (<see cref="CranePan"/>), X is ignored, the wheel still zooms.
+	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. With build mode
+	/// player-centred the view also follows the crane once it leaves the middle of the screen.
 	/// </summary>
 	public bool CranePanning { get; private set; }
 
@@ -135,7 +142,142 @@ public sealed class PointerCamera : MonoBehaviour
 
 	public float Zoom = 1f;
 
-	public bool PlayerCentred;
+	/// <summary>Camera mode of the local player this frame (editor over build mode over normal play).</summary>
+	public CameraMode ActiveMode { get; private set; }
+
+	/// <summary>Accepted X presses (self-test).</summary>
+	public int XToggles { get; private set; }
+
+	/// <summary>Frames the build-mode view moved to follow a player-centred crane (self-test).</summary>
+	public int CraneFollowFrames { get; private set; }
+
+	private bool EditCentrePending;
+
+	private Vector3 LastPlayer;
+
+	/// <summary>Where the local player (chef or crane) is, as the camera saw it last frame (self-test).</summary>
+	public Vector3 CentreTarget => LastPlayer;
+
+	/// <summary>Time the local player was last seen (a view swap leaves a frame or two without one).</summary>
+	private float LastPlayerTime = -10f;
+
+	/// <summary>How long the last player position is kept when no local player view exists (chef / crane view swap).</summary>
+	public const float PlayerGrace = 0.5f;
+
+	/// <summary>
+	/// A player position that moves farther than <see cref="JumpDistance"/> + <see cref="JumpSpeed"/> x frame time
+	/// in one frame is a jump (chef / crane view swap, teleport): a quick change, not a glide.
+	/// </summary>
+	public const float JumpDistance = 0.2f;
+
+	public const float JumpSpeed = 8f;
+
+	/// <summary>The own camera hands back to the game camera at the game camera's pose (cut, no brain blend).</summary>
+	private bool HandBack;
+
+	/// <summary>The own camera went live where the rendered camera was (cut, no brain blend); see <see cref="QuickTween.SeamlessCut"/>.</summary>
+	private bool CutIn;
+
+	/// <summary>Frame of the last quick change start.</summary>
+	private int QuickFrame = -1;
+
+	/// <summary>Own camera starts that kept the game's blend because they did not start at the rendered pose (self-test).</summary>
+	public static int BlendKept { get; private set; }
+
+	/// <summary>Position / angle jump of the last own camera start against the rendered camera (self-test).</summary>
+	public string LastStartJump { get; private set; } = "";
+
+	/// <summary>
+	/// Gameplay focus: <see cref="Follow"/> is the steady follow (exponential smoothing towards the
+	/// target, unchanged feel); when the target changes kind (map / player / build-mode pan) or jumps,
+	/// <see cref="FocusQuick"/> carries the view from where it was to the follow point in
+	/// <see cref="QuickTween.Seconds"/> (the old code glided there with the follow smoothing, ~0.6 s).
+	/// </summary>
+	private Vector3 Follow;
+
+	/// <summary>Shown focus minus follow point when the running change started (scaled down by the ease).</summary>
+	private Vector3 FocusOffset;
+
+	private readonly QuickTween FocusQuick = new QuickTween();
+
+	/// <summary>Kind of the gameplay target: -1 none yet, 0 map, 1 player, 2 build-mode pan.</summary>
+	private int FocusSource = -1;
+
+	/// <summary>Player position the gameplay target used last frame (jump detection).</summary>
+	private Vector3 FocusPlayer;
+
+	/// <summary>Displayed editor blend (0 gameplay pose, 1 top-down); a quick open / close tweens it.</summary>
+	private float EditWeight;
+
+	private float EditWeightFrom;
+
+	private readonly QuickTween EditQuick = new QuickTween();
+
+	/// <summary>Editor opened with player centring: the quick open waits for the editor's fit.</summary>
+	private bool EditQuickPending;
+
+	private float EditToggleTime;
+
+	/// <summary>Editor focus: a centring change (X, session start) tweens it.</summary>
+	private Vector3 EditFocusFrom;
+
+	private readonly QuickTween EditFocusQuick = new QuickTween();
+
+	/// <summary>Quick centring changes started (self-test).</summary>
+	public int QuickStarts { get; private set; }
+
+	/// <summary>Why the last quick change started: x, mode, jump, editor-open, editor-close, editor-x (self-test).</summary>
+	public string QuickReason { get; private set; } = "";
+
+	/// <summary>Time of the frame before the last quick change started (input frame; self-test).</summary>
+	public float QuickStartTime { get; private set; }
+
+	/// <summary>Gameplay focus state in one line (self-test trace).</summary>
+	public string QuickDebug => "src=" + FocusSource + " w=" + FocusQuick.Weight.ToString("0.00") + " player=" + FocusPlayer.x.ToString("0.00") + "," + FocusPlayer.z.ToString("0.00") + " follow=" + Follow.x.ToString("0.00") + "," + Follow.z.ToString("0.00") + " focus=" + Focus.x.ToString("0.00") + "," + Focus.z.ToString("0.00") + " edit=" + EditWeight.ToString("0.00") + " base=" + LastBaseDistance.ToString("0.00") + " fit=" + LotFitActive + " zoom=" + Zoom.ToString("0.000") + " live=" + OwnCameraLive + " game=" + (Game != null ? Game.State.FinalPosition.ToString("F2") : "-");
+
+	/// <summary>Time from the editor opening (F8) to the start of its quick change: the editor's own set-up (self-test).</summary>
+	public float EditOpenDelay { get; private set; }
+
+	/// <summary>Map-centred gameplay focus this frame (self-test).</summary>
+	public Vector3 VanillaFocus { get; private set; }
+
+	private int LastXFrame = -1;
+
+	private void NoteQuick(string reason, float startTime)
+	{
+		QuickStarts++;
+		QuickFrame = Time.frameCount;
+		QuickReason = reason;
+		QuickStartTime = startTime;
+	}
+
+	/// <summary>
+	/// Normal-play centring as shown (feature option, Auto by building size). Setting it stores an
+	/// explicit Map / Player choice for normal play (like X in normal play).
+	/// </summary>
+	public bool PlayerCentred
+	{
+		get
+		{
+			return Centred(CameraMode.Normal);
+		}
+		set
+		{
+			PointerOptions.SetCentre(CameraMode.Normal, value ? CentreSetting.Player : CentreSetting.Map);
+		}
+	}
+
+	/// <summary>True when the building is large enough for Auto to mean player-centred.</summary>
+	public bool AutoPlayer => PointerMath.ShouldAutoCentre(LastBuildingSize.x, LastBuildingSize.y);
+
+	/// <summary>Resolved centring of one mode (its saved setting, the X feature option, Auto by size).</summary>
+	public bool Centred(CameraMode mode)
+	{
+		return CentreMath.Resolve(PointerOptions.GetCentre(mode), PointerOptions.CentredCameraFeature, AutoPlayer);
+	}
+
+	/// <summary>Resolved centring of the active mode.</summary>
+	public bool ActiveCentred => Centred(ActiveMode);
 
 	/// <summary>Diagnostics for the self-test.</summary>
 	public Vector3 LastFocus;
@@ -216,6 +358,91 @@ public sealed class PointerCamera : MonoBehaviour
 	{
 		Instance = this;
 		BuildingInfo.Changed += OnBuildingChanged;
+		InstallBlendOverride();
+	}
+
+	private static CinemachineCore.GetBlendOverrideDelegate PreviousBlendOverride;
+
+	private static bool BlendOverrideInstalled;
+
+	/// <summary>Switches between the game camera and the own camera that were cut instead of blended (self-test).</summary>
+	public static int BlendCuts { get; private set; }
+
+	/// <summary>
+	/// The Cinemachine brain blends every switch of the live virtual camera (default: 2 s ease-in-out).
+	/// When the own camera takes over where the rendered camera was (or a quick change starts there) and
+	/// when it hands back at the game camera's pose, the switch is a cut: a blend would turn the 100 ms
+	/// centring change into a 2 s glide. A take-over from anywhere else (the lot fit switching on, a zoom
+	/// kept from before a scene change) and every other switch keep the game's blend (chained to any
+	/// earlier override): a cut there would be a one-frame pop.
+	/// </summary>
+	private static void InstallBlendOverride()
+	{
+		if (BlendOverrideInstalled)
+		{
+			return;
+		}
+		PreviousBlendOverride = CinemachineCore.GetBlendOverride;
+		CinemachineCore.GetBlendOverride = BlendOverride;
+		BlendOverrideInstalled = true;
+	}
+
+	private static void RemoveBlendOverride()
+	{
+		if (!BlendOverrideInstalled)
+		{
+			return;
+		}
+		if (CinemachineCore.GetBlendOverride == BlendOverride)
+		{
+			CinemachineCore.GetBlendOverride = PreviousBlendOverride;
+		}
+		PreviousBlendOverride = null;
+		BlendOverrideInstalled = false;
+	}
+
+	private static CinemachineBlendDefinition BlendOverride(ICinemachineCamera fromVcam, ICinemachineCamera toVcam, CinemachineBlendDefinition defaultBlend, MonoBehaviour owner)
+	{
+		CinemachineBlendDefinition blend = defaultBlend;
+		try
+		{
+			if (PreviousBlendOverride != null)
+			{
+				blend = PreviousBlendOverride(fromVcam, toVcam, defaultBlend, owner);
+			}
+			PointerCamera me = Instance;
+			if (me != null && me.Own != null && me.Game != null && me.SeamlessSwitch(fromVcam, toVcam))
+			{
+				BlendCuts++;
+				return new CinemachineBlendDefinition(CinemachineBlendDefinition.Style.Cut, 0f);
+			}
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Camera blend override: " + ex.Message);
+		}
+		return blend;
+	}
+
+	/// <summary>Game camera -> own camera when the own camera starts at the rendered pose, or own -> game when both show the same pose.</summary>
+	private bool SeamlessSwitch(ICinemachineCamera fromVcam, ICinemachineCamera toVcam)
+	{
+		if (ReferenceEquals(fromVcam, Game) && ReferenceEquals(toVcam, Own))
+		{
+			bool cut = CutIn;
+			CutIn = false;
+			if (!cut)
+			{
+				BlendKept++;
+			}
+			return cut;
+		}
+		if (ReferenceEquals(fromVcam, Own) && ReferenceEquals(toVcam, Game) && HandBack)
+		{
+			HandBack = false;
+			return true;
+		}
+		return false;
 	}
 
 	/// <summary>Building size changed (apply, undo all, another player's change, load): re-evaluate now.</summary>
@@ -225,12 +452,15 @@ public sealed class PointerCamera : MonoBehaviour
 		SizeKnown = false;
 	}
 
-	/// <summary>Re-evaluates the automatic player-centred mode from the current building size.</summary>
+	/// <summary>
+	/// Re-reads the building size (Auto centring follows it). Only the size: the saved centring of
+	/// each mode is never rewritten here (it used to be, which reset an X choice to the automatic value
+	/// whenever the chef's view was replaced: entering / leaving build mode, day start).
+	/// </summary>
 	public void ReevaluateSize()
 	{
 		LastBuildingSize = SafeSize();
 		SizeKnown = true;
-		PlayerCentred = PointerOptions.CentredCameraFeature && PointerMath.ShouldAutoCentre(LastBuildingSize.x, LastBuildingSize.y);
 	}
 
 	private void Update()
@@ -252,18 +482,77 @@ public sealed class PointerCamera : MonoBehaviour
 		BuildingInfo.Changed -= OnBuildingChanged;
 		Deactivate();
 		RestoreGameFar();
+		if (Instance == this)
+		{
+			RemoveBlendOverride();
+		}
 		if (Own != null)
 		{
 			UnityEngine.Object.Destroy(Own.gameObject);
 		}
 	}
 
+	/// <summary>X in the active mode.</summary>
 	public void ToggleCentred()
 	{
-		if (PointerOptions.CentredCameraFeature)
+		ToggleCentred(ActiveMode);
+	}
+
+	/// <summary>
+	/// Switches the centring of one mode between map and player (stored, so it survives mode changes,
+	/// day changes and restarts) and shows a short toast. No-op while the X option is off.
+	/// </summary>
+	public bool ToggleCentred(CameraMode mode)
+	{
+		if (!PointerOptions.CentredCameraFeature)
 		{
-			PlayerCentred = !PlayerCentred;
+			return false;
 		}
+		CentreSetting next = CentreMath.Toggle(PointerOptions.GetCentre(mode), AutoPlayer);
+		PointerOptions.SetCentre(mode, next);
+		XToggles++;
+		LastXFrame = Time.frameCount;
+		if (mode == CameraMode.Editor && EditBaseValid)
+		{
+			ApplyEditCentre(quick: true, "editor-x");
+		}
+		try
+		{
+			PointerL10n.Lang lang = PointerL10n.Current;
+			EditHud.Toast(PointerL10n.T(CentreMath.LabelKey(mode), lang) + (lang == PointerL10n.Lang.Chinese ? "：" : ": ") + PointerL10n.T(CentreMath.ValueKey(next == CentreSetting.Player), lang), error: false, seconds: 1.5f);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Camera toast failed: " + ex.Message);
+		}
+		return true;
+	}
+
+	/// <summary>Editor: top-down view over the player (player-centred) or over the whole lot (pan 0).</summary>
+	private void ApplyEditCentre(bool quick, string reason)
+	{
+		EditPan = Centred(CameraMode.Editor) ? new Vector3(LastPlayer.x - EditBaseFocus.x, 0f, LastPlayer.z - EditBaseFocus.z) : Vector3.zero;
+		ClampPan();
+		// Shown editor focus moves to the new centre in 100 ms (not with the slow pan smoothing).
+		if (quick && EditNowValid && EditWeight > 0f && FlatDistance(EditFocusNow, EditBaseFocus + EditPan) > 0.05f)
+		{
+			EditFocusFrom = EditFocusNow;
+			EditFocusQuick.Start();
+			NoteQuick(reason, Time.unscaledTime - Mathf.Min(Time.unscaledDeltaTime, QuickTween.MaxFirstStep));
+		}
+	}
+
+	private static float FlatDistance(Vector3 a, Vector3 b)
+	{
+		a.y = 0f;
+		b.y = 0f;
+		return Vector3.Distance(a, b);
+	}
+
+	/// <summary>Self-test: the shown zoom jumps to <paramref name="zoom"/> (as if kept from before a scene change) while the target stays.</summary>
+	internal void TestSetShownZoom(float zoom)
+	{
+		Zoom = zoom;
 	}
 
 	public void SetZoomTarget(float zoom)
@@ -277,12 +566,30 @@ public sealed class PointerCamera : MonoBehaviour
 		EditFitDistance = 0f;
 		bool zoomFeature = PointerOptions.CameraZoom;
 		bool centreFeature = PointerOptions.CentredCameraFeature;
-		if (!FindGameCamera() || !LocalPlayers.TryAverageLocalPosition(out var player))
+		bool gameCamera = FindGameCamera();
+		bool seen = LocalPlayers.TryAverageLocalPosition(out var player);
+		if (seen)
+		{
+			LastPlayerTime = Time.unscaledTime;
+		}
+		else if (gameCamera && Time.unscaledTime - LastPlayerTime < PlayerGrace)
+		{
+			// Chef <-> crane view swap (Tab, K, day start): no own player view for a frame or two. Keep the
+			// last position instead of dropping the own camera (that cut back to the vanilla pose and glided
+			// to the player again).
+			player = LastPlayer;
+			seen = true;
+		}
+		if (!gameCamera || !seen)
 		{
 			Deactivate();
 			SizeKnown = false;
 			EditBlend = 0f;
+			EditWeight = 0f;
+			EditQuick.Stop();
+			EditQuickPending = false;
 			WasEditing = false;
+			FocusSource = -1;
 			return;
 		}
 		if (Time.unscaledTime >= NextSizeCheck)
@@ -294,10 +601,7 @@ public sealed class PointerCamera : MonoBehaviour
 				ReevaluateSize();
 			}
 		}
-		if (!centreFeature)
-		{
-			PlayerCentred = false;
-		}
+		LastPlayer = player;
 		bool editing = EditModeActive();
 		if (editing && !WasEditing)
 		{
@@ -311,15 +615,25 @@ public sealed class PointerCamera : MonoBehaviour
 			EditHeight = 1f;
 			EditHeightNow = 1f;
 			EditPan = Vector3.zero;
+			EditCentrePending = true;
+		}
+		bool editToggled = editing != WasEditing;
+		if (editToggled)
+		{
+			EditToggleTime = Time.unscaledTime - dt;
 		}
 		WasEditing = editing;
 		EditOverride = editing;
+		bool buildMode = OwnCraneActive();
+		CameraMode mode = CentreMath.Active(editing, buildMode);
+		ActiveMode = mode;
 		bool crane = !editing && CraneActive();
 		CranePanning = crane;
-		bool blocked = editing || UiBlockers.Any();
-		if (!blocked && !crane && centreFeature && XPressed())
+		bool uiBlocked = UiBlockers.Any();
+		bool blocked = editing || uiBlocked;
+		if (XPressed() && CentreMath.XAccepted(mode, centreFeature, uiBlocked, mode == CameraMode.Editor && UiBlockers.ForeignUiOpen()))
 		{
-			PlayerCentred = !PlayerCentred;
+			ToggleCentred(mode);
 		}
 		try
 		{
@@ -367,9 +681,12 @@ public sealed class PointerCamera : MonoBehaviour
 		{
 			Zoom = zoomGoal;
 		}
+		VanillaFocus = vanillaFocus;
 		if (!FocusValid)
 		{
 			Focus = vanillaFocus;
+			Follow = vanillaFocus;
+			FocusQuick.Stop();
 			FocusValid = true;
 		}
 		switch (Crane.CraneMath.PanCarry(crane, WasCrane, editing, editing && CraneUnderEditor(), ref CraneCarry))
@@ -386,20 +703,21 @@ public sealed class PointerCamera : MonoBehaviour
 		if (crane)
 		{
 			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
+			if (Centred(CameraMode.Build))
+			{
+				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player);
+			}
 		}
 		CraneFocus = vanillaFocus + CranePan;
-		bool centred = PlayerCentred && !crane;
-		Vector3 wanted = crane ? (vanillaFocus + CranePan) : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
-		Focus = Vector3.Lerp(Focus, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		// Gameplay pose under the editor too: the one of the mode the editor returns to.
+		bool panView = crane || (editing && CraneCarry);
+		bool centred = !panView && Centred(buildMode ? CameraMode.Build : CameraMode.Normal);
+		Vector3 wanted = panView ? (vanillaFocus + CranePan) : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
+		UpdateFocus(dt, wanted, player, panView ? 2 : (centred ? 1 : 0));
 		float gameDistance = Mathf.Clamp(t * Zoom, MinDistance, (Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
 		Vector3 gamePos = Focus - forward * gameDistance;
-		bool gameNeeded = LotFitActive || centred || (crane && CranePan.sqrMagnitude > 0.0025f) || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		bool gameNeeded = LotFitActive || centred || (panView && CranePan.sqrMagnitude > 0.0025f) || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
 		// Editor pose: straight down from above the lot, screen-up = the gameplay view direction.
-		EditBlend = PointerMath.Damp(EditBlend, editing ? 1f : 0f, 7f, dt);
-		if (Mathf.Abs(EditBlend - (editing ? 1f : 0f)) < 0.002f)
-		{
-			EditBlend = editing ? 1f : 0f;
-		}
 		Vector3 flat = new Vector3(forward.x, 0f, forward.z);
 		flat = (flat.sqrMagnitude > 1e-6f) ? flat.normalized : Vector3.forward;
 		Quaternion topDown = Quaternion.LookRotation(Vector3.down, flat);
@@ -411,10 +729,17 @@ public sealed class PointerCamera : MonoBehaviour
 			UpdateEditBase(topDown, state.Lens.FieldOfView);
 			if (EditBaseValid)
 			{
+				if (EditCentrePending)
+				{
+					// New editor session: the editor's own centring (player or whole lot).
+					EditCentrePending = false;
+					ApplyEditCentre(quick: true, null);
+				}
 				EditInputTick(dt, topDown);
 			}
 		}
-		if (EditBlend > 0f && EditBaseValid)
+		UpdateEditBlend(dt, editing, editToggled, centred);
+		if (EditWeight > 0f && EditBaseValid)
 		{
 			EditHeightNow = PointerMath.Damp(EditHeightNow, EditHeight, 12f, dt);
 			float editGoal = Mathf.Clamp(EditBaseDistance * EditHeightNow, MinDistance, MaxEditDistance);
@@ -425,23 +750,33 @@ public sealed class PointerCamera : MonoBehaviour
 				EditDistanceNow = editGoal;
 				EditNowValid = true;
 			}
-			// Eased, so a growing lot or a pan never jumps.
+			// Eased, so a growing lot or a pan never jumps; a centring change (X, session start) takes 100 ms.
 			float k = PointerMath.Damp(0f, 1f, 12f, dt);
-			EditFocusNow = Vector3.Lerp(EditFocusNow, focusGoal, k);
+			if (EditFocusQuick.Active)
+			{
+				EditFocusNow = Vector3.Lerp(EditFocusFrom, focusGoal, EditFocusQuick.Step(dt));
+			}
+			else
+			{
+				EditFocusNow = Vector3.Lerp(EditFocusNow, focusGoal, k);
+			}
 			EditDistanceNow = Mathf.Lerp(EditDistanceNow, editGoal, k);
 			float editDistance = EditDistanceNow;
 			Vector3 editPos = EditFocusNow + Vector3.up * editDistance;
-			float b = Mathf.SmoothStep(0f, 1f, EditBlend);
+			float b = EditWeight;
 			pos = Vector3.Lerp(gamePos, editPos, b);
 			rot = Quaternion.Slerp(rotation, topDown, b);
 			distance = Mathf.Lerp(gameDistance, editDistance, b);
-			EditFramed = editing && EditBlend >= 1f;
+			EditFramed = editing && EditWeight >= 1f;
 			EditFitDistance = EditBaseDistance;
 		}
 		else
 		{
 			// No fit available (HUD or lot missing): stay on the gameplay pose.
 			EditBlend = 0f;
+			EditWeight = 0f;
+			EditQuick.Stop();
+			EditFocusQuick.Stop();
 		}
 		LensSettings lens = state.Lens;
 		float baseFar = GameBaseFar();
@@ -451,10 +786,14 @@ public sealed class PointerCamera : MonoBehaviour
 		// own far plane (in its lens; the game camera stays the live one).
 		float depth = RequiredDepth(from, rotation, lens.FieldOfView);
 		SetGameFar(depth > baseFar ? RequiredFar(depth, baseFar) : baseFar);
-		bool needed = gameNeeded || EditBlend > 0f;
+		bool needed = gameNeeded || EditWeight > 0f;
 		if (!needed)
 		{
 			Focus = vanillaFocus;
+			Follow = vanillaFocus;
+			FocusQuick.Stop();
+			// Same pose as the game camera (map-centred, zoom 1): the brain may cut.
+			HandBack = OwnCameraLive;
 			Deactivate();
 			LastFar = FarWritten > 0f ? FarWritten : baseFar;
 			return;
@@ -469,13 +808,151 @@ public sealed class PointerCamera : MonoBehaviour
 		{
 			GameStandby = Game.m_StandbyUpdate;
 			Game.m_StandbyUpdate = CinemachineVirtualCameraBase.StandbyUpdateMode.Always;
+			// Cut only when the own camera starts where the rendered camera was (a quick change: where it
+			// starts). Otherwise (lot fit switching on, a zoom kept from before) keep the game's blend.
+			Vector3 startPos = pos;
+			Quaternion startRot = rot;
+			if (QuickFrame == Time.frameCount)
+			{
+				Vector3 shownFocus = FocusQuick.Active ? (Follow + FocusOffset) : Focus;
+				startPos = shownFocus - forward * gameDistance;
+				startRot = rotation;
+			}
+			Camera main = Camera.main;
+			Vector3 renderedPos = main != null ? main.transform.position : from;
+			Quaternion renderedRot = main != null ? main.transform.rotation : rotation;
+			float jump = Vector3.Distance(startPos, renderedPos);
+			float turn = Quaternion.Angle(startRot, renderedRot);
+			CutIn = QuickTween.SeamlessCut(jump, turn, gameDistance);
+			LastStartJump = jump.ToString("0.00") + "m/" + turn.ToString("0.0") + "deg cut=" + CutIn;
 			Own.enabled = true;
+			HandBack = false;
 		}
 		LastFocus = pos + (rot * Vector3.forward) * distance;
 		LastDistance = distance;
 		LastPosition = pos;
 		LastRotation = rot;
 		LastFar = far;
+	}
+
+	/// <summary>
+	/// Gameplay focus. Steady state: <see cref="Follow"/> smooths towards the target exactly as before.
+	/// When the target changes kind (X, entering / leaving build mode, the day start leaving build mode)
+	/// or the player position jumps (chef / crane view swap), the view goes from where it is to the
+	/// follow point in <see cref="QuickTween.Seconds"/>, eased out; the follow point keeps following the
+	/// live player meanwhile, so the hand-over at the end is seamless.
+	/// </summary>
+	private void UpdateFocus(float dt, Vector3 wanted, Vector3 player, int source)
+	{
+		// Faster than any chef can walk in one frame: the position jumped (crane view -> chef view).
+		bool jump = source == 1 && FocusSource == 1 && FlatDistance(player, FocusPlayer) > JumpDistance + JumpSpeed * dt;
+		if (source != FocusSource || jump)
+		{
+			Vector3 shown = Focus;
+			Follow = wanted;
+			float w = FocusQuick.Weight;
+			if (jump && FocusQuick.Active && w < 0.9f)
+			{
+				// A change is running (e.g. the view swap right after the day start left build mode):
+				// aim it at the new position without restarting, so it still ends on time.
+				FocusOffset = (shown - Follow) / (1f - w);
+			}
+			else if (FlatDistance(shown, Follow) > 0.05f)
+			{
+				FocusOffset = shown - Follow;
+				FocusQuick.Start();
+				NoteQuick(LastXFrame == Time.frameCount ? "x" : (jump ? "jump" : "mode"), Time.unscaledTime - Mathf.Min(dt, QuickTween.MaxFirstStep));
+			}
+			else
+			{
+				FocusQuick.Stop();
+			}
+		}
+		FocusSource = source;
+		FocusPlayer = player;
+		Follow = Vector3.Lerp(Follow, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		// Shown = follow point + what is left of the offset it started with (eased out to zero).
+		Focus = Follow + FocusOffset * (1f - FocusQuick.Step(dt));
+	}
+
+	/// <summary>
+	/// Editor blend (0 gameplay pose, 1 top-down). Opening the editor with its centring on the player and
+	/// closing it back into a player-centred view take <see cref="QuickTween.Seconds"/> (the opening waits
+	/// for the editor's fit, normally a frame or two). Opening on the whole lot and closing into a
+	/// map-centred view keep the slow tilt.
+	/// </summary>
+	private void UpdateEditBlend(float dt, bool editing, bool toggled, bool returnCentred)
+	{
+		float goal = editing ? 1f : 0f;
+		if (toggled)
+		{
+			EditQuickPending = false;
+			if (editing ? Centred(CameraMode.Editor) : returnCentred)
+			{
+				if (editing)
+				{
+					EditQuickPending = true;
+				}
+				else
+				{
+					StartEditQuick("editor-close", dt);
+				}
+			}
+			else if (EditQuick.Active)
+			{
+				// A slow change takes over from where the quick one is.
+				EditQuick.Stop();
+				EditBlend = QuickTween.InverseSmoothStep(EditWeight);
+			}
+		}
+		if (EditQuickPending)
+		{
+			bool ready = EditBaseValid && !EditRefit && !EditCentrePending;
+			if (!editing)
+			{
+				EditQuickPending = false;
+			}
+			else if (ready || Time.unscaledTime - EditToggleTime > 0.5f)
+			{
+				EditQuickPending = false;
+				StartEditQuick("editor-open", dt);
+			}
+			else
+			{
+				// Hold the gameplay pose until the fit exists.
+				return;
+			}
+		}
+		if (EditQuick.Active)
+		{
+			EditWeight = Mathf.Lerp(EditWeightFrom, goal, EditQuick.Step(dt));
+			EditBlend = EditQuick.Active ? QuickTween.InverseSmoothStep(EditWeight) : goal;
+			if (!EditQuick.Active)
+			{
+				EditWeight = goal;
+			}
+			return;
+		}
+		EditBlend = PointerMath.Damp(EditBlend, goal, 7f, dt);
+		if (Mathf.Abs(EditBlend - goal) < 0.002f)
+		{
+			EditBlend = goal;
+		}
+		EditWeight = Mathf.SmoothStep(0f, 1f, EditBlend);
+	}
+
+	private void StartEditQuick(string reason, float dt)
+	{
+		if (Mathf.Abs(EditWeight - (reason == "editor-open" ? 1f : 0f)) < 0.01f)
+		{
+			return;
+		}
+		EditWeightFrom = EditWeight;
+		EditQuick.Start();
+		float start = Time.unscaledTime - Mathf.Min(dt, QuickTween.MaxFirstStep);
+		// Opening: the change starts once the editor's fit exists (the editor builds its panels first).
+		EditOpenDelay = Mathf.Max(0f, start - EditToggleTime);
+		NoteQuick(reason, start);
 	}
 
 	/// <summary>
@@ -652,6 +1129,60 @@ public sealed class PointerCamera : MonoBehaviour
 		CranePan = new Vector3(x, 0f, z);
 	}
 
+	/// <summary>
+	/// Build mode, player-centred: edge scrolling. Once the crane (for a keyboard player: the mouse)
+	/// is in the outer band of the screen (<see cref="CentreMath.CraneZone"/>), the view follows it,
+	/// faster the closer it is to the edge, at most at the WASD pan speed, clamped to the lot. Measured in
+	/// screen space (viewport of the camera's last pose), so the band is the same at every zoom and pitch.
+	/// </summary>
+	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane)
+	{
+		Camera main = Camera.main;
+		if (main == null)
+		{
+			return;
+		}
+		Vector3 forward = rotation * Vector3.forward;
+		Vector3 right = rotation * Vector3.right;
+		right.y = 0f;
+		forward.y = 0f;
+		if (right.sqrMagnitude < 1e-6f || forward.sqrMagnitude < 1e-6f)
+		{
+			return;
+		}
+		right.Normalize();
+		forward.Normalize();
+		Vector3 vp = main.WorldToViewportPoint(new Vector3(crane.x, 0f, crane.z));
+		if (vp.z <= 0f)
+		{
+			return;
+		}
+		(float sx, float sz) = CentreMath.FollowShift(vp.x * 2f - 1f, vp.y * 2f - 1f, Crane.CraneMath.PanSpeed(distance) * dt);
+		if (sx == 0f && sz == 0f)
+		{
+			return;
+		}
+		CraneFollowFrames++;
+		Vector3 pan = CranePan + right * sx + forward * sz;
+		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
+		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
+		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, pan.x, pan.z, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
+		CranePan = new Vector3(x, 0f, z);
+	}
+
+	/// <summary>An own player is in build mode (crane view; keyboard or gamepad, editor open or not).</summary>
+	private static bool OwnCraneActive()
+	{
+		try
+		{
+			return Crane.CraneClient.OwnCrane;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
 	private static bool CraneActive()
 	{
 		try
@@ -805,6 +1336,7 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		FocusValid = false;
 		LastDistance = 0f;
+		CutIn = false;
 	}
 
 	private bool FindGameCamera()

@@ -53,6 +53,14 @@ public class Main : IModInitializer
 		{
 			Debug.LogError("[FreeBuild] Build mode features failed to load: " + ex);
 		}
+		try
+		{
+			DayEnd.DayEndMode.Initialize();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError("[FreeBuild] Day end feature failed to load: " + ex);
+		}
 		SelfTest.Init();
 		Debug.Log("[FreeBuild] Loaded " + Version + ". F8 toggles the in-map layout editor.");
 	}

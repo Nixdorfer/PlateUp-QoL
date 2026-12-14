@@ -654,7 +654,7 @@ internal static class EditorUxSelfTest
 	/// </summary>
 	public static IEnumerator NormalFog(string prefix, PointerCamera cam, string shot)
 	{
-		bool centred = cam.PlayerCentred;
+		CentreSetting centred = Options.PointerOptions.GetCentre(CameraMode.Normal);
 		float zoom = cam.ZoomTarget;
 		Options.PointerOptions.TestZoom = true;
 		LayoutView view = LayoutViews.FindRestaurant();
@@ -716,7 +716,7 @@ internal static class EditorUxSelfTest
 		SelfTest.Check(prefix + "-max-zoom-back-rendered", rendered, pixels);
 		yield return SelfTest.Shot(shot + "-" + prefix.Replace('.', '-') + "-max-zoom");
 		cam.SetZoomTarget(zoom);
-		cam.PlayerCentred = centred;
+		Options.PointerOptions.SetCentre(CameraMode.Normal, centred);
 		Options.PointerOptions.TestZoom = null;
 		yield return Wait(2f);
 	}

@@ -69,6 +69,9 @@ public static class SelfTest
 	/// <summary><c>--freebuild-swap-selftest</c>: offline checks + the item swap phase (restaurant, night).</summary>
 	public static bool SwapOnly { get; private set; }
 
+	/// <summary><c>--freebuild-dayend-selftest</c>: offline checks + the day-end phase (plays three short days).</summary>
+	public static bool DayEndOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
@@ -77,7 +80,8 @@ public static class SelfTest
 		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
 		bool menu = args.Contains(MenuArgument);
 		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !swap)
+		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd)
 		{
 			return;
 		}
@@ -86,10 +90,14 @@ public static class SelfTest
 		SoftcoreOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
 		SwapOnly = swap && !full && !pointer && !softcore && !menu;
+		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : ""));
+		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
+		// player's saved values; the persistence check writes the real option once and puts it back.
+		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -912,6 +920,7 @@ public class SelfTestRunner : MonoBehaviour
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
 		ItemSwap.ItemSwapSelfTest.PureChecks();
+		DayEnd.DayEndSelfTest.PureChecks();
 		Pointer.PointerSelfTest pointerTest = new Pointer.PointerSelfTest();
 		if (SelfTest.MenuOnly)
 		{
@@ -933,6 +942,12 @@ public class SelfTestRunner : MonoBehaviour
 			yield return Crane.CraneSelfTest.EnsureCharacter();
 			yield return pointerTest.Run();
 			yield return new Collision.CollisionSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
+		}
+		if (SelfTest.DayEndOnly)
+		{
+			yield return DayEnd.DayEndSelfTest.Run();
 			SelfTest.Finish();
 			yield break;
 		}
@@ -1246,6 +1261,12 @@ public class SelfTestRunner : MonoBehaviour
 		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
 		yield return new ItemSwap.ItemSwapSelfTest().Run();
+		yield return Crane.CraneSelfTest.QuickTransitions();
+		// Plays three short days, ends at night (preparation).
+		yield return DayEnd.DayEndSelfTest.Run();
+		// Last: ends with a real day start from build mode.
+		yield return Crane.CraneSelfTest.CameraModes();
+		Crane.CraneSelfTest.QuickDayStartCheck();
 		SelfTest.Finish();
 	}
 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using PreferenceSystem;
+using RestaurantFreeBuild.CameraControl;
 using RestaurantFreeBuild.Collision;
 using RestaurantFreeBuild.Pointer;
 using UnityEngine;
@@ -68,6 +69,70 @@ public static class PointerOptions
 	/// <summary>Facing value chosen with C this session (used only when PreferenceSystem is missing).</summary>
 	private static bool? SessionFacing;
 
+	/// <summary>Centring per camera mode chosen this session (used only when PreferenceSystem is missing).</summary>
+	private static readonly Dictionary<CameraMode, CentreSetting> SessionCentre = new Dictionary<CameraMode, CentreSetting>();
+
+	/// <summary>
+	/// Self-test: in-memory centring settings (null = the stored preferences). While set, reads and
+	/// writes of <see cref="GetCentre"/> / <see cref="SetCentre"/> never touch the saved file.
+	/// </summary>
+	public static Dictionary<CameraMode, CentreSetting> TestCentre;
+
+	/// <summary>Saved centring of one camera mode (Auto / Map / Player).</summary>
+	public static CentreSetting GetCentre(CameraMode mode)
+	{
+		if (TestCentre != null)
+		{
+			return TestCentre.TryGetValue(mode, out CentreSetting t) ? t : CentreMath.Default(mode);
+		}
+		CentreSetting fallback = SessionCentre.TryGetValue(mode, out CentreSetting s) ? s : CentreMath.Default(mode);
+		return CentreMath.FromStored(GetInt(CentreMath.Key(mode), (int)fallback), mode);
+	}
+
+	/// <summary>
+	/// Stores the centring of one camera mode (X or the menu): saved by PreferenceSystem like a menu
+	/// change, so it survives day changes, build mode and restarts. Without PreferenceSystem it lasts
+	/// for this session.
+	/// </summary>
+	public static void SetCentre(CameraMode mode, CentreSetting value)
+	{
+		if (TestCentre != null)
+		{
+			TestCentre[mode] = value;
+			return;
+		}
+		SessionCentre[mode] = value;
+		if (!Available)
+		{
+			return;
+		}
+		try
+		{
+			Backend.SetInt(CentreMath.Key(mode), (int)value);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Could not store camera centring " + mode + ": " + ex.Message);
+		}
+	}
+
+	/// <summary>Self-test: the value PreferenceSystem holds for a centring key (null when missing).</summary>
+	public static int? StoredCentre(CameraMode mode)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.GetInt(CentreMath.Key(mode), int.MinValue) is int v && v != int.MinValue ? v : (int?)null;
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
 	public static bool FacingPointer => TestFacing ?? GetBool(KeyFacing, SessionFacing ?? DefaultFacing);
 
 	public static bool CentredCameraFeature => TestCentred ?? GetBool(KeyCentred, DefaultCentred);
@@ -87,6 +152,23 @@ public static class PointerOptions
 
 	/// <summary>Default a toggle is registered with in PreferenceSystem (self-test).</summary>
 	public static bool RegisteredDefault(string key) => Backend.RegisteredDefault(key);
+
+	/// <summary>Default PreferenceSystem actually holds for a registered option (self-test), or null (missing / not registered).</summary>
+	public static object PreferenceSystemDefault(string key)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.DefaultOf(key);
+		}
+		catch
+		{
+			return null;
+		}
+	}
 
 	/// <summary>Writes a boolean option by key (saved by PreferenceSystem; no-op when it is missing).</summary>
 	public static void SetOption(string key, bool value)
@@ -460,6 +542,9 @@ public static class PointerOptions
 					OnCollisionOption(key, v);
 				});
 				break;
+			case OptionKind.Centre:
+				Manager.AddOption(key, (int)CentreMath.Default(ModeOf(key)), new int[3] { 0, 1, 2 }, CentreStrings(lang));
+				break;
 			}
 			Record(list, index, item);
 		}
@@ -502,6 +587,34 @@ public static class PointerOptions
 			Manager?.Set(key, value);
 		}
 
+		public static void SetInt(string key, int value)
+		{
+			Manager?.Set(key, value);
+		}
+
+		private static CameraMode ModeOf(string key)
+		{
+			foreach (CameraMode mode in CentreMath.Modes)
+			{
+				if (CentreMath.Key(mode) == key)
+				{
+					return mode;
+				}
+			}
+			return CameraMode.Normal;
+		}
+
+		/// <summary>Values of a centring option: Auto / Map / Player (stored 0 / 1 / 2).</summary>
+		private static string[] CentreStrings(PointerL10n.Lang lang)
+		{
+			string[] strings = new string[OptionLayout.CentreValueKeys.Length];
+			for (int i = 0; i < strings.Length; i++)
+			{
+				strings[i] = PointerL10n.T(OptionLayout.CentreValueKeys[i], lang);
+			}
+			return strings;
+		}
+
 		public static int GetInt(string key, int fallback)
 		{
 			if (Manager == null)
@@ -524,6 +637,7 @@ public static class PointerOptions
 				KeyWalkThrough => DefaultWalkThrough,
 				OptionLayout.KeyItemSwap => ItemSwap.ItemSwapRules.DefaultOn,
 				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
+				DayEnd.DayEndRules.Key => DayEnd.DayEndRules.Default,
 				_ when Array.IndexOf(CollisionMath.OptionKeys, key) >= 0 => true,
 				_ => false,
 			};
@@ -609,6 +723,9 @@ public static class PointerOptions
 				case OptionKind.Arm:
 					ReplaceStrings(data, ArmStrings(lang));
 					break;
+				case OptionKind.Centre:
+					ReplaceStrings(data, CentreStrings(lang));
+					break;
 				}
 			}
 		}
@@ -668,9 +785,10 @@ public static class PointerOptions
 			{
 				r.SavedError = ex.GetType().Name + ": " + ex.Message;
 			}
-			foreach (string key in OptionLayout.LegacyKeys)
+			foreach (string key in OptionLayout.AllKeys())
 			{
-				r.Current[key] = key == KeyArm ? GetInt(key, int.MinValue).ToString() : (Manager != null && Manager.TryGet<bool>(key, out bool b) ? b.ToString() : null);
+				bool isInt = key == KeyArm || Array.IndexOf(OptionLayout.CentreKeys, key) >= 0;
+				r.Current[key] = isInt ? (Manager != null && Manager.TryGet<int>(key, out int n) ? n.ToString() : null) : (Manager != null && Manager.TryGet<bool>(key, out bool b) ? b.ToString() : null);
 			}
 			return r;
 		}

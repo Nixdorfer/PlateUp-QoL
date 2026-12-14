@@ -102,6 +102,9 @@ internal sealed class ItemSwapSelfTest
 
 	private int NextSpot;
 
+	/// <summary>Appliances the cases spawned; removed again at the end (later phases need the floor free).</summary>
+	private readonly List<Entity> Spawned = new List<Entity>();
+
 	private static void Check(string name, bool ok, string detail = "") => SelfTest.Check("itemswap." + name, ok, detail);
 
 	private static void Info(string text) => SelfTest.Line("INFO itemswap " + text);
@@ -166,6 +169,18 @@ internal sealed class ItemSwapSelfTest
 		finally
 		{
 			ForceItemsMode = false;
+			int removed = 0;
+			foreach (Entity e in Spawned)
+			{
+				if (Em.Exists(e))
+				{
+					// Same as vanilla DestroyAppliancesAtNight; the night item cleanup below takes their items.
+					Em.DestroyEntity(e);
+					removed++;
+				}
+			}
+			Spawned.Clear();
+			Info("removed " + removed + " test appliances");
 			if (nightCleanup != null)
 			{
 				nightCleanup.Enabled = cleanupWasOn;
@@ -308,6 +323,7 @@ internal sealed class ItemSwapSelfTest
 			ID = gdo.ID
 		});
 		Em.SetComponentData(s.Appliance, new CPosition(new Vector3(s.Spot.x, 0f, s.Spot.y)));
+		Spawned.Add(s.Appliance);
 		float until = Time.realtimeSinceStartup + 3f;
 		while (Time.realtimeSinceStartup < until && !(Em.Exists(s.Appliance) && Em.HasComponent<CAppliance>(s.Appliance)))
 		{

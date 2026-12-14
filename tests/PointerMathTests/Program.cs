@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RestaurantFreeBuild.CameraControl;
 using RestaurantFreeBuild.Pointer;
 
@@ -159,9 +160,10 @@ internal static class Program
 			rows[m.Groups[1].Value] = new[] { m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Value };
 		}
 		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
-		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.LegacyKeys);
+		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.AllKeys());
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
-		Check("options: 12 options, 4 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 12 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 6 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 4);
+		Check("options: 16 options (11 old + 3 camera centring + day end + item swap), 5 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 16 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 7 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 5);
+		Check("options: day end on its own page, default on", RestaurantFreeBuild.Options.OptionLayout.Page("dayflow")?.Items[0].Key == RestaurantFreeBuild.DayEnd.DayEndRules.Key && RestaurantFreeBuild.DayEnd.DayEndRules.Default && RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.DayEnd.DayEndRules.Key) == "dayEnd");
 		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 13 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
 		bool texts = true;
 		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)
@@ -182,7 +184,7 @@ internal static class Program
 			// Worst original-mod line: all three groups (players, customers, doors).
 			string originals = string.Join(zh ? "\u3001" : ", ", new[] { t("collPlayers"), t("collCustomers"), t("collDoors") });
 			Func<string, string> shown = key => key == "collOriginal" ? RestaurantFreeBuild.Options.OptionLayout.OriginalsText(t(key), originals) : t(key);
-			Func<RestaurantFreeBuild.Options.OptionItem, IEnumerable<string>> values = item => item.Kind == RestaurantFreeBuild.Options.OptionKind.Arm ? new[] { "1 " + t("tile"), "10 " + t("tiles") } : new[] { t("on"), t("off") };
+			Func<RestaurantFreeBuild.Options.OptionItem, IEnumerable<string>> values = item => item.Kind == RestaurantFreeBuild.Options.OptionKind.Arm ? new[] { "1 " + t("tile"), "10 " + t("tiles") } : item.Kind == RestaurantFreeBuild.Options.OptionKind.Centre ? RestaurantFreeBuild.Options.OptionLayout.CentreValueKeys.Select(t) : new[] { t("on"), t("off") };
 			List<string> problems = RestaurantFreeBuild.Options.OptionLayout.Problems(shown, values, originalsShown: true);
 			Check("options: pages fit, labels / values / info lines short [" + langs[c] + "] " + string.Join("; ", problems), problems.Count == 0);
 		}
@@ -276,6 +278,18 @@ internal static class Program
 	// Build mode (vanilla crane): ids on the channel, pan clamping, ready-after-build-mode queue, keyboard registry, nightly auto entry.
 	private static void CraneTests()
 	{
+		foreach (string f in RestaurantFreeBuild.CameraControl.CentreMath.SelfCheck())
+		{
+			Check("camera centring: " + f, false);
+		}
+		Check("camera centring: pure checks (all)", RestaurantFreeBuild.CameraControl.CentreMath.SelfCheck().Count == 0);
+		foreach (string f in QuickTween.SelfCheck())
+		{
+			Check("quick centring change: " + f, false);
+		}
+		Check("quick centring change: 100 ms ease-out (all)", QuickTween.SelfCheck().Count == 0 && QuickTween.Seconds == 0.1f);
+		Check("camera centring: option keys = CentreMath keys", RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Normal) == RestaurantFreeBuild.Options.OptionLayout.KeyCentrePlay && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Editor) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreEditor);
+		Check("camera centring: labels = menu labels", RestaurantFreeBuild.CameraControl.CentreMath.LabelKey(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild));
 		List<string> fails = RestaurantFreeBuild.Crane.CraneMath.SelfCheck();
 		foreach (string f in fails)
 		{

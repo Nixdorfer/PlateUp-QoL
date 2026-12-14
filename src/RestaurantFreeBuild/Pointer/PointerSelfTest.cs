@@ -135,6 +135,8 @@ public sealed class PointerSelfTest
 		SelfTest.Check("integration.camera-size-from-buildinginfo", BuildingInfo.Valid && size == new Vector2Int(BuildingInfo.IndoorWidth, BuildingInfo.IndoorHeight), "provider=" + size + " indoor=" + BuildingInfo.IndoorWidth + "x" + BuildingInfo.IndoorHeight + " lot=" + BuildingInfo.Width + "x" + BuildingInfo.Height);
 		PointerOptions.TestCentred = true;
 		PointerOptions.TestZoom = true;
+		// Normal play on Auto: the building size decides (earlier phases may have stored Map / Player).
+		PointerOptions.SetCentre(CameraMode.Normal, CentreSetting.Auto);
 		Func<Vector2Int> provider = PointerCamera.BuildingSizeProvider;
 		PointerCamera.BuildingSizeProvider = () => new Vector2Int(20, 10);
 		cam.ReevaluateSize();
@@ -896,7 +898,8 @@ public sealed class PointerSelfTest
 			}
 			Vector2Int a = new Vector2Int(Mathf.RoundToInt(wall.Tile1.x), Mathf.RoundToInt(wall.Tile1.y));
 			Vector2Int b = new Vector2Int(Mathf.RoundToInt(wall.Tile2.x), Mathf.RoundToInt(wall.Tile2.y));
-			if (interior.Contains(a) && interior.Contains(b) && Free(tiles, a) && Free(tiles, b) && PointerMath.Chebyshev(a.x, a.y, b.x, b.y) == 1)
+			// Not across a door / opening: the game itself lets the chef pass there (random layouts put doors in interior walls).
+			if (interior.Contains(a) && interior.Contains(b) && Free(tiles, a) && Free(tiles, b) && PointerMath.Chebyshev(a.x, a.y, b.x, b.y) == 1 && !PointerReach.VanillaCanReach(tiles, a.x, a.y, b.x, b.y))
 			{
 				from = a;
 				to = b;

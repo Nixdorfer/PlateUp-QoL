@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RestaurantFreeBuild.Collision;
+using RestaurantFreeBuild.DayEnd;
 using RestaurantFreeBuild.Softcore;
 
 namespace RestaurantFreeBuild.Options;
@@ -21,7 +22,9 @@ public enum OptionKind
 	/// <summary>"Original mod detected" line (only when one is loaded).</summary>
 	Originals,
 	/// <summary>Button opening a sub-page (page id).</summary>
-	Page
+	Page,
+	/// <summary>Camera centring of one camera mode: Auto / Map / Player (preference key, int 0-2).</summary>
+	Centre
 }
 
 public readonly struct OptionItem
@@ -36,7 +39,7 @@ public readonly struct OptionItem
 		Key = key;
 	}
 
-	public bool IsOption => Kind == OptionKind.Toggle || Kind == OptionKind.Arm || Kind == OptionKind.Collision;
+	public bool IsOption => Kind == OptionKind.Toggle || Kind == OptionKind.Arm || Kind == OptionKind.Collision || Kind == OptionKind.Centre;
 
 	public override string ToString() => Kind + ":" + Key;
 }
@@ -80,6 +83,16 @@ public static class OptionLayout
 	public const string KeyWalkThrough = "pointerWalkThroughWalls";
 
 	public const string KeyItemSwap = ItemSwap.ItemSwapRules.OptionKey;
+
+	/// <summary>Centring of normal play / build mode / the F8 editor (each saved on its own; see CameraControl.CentreMath).</summary>
+	public const string KeyCentrePlay = "cameraCentrePlay";
+
+	public const string KeyCentreBuild = "cameraCentreBuild";
+
+	public const string KeyCentreEditor = "cameraCentreEditor";
+
+	/// <summary>Text keys ("ptr.&lt;key&gt;") of the centring values, in stored order (0 Auto, 1 Map, 2 Player).</summary>
+	public static readonly string[] CentreValueKeys = new string[3] { "centreAuto", "centreMap", "centrePlayer" };
 
 	/// <summary>
 	/// Elements a page may hold, Back button included. The old single page showed about 22 rows
@@ -131,7 +144,9 @@ public static class OptionLayout
 
 	private static OptionItem T(string key) => new OptionItem(OptionKind.Toggle, key);
 
-	public static readonly OptionPage[] Pages = new OptionPage[4]
+	private static OptionItem C(string key) => new OptionItem(OptionKind.Centre, key);
+
+	public static readonly OptionPage[] Pages = new OptionPage[5]
 	{
 		new OptionPage
 		{
@@ -153,10 +168,14 @@ public static class OptionLayout
 		{
 			Id = "camera",
 			ButtonKey = "camTitle",
-			Items = new OptionItem[3]
+			Items = new OptionItem[7]
 			{
 				T(KeyCentred),
 				I("centredInfo"),
+				C(KeyCentrePlay),
+				C(KeyCentreBuild),
+				C(KeyCentreEditor),
+				I("centreInfo"),
 				T(KeyZoom)
 			}
 		},
@@ -175,6 +194,17 @@ public static class OptionLayout
 				T(SoftcoreRules.Key),
 				I("softcoreInfo"),
 				I("softcoreInfo2")
+			}
+		},
+		new OptionPage
+		{
+			Id = "dayflow",
+			ButtonKey = "dayFlow",
+			Items = new OptionItem[3]
+			{
+				T(DayEndRules.Key),
+				I("dayEndInfo"),
+				I("dayEndInfo2")
 			}
 		}
 	};
@@ -266,7 +296,11 @@ public static class OptionLayout
 			KeyObstacles => "obstacles",
 			KeyWalkThrough => "walk",
 			KeyItemSwap => "swap",
+			KeyCentrePlay => "centrePlay",
+			KeyCentreBuild => "centreBuild",
+			KeyCentreEditor => "centreEditor",
 			SoftcoreRules.Key => "softcore",
+			DayEndRules.Key => "dayEnd",
 			"collisionPlayers" => "collPlayers",
 			"collisionCustomers" => "collCustomers",
 			"collisionDoors" => "collDoors",
@@ -438,5 +472,21 @@ public static class OptionLayout
 		KeyFacing, KeyArm, KeyObstacles, KeyWalkThrough, KeyCentred, KeyZoom, SoftcoreRules.Key,
 		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding", KeyItemSwap
 	};
+
+	/// <summary>Options added after the split into pages (camera centring per mode, round 11).</summary>
+	public static readonly string[] CentreKeys = new string[3] { KeyCentrePlay, KeyCentreBuild, KeyCentreEditor };
+
+	/// <summary>Options added after the camera centring (round 12: manual day end on the page "Day flow").</summary>
+	public static readonly string[] DayFlowKeys = new string[1] { DayEndRules.Key };
+
+	/// <summary>Every saved option key the menu must hold: the legacy ones plus the newer ones.</summary>
+	public static string[] AllKeys()
+	{
+		string[] all = new string[LegacyKeys.Length + CentreKeys.Length + DayFlowKeys.Length];
+		LegacyKeys.CopyTo(all, 0);
+		CentreKeys.CopyTo(all, LegacyKeys.Length);
+		DayFlowKeys.CopyTo(all, LegacyKeys.Length + CentreKeys.Length);
+		return all;
+	}
 
 }
