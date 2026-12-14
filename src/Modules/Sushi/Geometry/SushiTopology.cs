@@ -199,8 +199,11 @@ public readonly struct SushiLoopPoint
 /// </summary>
 public sealed class SushiLoop
 {
-	/// <summary>Default carrier spacing: one slot per tile length.</summary>
-	public const float DefaultSlotSpacing = 1f;
+	/// <summary>
+	/// Carrier slots per piece (U5: one food per tile lane, e.g. 8 tiles out + 8 back = at most 16). The count follows
+	/// the pieces, not the arc length, so corner radii never add or lose capacity.
+	/// </summary>
+	public const int SlotsPerPiece = 1;
 
 	public readonly List<SushiPiece> Pieces;
 
@@ -289,14 +292,12 @@ public sealed class SushiLoop
 	/// <summary>The piece under a loop distance.</summary>
 	public SushiPiece PieceAt(float distance) => Pieces[Locate(distance).Index];
 
-	public int SlotCount(float spacing = DefaultSlotSpacing)
-	{
-		if (spacing <= 0f)
-		{
-			spacing = DefaultSlotSpacing;
-		}
-		return Math.Max(1, (int)Math.Round(Length / spacing));
-	}
+	/// <summary>
+	/// Number of carriers on the loop: <see cref="SlotsPerPiece" /> per piece (one per tile lane). They stay equally
+	/// spaced along the arc (spacing = Length / SlotCount), so on a loop whose corners are shorter or longer than a
+	/// tile a single piece can briefly hold 0 or 2 carriers while the total never exceeds the piece count.
+	/// </summary>
+	public int SlotCount() => Math.Max(1, Pieces.Count * SlotsPerPiece);
 
 	/// <summary>Loop distance of slot <paramref name="slot" /> when the loop has moved by <paramref name="phase" />.</summary>
 	public float SlotDistance(int slot, int slotCount, float phase) => Wrap(phase + slot * (Length / Math.Max(1, slotCount)));

@@ -83,16 +83,45 @@ public sealed class SushiRuleOptions
 	public static SushiRuleOptions Default => new SushiRuleOptions();
 }
 
-/// <summary>Build prices per tile length of new or re-speeded belt. Removing is free and refunds nothing.</summary>
+/// <summary>
+/// Belt prices per tile (per piece, whatever its shape: a corner costs the same as a straight). A new piece costs the
+/// price of its speed; re-speeding costs or refunds the difference (U5: upgrade a whole loop to fast, downgrade back
+/// = full refund of the upgrade). Removing is free and refunds nothing (design Q6).
+/// </summary>
 public sealed class SushiPrices
 {
 	public int Slow = 10;
 
 	public int Fast = 20;
 
+	/// <summary>Fast to slow gives back the price difference (U5: downgrade = full refund).</summary>
+	public bool RefundDowngrade = true;
+
+	/// <summary>Removing a piece gives back its price (design Q6: off).</summary>
+	public bool RefundRemoval = false;
+
 	public int PerTile(SushiSpeed s) => s == SushiSpeed.Fast ? Fast : Slow;
 
 	public static SushiPrices Default => new SushiPrices();
+}
+
+/// <summary>Result of <see cref="SushiRules.Quote" />: coins to take and coins to give back (both >= 0).</summary>
+public readonly struct SushiQuote
+{
+	public readonly int Charge;
+
+	public readonly int Refund;
+
+	public SushiQuote(int charge, int refund)
+	{
+		Charge = charge;
+		Refund = refund;
+	}
+
+	/// <summary>Signed balance: &gt; 0 = the player pays, &lt; 0 = the player gets coins back.</summary>
+	public int Net => Charge - Refund;
+
+	public override string ToString() => Refund == 0 ? Charge.ToString(System.Globalization.CultureInfo.InvariantCulture) : "+" + Charge.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/-" + Refund.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 public sealed class SushiValidation
@@ -319,22 +348,52 @@ public static class SushiRules
 	}
 
 	/// <summary>
-	/// Price of going from <paramref name="before" /> to <paramref name="after" />: every piece of the new layout that
-	/// is not already there with the same shape and speed costs its arc length times the tile price of its speed.
-	/// Removing is free. Rounded up to whole coins.
+	/// Price of going from <paramref name="before" /> to <paramref name="after" />, per piece (= per tile lane): a piece
+	/// whose shape is new costs the tile price of its speed; a piece that only changed speed costs the difference when
+	/// faster and refunds it when slower (<see cref="SushiPrices.RefundDowngrade" />); a removed piece refunds its price
+	/// only with <see cref="SushiPrices.RefundRemoval" />. Unchanged pieces are free.
 	/// </summary>
-	public static int Quote(SushiTrack before, SushiTrack after, SushiPrices prices = null)
+	public static SushiQuote Quote(SushiTrack before, SushiTrack after, SushiPrices prices = null)
 	{
 		prices = prices ?? SushiPrices.Default;
-		double total = 0.0;
-		HashSet<SushiPiece> old = new HashSet<SushiPiece>(before?.Pieces ?? new List<SushiPiece>());
-		foreach (SushiPiece p in after.Pieces)
+		int charge = 0;
+		int refund = 0;
+		// shape (speed normalised to slow) -> old speed
+		Dictionary<SushiPiece, SushiSpeed> old = new Dictionary<SushiPiece, SushiSpeed>();
+		foreach (SushiPiece p in before?.Pieces ?? new List<SushiPiece>())
 		{
-			if (!old.Contains(p))
+			old[p.WithSpeed(SushiSpeed.Slow)] = p.Speed;
+		}
+		HashSet<SushiPiece> kept = new HashSet<SushiPiece>();
+		foreach (SushiPiece p in after?.Pieces ?? new List<SushiPiece>())
+		{
+			SushiPiece shape = p.WithSpeed(SushiSpeed.Slow);
+			if (!old.TryGetValue(shape, out SushiSpeed was))
 			{
-				total += p.Length * (double)prices.PerTile(p.Speed);
+				charge += prices.PerTile(p.Speed);
+				continue;
+			}
+			kept.Add(shape);
+			int diff = prices.PerTile(p.Speed) - prices.PerTile(was);
+			if (diff > 0)
+			{
+				charge += diff;
+			}
+			else if (diff < 0 && prices.RefundDowngrade)
+			{
+				refund -= diff;
 			}
 		}
-		return (int)Math.Ceiling(total - 1e-6);
+		if (prices.RefundRemoval)
+		{
+			foreach (KeyValuePair<SushiPiece, SushiSpeed> kv in old)
+			{
+				if (!kept.Contains(kv.Key))
+				{
+					refund += prices.PerTile(kv.Value);
+				}
+			}
+		}
+		return new SushiQuote(charge, refund);
 	}
 }

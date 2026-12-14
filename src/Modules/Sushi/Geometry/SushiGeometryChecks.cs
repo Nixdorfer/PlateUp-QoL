@@ -195,7 +195,12 @@ public static class SushiGeometryChecks
 		check("loop.locate", loop.Locate(loop.Starts[3] + 0.01f).Index == 3 && Near(loop.Locate(loop.Starts[3] + 0.01f).Offset, 0.01f) && loop.Locate(0f).Index == 0, "");
 		int slots = loop.SlotCount();
 		int inTiles = cw.Tiles.Sum(t => loop.SlotsIn(t, slots, 0.37f).Count());
-		check("loop.slots", slots == 6 && inTiles == slots && Near(loop.SlotDistance(1, slots, 0f) - loop.SlotDistance(0, slots, 0f), loop.Length / slots), "slots " + slots + " in tiles " + inTiles);
+		check("loop.slots", slots == 8 && slots == loop.Pieces.Count && inTiles == slots && Near(loop.SlotDistance(1, slots, 0f) - loop.SlotDistance(0, slots, 0f), loop.Length / slots), "slots " + slots + " in tiles " + inTiles);
+		// U5: one food per tile lane whatever the corners: 8 out + 8 back = 16, inner or outer corners alike
+		int longOuter = SushiTopology.Build(SushiDraft.Rectangle(0, 0, 7, 1, clockwise: false, SushiSide.Right)).Loops[0].SlotCount();
+		int longInner = SushiTopology.Build(SushiDraft.Rectangle(0, 0, 7, 1, clockwise: true, SushiSide.Right)).Loops[0].SlotCount();
+		int tinyInner = SushiTopology.Build(SushiDraft.Rectangle(0, 0, 1, 1, clockwise: true, SushiSide.Right)).Loops[0].SlotCount();
+		check("loop.slots-per-tile", longOuter == 16 && longInner == 16 && tinyInner == 4, longOuter + " / " + longInner + " / " + tinyInner);
 		float proj = loop.Project(loop.Sample(2.2f).Position, out float d2);
 		check("loop.project", Near(proj, 2.2f, 1e-3f) && d2 < 1e-6f, proj + " " + d2);
 		// the same loop built in another order has the same anchor and distances
@@ -313,19 +318,30 @@ public static class SushiGeometryChecks
 
 	private static void Pricing(Action<string, bool, string> check)
 	{
+		// 3x3 ring: 8 pieces (4 straights + 4 inner corners), priced per tile lane, not by arc length
 		SushiTrack cw = SushiDraft.Rectangle(0, 0, 2, 2, clockwise: true, SushiSide.Right);
-		int full = SushiRules.Quote(new SushiTrack(), cw);
-		int expected = (int)Math.Ceiling((4.0 + Math.PI / 2.0) * 10.0 - 1e-6);
-		check("price.new-loop", full == expected, full + " expected " + expected);
-		check("price.unchanged-free", SushiRules.Quote(cw, cw.Clone()) == 0 && SushiRules.Quote(null, new SushiTrack()) == 0, "");
+		SushiQuote full = SushiRules.Quote(new SushiTrack(), cw);
+		check("price.new-loop", full.Charge == 80 && full.Refund == 0 && full.Net == 80, full.ToString());
+		SushiTrack ccw = SushiDraft.Rectangle(0, 0, 2, 2, clockwise: false, SushiSide.Right);
+		SushiTrack tiny = SushiDraft.Rectangle(0, 0, 1, 1, clockwise: true, SushiSide.Right);
+		check("price.per-tile", SushiRules.Quote(null, ccw).Net == 80 && SushiRules.Quote(null, tiny).Net == 40, SushiRules.Quote(null, ccw) + " / " + SushiRules.Quote(null, tiny));
+		check("price.unchanged-free", SushiRules.Quote(cw, cw.Clone()).Net == 0 && SushiRules.Quote(cw, cw.Clone()).Charge == 0 && SushiRules.Quote(null, new SushiTrack()).Net == 0, "");
 		SushiTrack smaller = cw.Clone();
 		smaller.RemoveTile(new SushiTile(1, 0));
-		check("price.remove-free", SushiRules.Quote(cw, smaller) == 0, "");
+		SushiQuote removed = SushiRules.Quote(cw, smaller);
+		check("price.remove-free", removed.Charge == 0 && removed.Refund == 0, removed.ToString());
+		check("price.remove-refund-switch", SushiRules.Quote(cw, smaller, new SushiPrices { RefundRemoval = true }).Refund == 10, SushiRules.Quote(cw, smaller, new SushiPrices { RefundRemoval = true }).ToString());
 		SushiTrack fast = new SushiTrack(cw.Pieces.Select(p => p.WithSpeed(SushiSpeed.Fast)));
-		check("price.respeed-fast", SushiRules.Quote(cw, fast) == (int)Math.Ceiling((4.0 + Math.PI / 2.0) * 20.0 - 1e-6), SushiRules.Quote(cw, fast).ToString());
+		SushiQuote up = SushiRules.Quote(cw, fast);
+		check("price.respeed-fast", up.Charge == 80 && up.Refund == 0, up.ToString());
+		check("price.new-fast-loop", SushiRules.Quote(null, fast).Net == 160, SushiRules.Quote(null, fast).ToString());
+		// U5: downgrading a whole loop gives the upgrade back in full
+		SushiQuote down = SushiRules.Quote(fast, cw);
+		check("price.respeed-slow-refund", down.Charge == 0 && down.Refund == 80 && down.Net == -80 && up.Net + down.Net == 0, down.ToString());
+		check("price.respeed-slow-switch", SushiRules.Quote(fast, cw, new SushiPrices { RefundDowngrade = false }).Net == 0, "");
 		SushiTrack plusOne = cw.Clone();
 		plusOne.Add(SushiPiece.Straight(9, 9, SushiDir.N, SushiSide.Left));
-		check("price.only-new-pieces", SushiRules.Quote(cw, plusOne) == 10 && SushiRules.Quote(cw, plusOne, new SushiPrices { Slow = 7 }) == 7, "");
+		check("price.only-new-pieces", SushiRules.Quote(cw, plusOne).Net == 10 && SushiRules.Quote(cw, plusOne, new SushiPrices { Slow = 7 }).Net == 7, "");
 	}
 
 	private static void SiteRules(Action<string, bool, string> check)

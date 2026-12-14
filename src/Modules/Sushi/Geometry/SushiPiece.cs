@@ -2,7 +2,8 @@ using System;
 
 namespace PlateUpQoL.Sushi.Geometry;
 
-/// <summary>Belt speed of a piece: slow (blue, customers and players take from it) or fast (yellow).</summary>
+/// <summary>Belt speed of a piece: slow (blue) or fast (yellow). Only the speed differs: players, customers and grabbers
+/// may take from either (U5 removed "take only from the slow belt").</summary>
 public enum SushiSpeed : byte
 {
 	Slow = 0,
