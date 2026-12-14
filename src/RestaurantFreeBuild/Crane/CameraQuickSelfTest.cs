@@ -346,6 +346,12 @@ internal static partial class CraneSelfTest
 	/// <summary>Walks the chef (real WASD) until it stands at least <paramref name="distance"/> from the map-centred focus.</summary>
 	private static IEnumerator WalkAway(PointerCamera cam, float distance)
 	{
+		return WalkAway(() => cam.VanillaFocus, distance);
+	}
+
+	/// <summary>Walks the chef (real WASD) until it stands at least <paramref name="distance"/> from <paramref name="from"/>.</summary>
+	private static IEnumerator WalkAway(System.Func<Vector3> from, float distance)
+	{
 		Key[] keys = new Key[4] { Key.D, Key.A, Key.S, Key.W };
 		int k = 0;
 		for (int i = 0; i < 16 && k < keys.Length; i++)
@@ -354,7 +360,7 @@ internal static partial class CraneSelfTest
 			{
 				yield break;
 			}
-			float d = FlatDistance(LocalPlayers.Position(view), cam.VanillaFocus);
+			float d = FlatDistance(LocalPlayers.Position(view), from());
 			if (d >= distance)
 			{
 				yield break;
@@ -362,7 +368,7 @@ internal static partial class CraneSelfTest
 			yield return Keys(WalkHold, keys[k]);
 			yield return Wait(0.2f);
 			LocalPlayer(out view, out _);
-			if (view == null || FlatDistance(LocalPlayers.Position(view), cam.VanillaFocus) <= d + 0.05f)
+			if (view == null || FlatDistance(LocalPlayers.Position(view), from()) <= d + 0.05f)
 			{
 				// Not getting farther (wall or towards the middle): try the next direction.
 				k++;
@@ -528,6 +534,17 @@ internal static partial class CraneSelfTest
 		yield return WaitCrane(id, crane: false, 3f);
 		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
 		yield return Wait(0.5f);
+		// The editor's building-centred view frames the whole lot: X there only measures a move when the
+		// chef is not standing near the lot centre (leaving build mode put it where the crane was, which
+		// can be right there).
+		if (BuildingInfo.Valid)
+		{
+			Vector3 lotCentre = BuildingInfo.LotWorldBounds.center;
+			yield return WalkAway(() => lotCentre, 1.5f);
+			LocalPlayer(out view, out id);
+			SelfTest.Line("INFO quick: chef " + (view != null ? FlatDistance(LocalPlayers.Position(view), lotCentre).ToString("0.00") : "-") + " m from the lot centre before F8");
+			yield return Wait(0.5f);
+		}
 		// 5. F8 with the editor on the player: top-down view over the chef.
 		n = w.Records.Count;
 		w.NextLabel = "editor-open-player";
