@@ -25,6 +25,7 @@ public class Main : BaseMod
 		ModuleRegistry.PostActivate(this, mod);
 		Core.Settings.Runtime.QolSettingsBindings.Install();
 		Core.UI.QolUiHost.Ensure();
+		Core.Models.QolModelAssetsSelfTest.StartIfRequested();
 	}
 
 	protected override void OnInitialise()
