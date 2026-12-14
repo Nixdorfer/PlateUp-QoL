@@ -139,6 +139,264 @@ public static class FreeBuyRules
 	{
 		return (int)Math.Ceiling((double)((float)purchaseCost * multiplier));
 	}
+
+	// ---------------------------------------------------------------- batch 3 (WP08): renovation shop, desk half price
+
+	/// <summary>The renovation night (vanilla CreateShopRequests: <c>day &gt; 0 &amp;&amp; day % 5 == 0</c>).</summary>
+	public static bool IsRenovationNight(int day)
+	{
+		return day > 0 && day % 5 == 0;
+	}
+
+	/// <summary>
+	/// What the CreateShopRequests prefix does with the night's first frame (day &gt;= 1, not restarted / loaded):
+	/// <list type="bullet">
+	/// <item>renovation night with the renovation shop on: skip the whole roll (no letters, no wallpaper / floor rolls
+	/// inside), any night shop mode;</item>
+	/// <item>free purchase: skip the roll; on a renovation night without the renovation shop the 6 wallpaper / floor rolls
+	/// stay (the earlier behaviour);</item>
+	/// <item>otherwise the vanilla roll.</item>
+	/// </list>
+	/// </summary>
+	public static RollDecision Roll(NightShopMode mode, int day, bool renovationShop)
+	{
+		if (day < 1)
+		{
+			return RollDecision.Vanilla;
+		}
+		if (renovationShop && IsRenovationNight(day))
+		{
+			return RollDecision.Skip;
+		}
+		if (mode == NightShopMode.FreePurchase)
+		{
+			return IsRenovationNight(day) ? RollDecision.SkipKeepDecorRolls : RollDecision.Skip;
+		}
+		return RollDecision.Vanilla;
+	}
+
+	/// <summary>The shop window opens tonight (a session replaces the roll): free purchase, or the renovation shop's night.</summary>
+	public static bool ShopOpens(NightShopMode mode, int day, bool renovationShop)
+	{
+		return day >= 1 && (mode == NightShopMode.FreePurchase || (renovationShop && IsRenovationNight(day)));
+	}
+
+	/// <summary>Kind of tonight's session.</summary>
+	public static FreeBuyKind KindOf(int day, bool renovationShop)
+	{
+		return (renovationShop && IsRenovationNight(day)) ? FreeBuyKind.Renovation : FreeBuyKind.Normal;
+	}
+
+	/// <summary>
+	/// The catalog test of one option for a session kind. Renovation: the vanilla renovation roll's requests (Decoration,
+	/// SpecialEvent). Normal with the renovation shop on: staples + default tags, nothing with the Decoration bit (the
+	/// decorations moved to the renovation shop). Normal without the renovation shop: the full night roll (the earlier
+	/// catalog, decorations every night).
+	/// </summary>
+	public static bool CanOffer(ShopOptionFacts option, FreeBuyKind kind, bool renovationShop)
+	{
+		if (option.IsRemoved || option.SellAsUpgrade || option.Appliance == 0)
+		{
+			return false;
+		}
+		if (kind == FreeBuyKind.Renovation)
+		{
+			return MatchesRequest(option, TagDecoration) || MatchesRequest(option, TagSpecialEvent);
+		}
+		if (!renovationShop)
+		{
+			return NightRollCanOffer(option);
+		}
+		if ((option.Tags & TagDecoration) != 0)
+		{
+			return false;
+		}
+		return MatchesRequest(option, TagBasic) || MatchesRequest(option, TagDefault);
+	}
+
+	/// <summary><see cref="Catalog(IEnumerable{ShopOptionFacts}, Func{int, bool}, Func{int, bool})" /> for a session kind.</summary>
+	public static List<int> Catalog(IEnumerable<ShopOptionFacts> options, FreeBuyKind kind, bool renovationShop, Func<int, bool> inPool, Func<int, bool> allowed = null)
+	{
+		List<int> result = new List<int>();
+		HashSet<int> seen = new HashSet<int>();
+		foreach (ShopOptionFacts option in options ?? Enumerable.Empty<ShopOptionFacts>())
+		{
+			if (CanOffer(option, kind, renovationShop) && (inPool == null || inPool(option.Appliance)) && (allowed == null || allowed(option.Appliance)) && seen.Add(option.Appliance))
+			{
+				result.Add(option.Appliance);
+			}
+		}
+		return result;
+	}
+
+	/// <summary>
+	/// The picker hides pure cosmetics ("cosmetic"); the night shop allowed them because the roll offered them on
+	/// decoration nights. With the renovation shop on, a normal night no longer sells them.
+	/// </summary>
+	public static bool AllowsHiddenReason(string reason, FreeBuyKind kind, bool renovationShop)
+	{
+		if (reason == null)
+		{
+			return true;
+		}
+		return reason == "cosmetic" && (kind == FreeBuyKind.Renovation || !renovationShop);
+	}
+
+	/// <summary>Price of a wallpaper / floor roll when they are not free: PriceTier.DecoCheap (30) with tonight's discounts.</summary>
+	public const int DecorBasePrice = 30;
+
+	public static int DecorPrice(bool free, float multiplier)
+	{
+		return free ? 0 : LetterPrice(DecorBasePrice, multiplier);
+	}
+
+	/// <summary>
+	/// Paid wallpaper / floor rolls (renovation shop with "free" off) are charged from the restaurant's coins when they
+	/// arrive: the rolls in cart order while the coins last. Returns the indexes (into <paramref name="prices" />) that
+	/// are delivered; <paramref name="spent" /> = their total.
+	/// </summary>
+	public static List<int> AffordableDecors(IList<int> prices, int money, out int spent)
+	{
+		List<int> result = new List<int>();
+		spent = 0;
+		int left = Math.Max(0, money);
+		for (int i = 0; i < (prices?.Count ?? 0); i++)
+		{
+			int price = Math.Max(0, prices[i]);
+			if (price <= left)
+			{
+				left -= price;
+				spent += price;
+				result.Add(i);
+			}
+		}
+		return result;
+	}
+
+	/// <summary>
+	/// The blueprint desk's night letter is half price when tonight's roll is replaced by the shop window (free purchase,
+	/// or the renovation shop's night) and the host's setting is on.
+	/// </summary>
+	public static bool DeskHalfPriceApplies(bool settingOn, NightShopMode mode, int day, bool renovationShop)
+	{
+		return settingOn && ShopOpens(mode, day, renovationShop);
+	}
+
+	/// <summary>Letters the desk's grant makes in HandleNewShop: 1, plus one per CBlueprintGrantDuplicator when it can be duplicated.</summary>
+	public static int DeskLetterCount(bool canBeDuplicated, int duplicators)
+	{
+		return canBeDuplicated ? 1 + Math.Max(0, duplicators) : 1;
+	}
+}
+
+/// <summary>What the night's first frame does with the vanilla roll (<see cref="FreeBuyRules.Roll" />).</summary>
+public enum RollDecision
+{
+	Vanilla = 0,
+	Skip = 1,
+	/// <summary>Skip the blueprints, keep the 6 wallpaper / floor rolls inside (free purchase without the renovation shop).</summary>
+	SkipKeepDecorRolls = 2
+}
+
+/// <summary>The night shop session's kind (FreeBuyState.Kind).</summary>
+public enum FreeBuyKind
+{
+	Normal = 0,
+	/// <summary>The renovation night (day % 5 == 0): wallpapers, floors and decoration furniture.</summary>
+	Renovation = 1
+}
+
+/// <summary>
+/// The blueprint desk letters of one HandleNewShop update: appliance id → letters still to halve. HandleNewShop runs the
+/// CGrantsExtraBlueprint loop (desks included) before any shop request, so the first letters of a desk's appliance in
+/// that update are the desk's; letters of the same appliance are identical, so which copy is halved does not matter.
+/// Pure (verified offline).
+/// </summary>
+public sealed class DeskHalfPriceLedger
+{
+	private readonly Dictionary<int, int> _left = new Dictionary<int, int>();
+
+	public int Pending => _left.Values.Sum();
+
+	public void Add(int appliance, int letters)
+	{
+		if (appliance == 0 || letters <= 0)
+		{
+			return;
+		}
+		_left[appliance] = (_left.TryGetValue(appliance, out var n) ? n : 0) + letters;
+	}
+
+	/// <summary>A letter of <paramref name="appliance" /> is being created: true (and one less to halve) when it is a desk's.</summary>
+	public bool Take(int appliance)
+	{
+		if (!_left.TryGetValue(appliance, out var n) || n <= 0)
+		{
+			return false;
+		}
+		if (n == 1)
+		{
+			_left.Remove(appliance);
+		}
+		else
+		{
+			_left[appliance] = n - 1;
+		}
+		return true;
+	}
+
+	/// <summary>The letter's price multiplier at half price (the letter = ceil(price × multiplier), random prices included).</summary>
+	public static float Halve(float multiplier)
+	{
+		return multiplier * 0.5f;
+	}
+}
+
+/// <summary>
+/// The night shop's right column under the cart (user batch 3 C1): who is not ready, the restaurant's coins, what the
+/// cart's blueprints cost (red when more than the coins). Pure; <c>t</c> translates the English texts (FreeBuyText.T).
+/// </summary>
+public static class FreeBuyPanel
+{
+	public const string NotReadyText = "Not ready: {0}";
+
+	public const string MoneyText = "Coins: {0}";
+
+	public const string CostText = "Blueprint cost: {0}";
+
+	public const string CostRandomText = "Blueprint cost: {0} (random prices tonight)";
+
+	/// <summary>The coins as "$N" ("$0" too: a price of 0 reads "Free", coins do not).</summary>
+	public static string CoinsText(int coins)
+	{
+		return "$" + coins.ToString(System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	/// <summary>Names of the present machines that are neither ready nor lost ("–" when none).</summary>
+	public static string NotReadyNames(FreeBuyState state, Func<int, string> name)
+	{
+		List<string> names = (state?.NotReady ?? new List<int>()).Select((int m) => name(m)).ToList();
+		return names.Count > 0 ? string.Join(", ", names.ToArray()) : "–";
+	}
+
+	/// <summary>The cart costs more than the coins (shown red). Unknown coins (&lt; 0) never.</summary>
+	public static bool OverBudget(FreeBuyState state)
+	{
+		return state != null && state.Money >= 0 && state.TotalPrice > state.Money;
+	}
+
+	/// <summary>The three lines: not ready, coins ("?" when unknown), cost. <paramref name="coinsText" /> formats the coins (null: "$N").</summary>
+	public static string[] Lines(FreeBuyState state, Func<int, string> name, Func<string, string> t, Func<int, string> price, Func<int, string> coinsText = null)
+	{
+		string coins = (state == null || state.Money < 0) ? "?" : (coinsText ?? CoinsText)(state.Money);
+		string cost = price(state?.TotalPrice ?? 0);
+		return new string[3]
+		{
+			string.Format(t(NotReadyText), NotReadyNames(state, name)),
+			string.Format(t(MoneyText), coins),
+			string.Format(t((state != null && state.RandomPrices) ? CostRandomText : CostText), cost)
+		};
+	}
 }
 
 /// <summary>

@@ -101,6 +101,11 @@ public static class PickerCategories
 			return L10n.T("Other Decorations");
 		case "Beautify":
 			return L10n.T("Beautify");
+		case "Wallpaper":
+			// Night shop only (renovation shop, batch 3 E1).
+			return L10n.T("Wallpapers");
+		case "Floor":
+			return L10n.T("Floors");
 		}
 		if (key.StartsWith("Series:"))
 		{

@@ -71,6 +71,7 @@ public static partial class QolText
 		AddCardsTexts();
 		AddPickerTexts();
 		AddShopTexts();
+		AddShopBatch3();
 	}
 
 	/// <summary>

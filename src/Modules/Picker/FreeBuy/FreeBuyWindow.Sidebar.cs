@@ -71,6 +71,9 @@ public partial class FreeBuyWindow
 		{
 			AddSideItem(category.Key, width);
 		}
+		// Renovation shop (batch 3 E1): wallpapers and floors (hidden while empty, i.e. on every other night).
+		AddSideItem(FreeBuyShop.WallpaperCategory, width);
+		AddSideItem(FreeBuyShop.FloorCategory, width);
 	}
 
 	private void AddSideItem(string key, float width)
@@ -277,7 +280,16 @@ public partial class FreeBuyWindow
 	internal static List<DetailRow> HoverRows(FreeBuyItem item, bool randomPrices)
 	{
 		List<DetailRow> rows;
-		if (item.Entry != null)
+		if (item.Decor != null)
+		{
+			// A wallpaper / floor roll (renovation shop): name and what it covers.
+			rows = new List<DetailRow>
+			{
+				DetailRow.Of(DetailKind.Title, item.Name),
+				DetailRow.Of(DetailKind.Description, L10n.T((item.Decor.Type == LayoutMaterialType.Floor) ? "Floor covering for a whole room." : "Wallpaper for a whole room."))
+			};
+		}
+		else if (item.Entry != null)
 		{
 			rows = ApplianceDetails.GetRows(item.Entry, originalPrice: false).Where((DetailRow r) => r.Kind != DetailKind.Price).ToList();
 		}
