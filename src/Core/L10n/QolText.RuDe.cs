@@ -151,7 +151,7 @@ public static partial class QolText
 		R("set.builder.editor.layer.draft.compare", "Сравнение", "Vergleich");
 		R("set.builder.editor.layer.draft.draft", "Черновик", "Entwurf");
 		R("set.builder.editor.backups.keep", "Резервных копий", "Layout-Backups");
-		R("set.builder.editor.backups.keep.info", "Сколько новых копий хранить в FreeBuildBackups.\n0 = без копий.", "Neueste Backups in FreeBuildBackups.\n0 = keine Backups.");
+		R("set.builder.editor.backups.keep.info", "Сколько новых копий хранить в FreeBuildBackups.\n0 = хранить все.", "Neueste Backups in FreeBuildBackups.\n0 = alle behalten.");
 		R("set.builder.buildMode.enabled", "Улучшенный режим стройки", "Baumodus-Änderungen");
 		R("set.builder.buildMode.enabled.info", "Выкл = как в оригинале (удерживать L,\nулучшение штаба, экскаватор).", "Aus = Original-Baumodus (L halten,\nHQ-Upgrade, Bagger).");
 		R("set.builder.buildMode.autoEnter", "Подготовка в режиме стройки", "Vorbereitung im Baumodus starten");

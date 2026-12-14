@@ -196,7 +196,7 @@ Every player can build (F8), spawn (F6), edit cards (F7) and desks (F5); the hos
 | Settings / 设置 | `%USERPROFILE%\AppData\LocalLow\It's Happening\PlateUp\PlateUpQoL\settings.json` (F1 → General → Maintenance → Open settings folder / 打开设置文件夹) |
 | Picker / Cards data (favourites, loadout, card lists) / 收藏、开局配置、卡片表 | `picker.json`, `cards.json` in the same folder / 同一文件夹 |
 | Desks (priority, choices) / 桌子（优先级、指定结果） | Sidecar `PlateUpQoL\desks\restaurant-*.json` (beside the save, never inside it; last 3 days kept) / 附属文件（在存档之外，不写进存档；保留最近 3 天） |
-| Layout backups / 布局备份 | `...\PlateUp\FreeBuildBackups\*.layout` (newest N, F1) / 保留最新 N 份 |
+| Layout backups / 布局备份 | `...\PlateUp\FreeBuildBackups\*.layout` (all kept by default; F1 can limit to the newest N) / 默认全部保留，可在 F1 限制为最新 N 份 |
 
 QoL writes **nothing of its own into save files**: its components are not persisted, so a save still loads without the mod. What the game saves anyway (walls, rooms, appliances, active cards) is vanilla data. The Cards whitelist pack keeps the old mod's ID so old whitelist saves keep working.
 QoL **不往存档里写任何自有数据**：自有组件不进存档，卸载 mod 后存档仍可读取。游戏本来就会保存的内容（墙体、房间、家具、本局卡片）都是原版数据。Cards 白名单卡包沿用旧 mod 的 ID，旧白名单存档照常可用。

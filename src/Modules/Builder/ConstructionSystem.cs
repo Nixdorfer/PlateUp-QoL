@@ -460,15 +460,11 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	/// <summary>
 	/// Layout backup before every applied change (FreeBuildBackups/*.layout), keeping the newest N files
-	/// (F1 → Builder → Layout editor → backups kept; 0 = no backups).
+	/// (F1 → Builder → Layout editor → backups kept; 0 = keep all, never delete).
 	/// </summary>
 	private static void WriteBackup(LayoutBlueprint before)
 	{
-		int keep = global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BackupsKeep?.Value ?? 50;
-		if (keep <= 0)
-		{
-			return;
-		}
+		int keep = global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.BackupsKeep?.Value ?? 0;
 		try
 		{
 			string dir = Path.Combine(Application.persistentDataPath, "FreeBuildBackups");
@@ -476,7 +472,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			File.WriteAllBytes(Path.Combine(dir, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".layout"), new SerialisedLayoutBlueprint(before).Data);
 			string[] files = Directory.GetFiles(dir, "*.layout");
 			Array.Sort(files, StringComparer.Ordinal);
-			for (int i = 0; i < files.Length - keep; i++)
+			for (int i = 0; keep > 0 && i < files.Length - keep; i++)
 			{
 				File.Delete(files[i]);
 			}

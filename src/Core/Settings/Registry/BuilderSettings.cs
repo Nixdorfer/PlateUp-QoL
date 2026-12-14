@@ -90,7 +90,7 @@ public static class BuilderSettings
 	/// <summary>EditMode.DraftView (PP FreeBuild.Layer.Draft 0/1/2).</summary>
 	public static ChoiceSetting LayerDraft;
 
-	/// <summary>NEW: ConstructionSystem writes FreeBuildBackups/*.layout on every apply and never cleans up; keep the newest N (0 = no backups).</summary>
+	/// <summary>NEW: ConstructionSystem writes FreeBuildBackups/*.layout on every apply and never cleans up; keep the newest N (0 = keep all, never delete; default).</summary>
 	public static IntSetting BackupsKeep;
 
 
@@ -140,7 +140,7 @@ public static class BuilderSettings
 		LayerFurniture = Def.Choice("builder.editor.layer.furniture", "ghost", new[] { "hidden", "ghost", "normal" }, "builder/editor", Local, "builder.editor.enabled", "PP:FreeBuild.Layer.Furniture(int)");
 		LayerRooms = Def.Bool("builder.editor.layer.rooms", true, "builder/editor", Local, "builder.editor.enabled", "PP:FreeBuild.Layer.Rooms(int)");
 		LayerDraft = Def.Choice("builder.editor.layer.draft", "compare", new[] { "original", "compare", "draft" }, "builder/editor", Local, "builder.editor.enabled", "PP:FreeBuild.Layer.Draft(int)");
-		BackupsKeep = Def.Int("builder.editor.backups.keep", 50, 0, 500, "builder/editor", Host, "builder.editor.enabled", step: 10);
+		BackupsKeep = Def.Int("builder.editor.backups.keep", 0, 0, 500, "builder/editor", Host, "builder.editor.enabled", step: 10);
 
 		BuildModeAutoEnter = Def.Bool("builder.buildMode.autoEnter", true, "builder/buildMode", Host);
 		BuildModeTab = Def.Bool("builder.buildMode.tabToggle", true, "builder/buildMode", Local);

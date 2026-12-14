@@ -89,7 +89,7 @@ public static partial class QolText
 		C("builder.editor.layer.draft", "compare", "Compare", "对比");
 		C("builder.editor.layer.draft", "draft", "Draft", "草稿");
 		S("builder.editor.backups.keep", "Layout backups kept", "布局备份保留份数");
-		I("builder.editor.backups.keep", "Newest backups kept in FreeBuildBackups.\n0 = no backups.", "FreeBuildBackups 中保留最新的份数。\n0 = 不备份。");
+		I("builder.editor.backups.keep", "Newest backups kept in FreeBuildBackups.\n0 = keep all.", "FreeBuildBackups 中保留最新的份数。\n0 = 全部保留。");
 		S("builder.buildMode.enabled", "Build mode changes", "建造模式增强");
 		I("builder.buildMode.enabled", "Off = vanilla build mode (hold L,\nHQ upgrade, excavator).", "关闭 = 原版建造模式（长按 L、\n总部升级、挖掘机）。");
 		S("builder.buildMode.autoEnter", "Start preparation in build mode", "准备阶段默认进入建造模式");
