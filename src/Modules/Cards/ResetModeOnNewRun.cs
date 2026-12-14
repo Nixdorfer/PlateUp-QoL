@@ -1,8 +1,9 @@
 using Kitchen;
+using KitchenMods;
 
 namespace PlateUpQoL.Cards;
 
-internal class ResetModeOnNewRun : RestaurantInitialisationSystem
+internal class ResetModeOnNewRun : RestaurantInitialisationSystem, IModSystem
 {
 	protected override void OnUpdate()
 	{

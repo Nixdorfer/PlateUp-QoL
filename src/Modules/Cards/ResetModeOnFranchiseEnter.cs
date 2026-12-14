@@ -1,8 +1,9 @@
 using Kitchen;
+using KitchenMods;
 
 namespace PlateUpQoL.Cards;
 
-internal class ResetModeOnFranchiseEnter : FranchiseFirstFrameSystem
+internal class ResetModeOnFranchiseEnter : FranchiseFirstFrameSystem, IModSystem
 {
 	protected override void OnUpdate()
 	{

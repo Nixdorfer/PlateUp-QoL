@@ -913,7 +913,7 @@ internal sealed class SelfTest : MonoBehaviour
 			foreach (Dish dish in dishes)
 			{
 				List<EssentialsPlanner.Delivery> plan = CardsManagerController.TestPlan(dish, emptyKitchen: true);
-				Assert(plan != null, "no restaurant context");
+				Assert(plan != null, "no restaurant context: " + CardsManagerController.TestContextInfo());
 				bool hasProcessAppliance = dish.RequiredProcesses != null && dish.RequiredProcesses.Any((Process p) => p != null && p.BasicEnablingAppliance != null);
 				bool hasIngredients = dish.MinimumIngredients != null && dish.MinimumIngredients.Any((Item i) => i != null);
 				if (hasProcessAppliance)

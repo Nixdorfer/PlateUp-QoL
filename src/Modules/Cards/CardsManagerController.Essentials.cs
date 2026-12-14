@@ -463,6 +463,23 @@ public partial class CardsManagerController
 	// ----- self-test access (host, in a restaurant) -----
 
 	/// <summary>Plan for a card against the current kitchen, or null when there is no restaurant.</summary>
+	/// <summary>Self-test: why the controller has no restaurant context (null controller, scene, host, markers).</summary>
+	internal static string TestContextInfo()
+	{
+		CardsManagerController c = ActiveController;
+		if (c == null)
+		{
+			return "controller=null worlds=" + string.Join("|", World.All.Count);
+		}
+		if (!c.World.IsCreated)
+		{
+			return "controller world disposed";
+		}
+		string layout = c.GetEntityQuery(typeof(SLayout)).CalculateEntityCount().ToString();
+		string pars = c.GetEntityQuery(typeof(SKitchenParameters)).CalculateEntityCount().ToString();
+		return "world=" + c.World.Name + " enabled=" + c.Enabled + " scene=" + GameInfo.CurrentScene + " host=" + NetworkHelper.IsHost() + " gameplay=" + c.Has<SGameplayMarker>() + " transition=" + c.Has<SPerformSceneTransition>() + " SLayout=" + layout + " SKitchenParameters=" + pars + " gate=" + global::PlateUpQoL.Core.QolGate.Cards;
+	}
+
 	internal static List<EssentialsPlanner.Delivery> TestPlan(Unlock unlock, bool emptyKitchen)
 	{
 		if (ActiveController == null || !ActiveController.World.IsCreated || !ActiveController.BindRestaurantContext())
