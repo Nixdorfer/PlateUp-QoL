@@ -253,7 +253,7 @@ public static class CraneFeature
 			}
 			return true;
 		}
-		CraneClient.MarkCrane(player_id);
+		CraneClient.MarkCrane(player_id, __instance);
 		// The editor / channel / Tab tick normally runs from PlayerView.Update; this keeps it alive
 		// even if a crane view is not a PlayerView (EditMode.Tick runs once per frame).
 		EditMode.Tick();
@@ -928,15 +928,71 @@ public static class CraneClient
 	/// <summary>Keyboard + mouse player ids of every game instance (host push <see cref="CraneFeature.TopicKeyboard"/>).</summary>
 	public static readonly KeyboardRegistry RemoteKeyboard = new KeyboardRegistry();
 
-	public static void MarkCrane(int playerId)
+	/// <summary>The own crane component of each marked player (to tell "paused" from "no longer a crane").</summary>
+	private static readonly Dictionary<int, PlayerCraneMovementComponent> CraneComps = new Dictionary<int, PlayerCraneMovementComponent>();
+
+	private static AccessTools.FieldRef<PlayerCraneMovementComponent, bool> PausedRef;
+
+	private static bool PausedRefTried;
+
+	/// <summary>Crane marks kept alive by a paused game (self-test).</summary>
+	public static int PauseHolds;
+
+	public static void MarkCrane(int playerId, PlayerCraneMovementComponent comp = null)
 	{
 		CraneFrames[playerId] = Time.frameCount;
+		if (comp != null)
+		{
+			CraneComps[playerId] = comp;
+		}
 	}
 
-	/// <summary>The own player was updated as a crane in the last few frames.</summary>
+	/// <summary>
+	/// Marked in the last few frames, or still the same crane view while the game is paused: vanilla
+	/// PlayerView.Update skips UpdateMovement (the only place cranes are marked) while paused, so
+	/// without this build mode would look like normal play behind the pause menu (camera centring of
+	/// the wrong mode, WASD pan reset).
+	/// </summary>
+	private static bool Alive(int playerId, int frame)
+	{
+		if (Time.frameCount - frame <= 5)
+		{
+			return true;
+		}
+		if (!CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp) || comp == null || !comp.isActiveAndEnabled)
+		{
+			return false;
+		}
+		if (!PausedRefTried)
+		{
+			PausedRefTried = true;
+			try
+			{
+				PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
+			}
+		}
+		try
+		{
+			if (PausedRef != null && PausedRef(comp))
+			{
+				PauseHolds++;
+				return true;
+			}
+		}
+		catch
+		{
+		}
+		return false;
+	}
+
+	/// <summary>The own player was updated as a crane in the last few frames (or is a crane in a paused game).</summary>
 	public static bool IsLocalCrane(int playerId)
 	{
-		return CraneFrames.TryGetValue(playerId, out int f) && Time.frameCount - f <= 5;
+		return CraneFrames.TryGetValue(playerId, out int f) && Alive(playerId, f);
 	}
 
 	public static bool SpeedrunMode
@@ -971,7 +1027,7 @@ public static class CraneClient
 		{
 			foreach (KeyValuePair<int, int> kv in CraneFrames)
 			{
-				if (Time.frameCount - kv.Value <= 5)
+				if (Alive(kv.Key, kv.Value))
 				{
 					return true;
 				}
@@ -987,7 +1043,7 @@ public static class CraneClient
 		{
 			foreach (KeyValuePair<int, int> kv in CraneFrames)
 			{
-				if (Time.frameCount - kv.Value <= 5 && MouseDrives(kv.Key))
+				if (Alive(kv.Key, kv.Value) && MouseDrives(kv.Key))
 				{
 					return true;
 				}
@@ -1009,7 +1065,7 @@ public static class CraneClient
 		}
 		foreach (KeyValuePair<int, int> kv in CraneFrames)
 		{
-			if (Time.frameCount - kv.Value <= 5 && LocalPointer.IsKeyboard(kv.Key) && !ids.Contains(kv.Key))
+			if (Alive(kv.Key, kv.Value) && LocalPointer.IsKeyboard(kv.Key) && !ids.Contains(kv.Key))
 			{
 				ids.Add(kv.Key);
 			}

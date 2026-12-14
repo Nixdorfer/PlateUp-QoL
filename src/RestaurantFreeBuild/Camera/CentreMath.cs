@@ -75,43 +75,47 @@ public static class CentreMath
 	}
 
 	/// <summary>
-	/// Build mode, player-centred: the crane may move freely inside the middle of the screen; once it
-	/// leaves it (offset beyond <paramref name="halfZone"/> along one screen axis) the view follows by
-	/// the excess, so a crane at the edge scrolls the map.
+	/// Build mode, player-centred: how far into the scroll band at the screen edge a crane at screen
+	/// coordinate <paramref name="n"/> (-1 = left / bottom edge, 0 = middle, 1 = right / top edge) is:
+	/// 0 inside the middle (|n| &lt;= <paramref name="zone"/>), rising to 1 (sign kept) at the edge.
 	/// </summary>
-	public static float DeadZoneShift(float offset, float halfZone)
+	public static float EdgeDepth(float n, float zone)
 	{
-		if (halfZone < 0f)
+		zone = Math.Max(0f, Math.Min(zone, 0.99f));
+		float a = Math.Abs(n);
+		if (a <= zone)
 		{
-			halfZone = 0f;
+			return 0f;
 		}
-		if (offset > halfZone)
-		{
-			return offset - halfZone;
-		}
-		if (offset < 0f - halfZone)
-		{
-			return offset + halfZone;
-		}
-		return 0f;
+		float d = Math.Min(1f, (a - zone) / (1f - zone));
+		return n < 0f ? 0f - d : d;
 	}
 
-	/// <summary>Part of the visible half-width / half-depth around the focus the crane may use before the view follows.</summary>
-	public const float CraneZone = 0.45f;
+	/// <summary>
+	/// Part of the screen (from the middle to each edge) the crane may use without scrolling: 0.85 =
+	/// only the outer 7.5 % of the screen on each side scrolls. A keyboard crane sits under the mouse and
+	/// stays there while the view moves, so its screen position does not change while the view follows:
+	/// the band must be a real edge band, or any pointer outside a small middle box keeps the map running.
+	/// </summary>
+	public const float CraneZone = 0.85f;
 
 	/// <summary>
-	/// Build mode, player-centred: how far the view moves this frame so the crane (offset
-	/// <paramref name="dx"/> along screen-right, <paramref name="dz"/> along screen-up on the floor)
-	/// gets back inside the middle zone (<paramref name="halfX"/> / <paramref name="halfZ"/> = visible
-	/// half extents). Never more than <paramref name="maxStep"/> per frame, so a crane at the edge of
-	/// the screen scrolls the map at the WASD pan speed instead of jumping.
+	/// Build mode, player-centred: how far the view moves this frame (along screen-right / screen-up on
+	/// the floor) for a crane at screen coordinates <paramref name="nx"/> / <paramref name="ny"/>
+	/// (-1..1, 0 = middle). Inside the middle zone nothing; in the edge band the speed rises with the
+	/// depth into the band up to <paramref name="maxStep"/> (the WASD pan step) at the very edge, never
+	/// more than <paramref name="maxStep"/> in total.
 	/// </summary>
-	public static (float x, float z) FollowShift(float dx, float dz, float halfX, float halfZ, float maxStep)
+	public static (float x, float z) FollowShift(float nx, float ny, float maxStep)
 	{
-		float sx = DeadZoneShift(dx, halfX * CraneZone);
-		float sz = DeadZoneShift(dz, halfZ * CraneZone);
+		if (maxStep <= 0f)
+		{
+			return (0f, 0f);
+		}
+		float sx = EdgeDepth(nx, CraneZone) * maxStep;
+		float sz = EdgeDepth(ny, CraneZone) * maxStep;
 		float len = (float)Math.Sqrt(sx * sx + sz * sz);
-		if (maxStep >= 0f && len > maxStep && len > 0f)
+		if (len > maxStep)
 		{
 			float k = maxStep / len;
 			sx *= k;
@@ -179,14 +183,17 @@ public static class CentreMath
 		Check("toggle from auto", Toggle(CentreSetting.Auto, true) == CentreSetting.Map && Toggle(CentreSetting.Auto, false) == CentreSetting.Player);
 		Check("toggle explicit", Toggle(CentreSetting.Map, true) == CentreSetting.Player && Toggle(CentreSetting.Player, false) == CentreSetting.Map);
 		Check("active mode", Active(true, true) == CameraMode.Editor && Active(false, true) == CameraMode.Build && Active(false, false) == CameraMode.Normal);
-		Check("dead zone", DeadZoneShift(0.3f, 0.5f) == 0f && Math.Abs(DeadZoneShift(0.8f, 0.5f) - 0.3f) < 1e-5f && Math.Abs(DeadZoneShift(-0.9f, 0.5f) + 0.4f) < 1e-5f && DeadZoneShift(1f, -1f) == 1f);
+		Check("edge depth", EdgeDepth(0.5f, 0.85f) == 0f && EdgeDepth(-0.85f, 0.85f) == 0f && Math.Abs(EdgeDepth(0.925f, 0.85f) - 0.5f) < 1e-4f && Math.Abs(EdgeDepth(-1f, 0.85f) + 1f) < 1e-5f && EdgeDepth(1.5f, 0.85f) == 1f && EdgeDepth(1f, -1f) == 1f);
 		Check("x guards", XAccepted(CameraMode.Normal, true, false, false) && !XAccepted(CameraMode.Normal, true, true, false) && XAccepted(CameraMode.Editor, true, true, false) && !XAccepted(CameraMode.Editor, true, true, true) && !XAccepted(CameraMode.Build, false, false, false) && !XAccepted(CameraMode.Build, true, true, false));
-		var inside = FollowShift(1f, -1f, 10f, 10f, 100f);
-		Check("follow: crane inside the zone keeps the view", inside.x == 0f && inside.z == 0f);
-		var edge = FollowShift(7f, 0f, 10f, 10f, 100f);
-		Check("follow: crane past the zone pulls the view by the excess", Math.Abs(edge.x - 2.5f) < 1e-4f && edge.z == 0f);
-		var capped = FollowShift(30f, -40f, 10f, 10f, 1f);
-		Check("follow: capped per frame, direction kept", Math.Abs(Math.Sqrt(capped.x * capped.x + capped.z * capped.z) - 1.0) < 1e-4 && capped.x > 0f && capped.z < 0f);
+		var inside = FollowShift(0.5f, -0.7f, 1f);
+		Check("follow: pointer in a normal working position (up to 85 % towards an edge) keeps the view", inside.x == 0f && inside.z == 0f && FollowShift(0.85f, 0.85f, 1f).x == 0f);
+		var edge = FollowShift(1f, 0f, 0.2f);
+		Check("follow: crane at the screen edge scrolls at the pan speed", Math.Abs(edge.x - 0.2f) < 1e-5f && edge.z == 0f);
+		var half = FollowShift(0f, -0.925f, 0.2f);
+		Check("follow: half way into the band = half speed", half.x == 0f && Math.Abs(half.z + 0.1f) < 1e-5f);
+		var capped = FollowShift(1f, -1f, 1f);
+		Check("follow: corner capped, direction kept", Math.Abs(Math.Sqrt(capped.x * capped.x + capped.z * capped.z) - 1.0) < 1e-4 && capped.x > 0f && capped.z < 0f);
+		Check("follow: no step without time", FollowShift(1f, 1f, 0f) == (0f, 0f));
 		Check("labels distinct", LabelKey(CameraMode.Normal) != LabelKey(CameraMode.Build) && LabelKey(CameraMode.Build) != LabelKey(CameraMode.Editor) && ValueKey(true) != ValueKey(false));
 		Check("keys distinct",Key(CameraMode.Normal) != Key(CameraMode.Build) && Key(CameraMode.Build) != Key(CameraMode.Editor) && Key(CameraMode.Normal) != Key(CameraMode.Editor));
 		// Independence: a toggle in one mode leaves the others alone (simulated store).

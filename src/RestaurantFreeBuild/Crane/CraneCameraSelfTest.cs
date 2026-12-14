@@ -141,6 +141,13 @@ internal static partial class CraneSelfTest
 		float followed = Vector3.Dot(cam.CraneFocus - focus0, right);
 		SelfTest.Check("cam.modes.build-player-centred-follows-crane", cam.CraneFollowFrames > follow0 && followed > 0.5f, "moved right=" + followed.ToString("0.00") + " frames=" + (cam.CraneFollowFrames - follow0));
 		yield return SelfTest.Shot("36-build-mode-player-centred");
+		// Pointer in a normal working position (well off the middle, not at the edge): the view stays put.
+		yield return MouseAt(new Vector2(Screen.width * 0.78f, Screen.height * 0.2f));
+		yield return Wait(0.8f);
+		int follow2 = cam.CraneFollowFrames;
+		Vector3 focus2 = cam.CraneFocus;
+		yield return Wait(1.2f);
+		SelfTest.Check("cam.modes.build-player-centred-stops-off-edge", cam.CraneFollowFrames == follow2 && FlatDistance(cam.CraneFocus, focus2) < 0.05f, "pointer at 78% / 20%: frames=" + (cam.CraneFollowFrames - follow2) + " moved=" + FlatDistance(cam.CraneFocus, focus2).ToString("0.00"));
 		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
 		yield return Wait(0.8f);
 		// X again: build mode back on the map, the view no longer follows.
@@ -186,7 +193,55 @@ internal static partial class CraneSelfTest
 		yield return WaitCrane(id, crane: true, 3f);
 		yield return Wait(0.8f);
 		SelfTest.Check("cam.modes.build-again", HostCrane(id) == true && cam.ActiveMode == CameraMode.Build, CamState(cam));
+		yield return PausedBuildMode(id, cam);
 		yield return DayStart(id, cam);
+	}
+
+	/// <summary>
+	/// Pause request in build mode (Esc). Vanilla never pauses at night (PreventPausesAtNight adds a
+	/// CGamePauseBlock), so normally nothing happens; if a pause does go through (another mod), vanilla
+	/// skips the crane's UpdateMovement and the crane mark is held by the pause state instead. Either way
+	/// build mode's setting and the WASD pan stay.
+	/// </summary>
+	private static IEnumerator PausedBuildMode(int id, PointerCamera cam)
+	{
+		EntityManager? em = PointerNet.GameWorld?.EntityManager;
+		if (em == null)
+		{
+			SelfTest.Line("INFO paused build mode check skipped: no game world");
+			yield break;
+		}
+		// A small WASD pan first, so a reset would show.
+		yield return Keys(0.4f, Key.D);
+		yield return Wait(0.5f);
+		Vector3 pan0 = cam.CranePan;
+		int holds0 = CraneClient.PauseHolds;
+		Entity pause = em.Value.CreateEntity(typeof(CGamePauseRequest));
+		bool paused = false;
+		bool modeKept = true;
+		try
+		{
+			float end = Time.realtimeSinceStartup + 1.5f;
+			while (Time.realtimeSinceStartup < end)
+			{
+				paused |= Time.timeScale == 0f;
+				if (cam.ActiveMode != CameraMode.Build || !cam.CranePanning || cam.ActiveCentred)
+				{
+					modeKept = false;
+				}
+				yield return null;
+			}
+		}
+		finally
+		{
+			if (em.Value.Exists(pause))
+			{
+				em.Value.DestroyEntity(pause);
+			}
+		}
+		SelfTest.Check("cam.modes.pause-request-keeps-build-setting", modeKept && cam.ActiveMode == CameraMode.Build && (!paused || CraneClient.PauseHolds > holds0) && FlatDistance(cam.CranePan, pan0) < 0.05f, "paused (vanilla: never at night)=" + paused + " kept=" + modeKept + " " + CamState(cam) + " holds=" + (CraneClient.PauseHolds - holds0) + " pan moved=" + FlatDistance(cam.CranePan, pan0).ToString("0.00"));
+		yield return Wait(1f);
+		SelfTest.Check("cam.modes.unpaused-still-build-mode", Time.timeScale > 0f && HostCrane(id) == true && cam.ActiveMode == CameraMode.Build, "timeScale=" + Time.timeScale + " " + CamState(cam));
 	}
 
 	/// <summary>K in build mode until the day starts: build mode until the last moment, then the chef with normal play's centring.</summary>

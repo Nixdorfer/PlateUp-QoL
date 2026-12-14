@@ -476,7 +476,7 @@ public sealed class PointerCamera : MonoBehaviour
 			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
 			if (Centred(CameraMode.Build))
 			{
-				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player, state.Lens.FieldOfView);
+				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player);
 			}
 		}
 		CraneFocus = vanillaFocus + CranePan;
@@ -753,13 +753,19 @@ public sealed class PointerCamera : MonoBehaviour
 	}
 
 	/// <summary>
-	/// Build mode, player-centred: once the crane leaves the middle of the screen the view follows it
-	/// (at most at the WASD pan speed, clamped to the lot), so pointing at the edge scrolls the map.
+	/// Build mode, player-centred: edge scrolling. Once the crane (for a keyboard player: the mouse)
+	/// is in the outer band of the screen (<see cref="CentreMath.CraneZone"/>), the view follows it,
+	/// faster the closer it is to the edge, at most at the WASD pan speed, clamped to the lot. Measured in
+	/// screen space (viewport of the camera's last pose), so the band is the same at every zoom and pitch.
 	/// </summary>
-	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane, float fov)
+	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane)
 	{
+		Camera main = Camera.main;
+		if (main == null)
+		{
+			return;
+		}
 		Vector3 forward = rotation * Vector3.forward;
-		float pitch = Mathf.Max(0.2f, 0f - forward.y);
 		Vector3 right = rotation * Vector3.right;
 		right.y = 0f;
 		forward.y = 0f;
@@ -769,12 +775,12 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		right.Normalize();
 		forward.Normalize();
-		Vector3 offset = crane - (vanillaFocus + CranePan);
-		offset.y = 0f;
-		Camera main = Camera.main;
-		float aspect = (main != null && main.aspect > 0.1f) ? main.aspect : ((Screen.height > 0) ? ((float)Screen.width / Screen.height) : 1.7778f);
-		float halfV = distance * Mathf.Tan(Mathf.Clamp(fov, 1f, 170f) * 0.5f * Mathf.Deg2Rad);
-		(float sx, float sz) = CentreMath.FollowShift(Vector3.Dot(offset, right), Vector3.Dot(offset, forward), halfV * aspect, halfV / pitch, Crane.CraneMath.PanSpeed(distance) * dt);
+		Vector3 vp = main.WorldToViewportPoint(new Vector3(crane.x, 0f, crane.z));
+		if (vp.z <= 0f)
+		{
+			return;
+		}
+		(float sx, float sz) = CentreMath.FollowShift(vp.x * 2f - 1f, vp.y * 2f - 1f, Crane.CraneMath.PanSpeed(distance) * dt);
 		if (sx == 0f && sz == 0f)
 		{
 			return;
