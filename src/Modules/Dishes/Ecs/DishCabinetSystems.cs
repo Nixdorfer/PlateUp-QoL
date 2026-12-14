@@ -61,8 +61,14 @@ public class DishCabinetAutoStartSystem : GameSystemBase, IModSystem
 	{
 		bool open = QolGate.Dishes;
 		DishCabinetGdo.SyncUpgrade(open);
-		if (!open || DishCabinetGdo.Id == 0)
+		if (DishCabinetGdo.Id == 0)
 		{
+			return;
+		}
+		if (!open)
+		{
+			// Module off = vanilla: idle cabinets go back to the vanilla Dish Washer duration (a running wash keeps its length).
+			ResetIdleTotals(includeSaved: false);
 			return;
 		}
 		float wanted = DishCabinetRules.WashTotal(DishCabinetGdo.VanillaTotal, DishesSettings.SpeedNow);
@@ -87,6 +93,44 @@ public class DishCabinetAutoStartSystem : GameSystemBase, IModSystem
 			{
 				EntityManager.RemoveComponent<CIsInactive>(e);
 				Started++;
+			}
+		}
+	}
+
+	/// <summary>
+	/// The save holds the cabinet as a vanilla Dish Washer (QolGdoSaveSwap), and FullWorldSave writes CTakesDuration as is: put the
+	/// vanilla duration back first so the F1 speed never outlives QoL in a save. The swap may already have run (hook order is not
+	/// fixed), so a Dish Washer id with the cabinet's 8 slots counts too. With the module on, the next frame syncs the speed again.
+	/// </summary>
+	public override void BeforeSaving(SaveSystemType system_type)
+	{
+		base.BeforeSaving(system_type);
+		if (DishCabinetGdo.Id != 0)
+		{
+			ResetIdleTotals(includeSaved: true);
+		}
+	}
+
+	/// <summary>Idle cabinets (and, with <paramref name="includeSaved"/>, swapped 8-slot Dish Washers) → vanilla duration.</summary>
+	internal void ResetIdleTotals(bool includeSaved)
+	{
+		float vanilla = DishCabinetRules.WashTotal(DishCabinetGdo.VanillaTotal, 1f);
+		using NativeArray<Entity> entities = _cabinets.ToEntityArray(Allocator.Temp);
+		using NativeArray<CAppliance> appliances = _cabinets.ToComponentDataArray<CAppliance>(Allocator.Temp);
+		for (int i = 0; i < entities.Length; i++)
+		{
+			int id = appliances[i].ID;
+			Entity e = entities[i];
+			bool cabinet = id == DishCabinetGdo.Id || (includeSaved && id == DishCabinetGdo.DishWasherId && EntityManager.GetComponentData<CItemProvider>(e).Maximum == DishCabinetRules.Capacity);
+			if (!cabinet)
+			{
+				continue;
+			}
+			CTakesDuration duration = EntityManager.GetComponentData<CTakesDuration>(e);
+			if (DishCabinetRules.ShouldSyncTotal(duration.Total, vanilla, duration.Active))
+			{
+				duration.Total = vanilla;
+				EntityManager.SetComponentData(e, duration);
 			}
 		}
 	}

@@ -91,6 +91,9 @@ internal sealed class DishSelfTest : MonoBehaviour
 
 	private Entity _stack;
 
+	/// <summary>Second plate stack behind the cabinet (north), Entity.Null when that tile is not free: checks door side first.</summary>
+	private Entity _backStack;
+
 	private Vector2Int _cabinetTile;
 
 	private static void Log(object m) => Debug.Log(DishesModule.LogPrefix + m);
@@ -430,15 +433,20 @@ internal sealed class DishSelfTest : MonoBehaviour
 		}
 		_appliancesBefore = Count(typeof(CAppliance));
 		ReadLayout();
-		if (!FindSpot(out Vector2Int cabinetTile, out Vector2Int stackTile))
+		if (!FindSpot(out Vector2Int cabinetTile, out Vector2Int stackTile, out Vector2Int? backTile))
 		{
 			Check("setup.spot", ok: false, "no free tile with a free tile south of it in the same room");
 			yield break;
 		}
 		_cabinetTile = cabinetTile;
-		Info("cabinet " + cabinetTile + " stack (door side) " + stackTile + " door " + _door);
+		Info("cabinet " + cabinetTile + " stack (door side) " + stackTile + " back stack " + (backTile.HasValue ? backTile.Value.ToString() : "none") + " door " + _door);
 		yield return Spawn(DishCabinetGdo.Id, cabinetTile, e => _cabinet = e);
 		yield return Spawn(PlateStackId, stackTile, e => _stack = e);
+		_backStack = Entity.Null;
+		if (backTile.HasValue)
+		{
+			yield return Spawn(PlateStackId, backTile.Value, e => _backStack = e);
+		}
 		yield return Frames(4);
 		bool spawned = Exists(_cabinet) && Exists(_stack) && _em.GetComponentData<CAppliance>(_cabinet).ID == DishCabinetGdo.Id;
 		Check("setup.spawned", spawned, "cabinet " + _cabinet + " stack " + _stack);
@@ -468,12 +476,21 @@ internal sealed class DishSelfTest : MonoBehaviour
 		_em.SetComponentData(e, p);
 	}
 
-	private void SetStack(int available)
+	/// <summary>Door-side stack to <paramref name="available"/>; the back stack (if any) to 0, or to its own maximum when <paramref name="backFull"/>.</summary>
+	private void SetStack(int available, bool backFull = false)
 	{
 		CItemProvider p = Provider(_stack);
 		p.Available = available;
 		_em.SetComponentData(_stack, p);
+		if (Exists(_backStack))
+		{
+			CItemProvider b = Provider(_backStack);
+			b.Available = backFull ? b.Maximum : 0;
+			_em.SetComponentData(_backStack, b);
+		}
 	}
+
+	private int BackAvailable() => Exists(_backStack) ? Provider(_backStack).Available : 0;
 
 	private void MakeIdle()
 	{
@@ -512,8 +529,8 @@ internal sealed class DishSelfTest : MonoBehaviour
 		Fill(_cabinet, DishCabinetGdo.PlateDirtyId, 8);
 		yield return new WaitForSecondsRealtime(0.8f);
 		Check("day.autostart-off-no-start", _em.HasComponent<CIsInactive>(_cabinet) && !Duration(_cabinet).Active, "");
-		ViewSlots(out int slots, out int shown);
-		Check("day.view-shows-eight", slots == DishCabinetRules.Capacity && shown == 8, slots + " slots, " + shown + " shown");
+		ViewSlots(out int slots, out int shown, out int rendered);
+		Check("day.view-shows-eight", slots == DishCabinetRules.Capacity && shown == 8 && rendered == 8, slots + " slots, " + shown + " shown, " + rendered + " with an enabled renderer");
 		yield return CaptureWorld("dish_cabinet_full_dirty");
 
 		// auto start
@@ -542,35 +559,51 @@ internal sealed class DishSelfTest : MonoBehaviour
 		yield return Frames(3);
 		Check("day.eight-clean", Provider(_cabinet).Matches(DishCabinetGdo.PlateId) && Provider(_cabinet).Available == 8 && _em.HasComponent<CIsInactive>(_cabinet) && !_em.HasComponent<CPreventItemTransfer>(_cabinet), "item " + Provider(_cabinet).ProvidedItem + " available " + Provider(_cabinet).Available);
 		yield return new WaitForSecondsRealtime(0.6f);
-		Check("day.unload-off-stays", Provider(_cabinet).Available == 8 && Provider(_stack).Available == 0, "cabinet " + Provider(_cabinet).Available + " stack " + Provider(_stack).Available);
+		Check("day.unload-off-stays", Provider(_cabinet).Available == 8 && Provider(_stack).Available == 0 && BackAvailable() == 0, "cabinet " + Provider(_cabinet).Available + " stack " + Provider(_stack).Available + " back " + BackAvailable());
 
 		// auto unload into the stack in front of the door
 		int stackMax = Provider(_stack).Maximum;
-		int expectMoved = Math.Min(8, stackMax);
+		bool hasBack = Exists(_backStack);
+		int backMax = hasBack ? Provider(_backStack).Maximum : 0;
+		int expectDoor = Math.Min(8, stackMax);
+		int expectBack = Math.Min(8 - expectDoor, backMax);
+		int expectMoved = expectDoor + expectBack;
 		int movedBefore = DishCabinetAutoUnloadSystem.Moved;
+		bool backBeforeDoorFull = false;
 		DishesSettings.AutoUnload?.Set(true);
 		until = Time.realtimeSinceStartup + 8 * DishCabinetRules.UnloadInterval + 3f;
-		while (Time.realtimeSinceStartup < until && Provider(_stack).Available < expectMoved)
+		while (Time.realtimeSinceStartup < until && Provider(_stack).Available + BackAvailable() < expectMoved)
 		{
+			backBeforeDoorFull |= BackAvailable() > 0 && Provider(_stack).Available < stackMax;
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(0.5f);
+		backBeforeDoorFull |= BackAvailable() > 0 && Provider(_stack).Available < stackMax;
 		int moved = DishCabinetAutoUnloadSystem.Moved - movedBefore;
 		CItemProvider after = Provider(_cabinet);
 		bool emptied = expectMoved == 8;
-		Check("day.unload-into-stack", Provider(_stack).Available == expectMoved && moved == expectMoved && (emptied ? after.Available == 0 && after.Matches(DishCabinetGdo.PlateDirtyId) : after.Available == 8 - expectMoved),
-			"stack " + Provider(_stack).Available + "/" + stackMax + ", moved " + moved + ", cabinet " + after.Available + " item " + after.ProvidedItem + (emptied ? " (empty -> dirty again)" : ""));
+		Check("day.unload-into-stack", Provider(_stack).Available == expectDoor && BackAvailable() == expectBack && moved == expectMoved && (emptied ? after.Available == 0 && after.Matches(DishCabinetGdo.PlateDirtyId) : after.Available == 8 - expectMoved),
+			"stack " + Provider(_stack).Available + "/" + stackMax + ", back " + BackAvailable() + "/" + backMax + ", moved " + moved + ", cabinet " + after.Available + " item " + after.ProvidedItem + (emptied ? " (empty -> dirty again)" : ""));
+		if (hasBack)
+		{
+			// Door side = −CPosition.Forward (DoorStep): the cabinet spawns facing north, so south (door stack) must fill before north.
+			Check("day.unload-door-side-first", !backBeforeDoorFull && Provider(_stack).Available == expectDoor, "back stack got plates while the door stack had " + Provider(_stack).Available + "/" + stackMax + ": " + backBeforeDoorFull);
+		}
+		else
+		{
+			Skip("day.unload-door-side-first", "no free tile behind the cabinet on this map");
+		}
 		yield return CaptureWorld("dish_cabinet_unloaded");
 
 		// stack full: nothing moves
 		MakeIdle();
 		Fill(_cabinet, DishCabinetGdo.PlateId, 3);
-		SetStack(stackMax);
+		SetStack(stackMax, backFull: true);
 		movedBefore = DishCabinetAutoUnloadSystem.Moved;
 		yield return new WaitForSecondsRealtime(1f);
 		Check("day.unload-stack-full", Provider(_cabinet).Available == 3 && DishCabinetAutoUnloadSystem.Moved == movedBefore, "cabinet " + Provider(_cabinet).Available);
 
-		// module off: no start, duration untouched, no upgrade link, shop option removed
+		// module off: no start, duration back to vanilla Dish Washer, no upgrade link, shop option removed
 		QolGate.Dishes = false;
 		SetStack(0);
 		Fill(_cabinet, DishCabinetGdo.PlateDirtyId, 8);
@@ -597,8 +630,8 @@ internal sealed class DishSelfTest : MonoBehaviour
 			Info("shop filter update failed: " + ex.Message);
 		}
 		Check("day.gate-off-no-start", _em.HasComponent<CIsInactive>(_cabinet) && !Duration(_cabinet).Active, "");
-		Check("day.gate-off-duration-untouched", Math.Abs(Duration(_cabinet).Total - totalBefore) < 0.0001f, F(totalBefore) + " -> " + F(Duration(_cabinet).Total));
-		Check("day.gate-off-no-unload", Provider(_stack).Available == 0, "");
+		Check("day.gate-off-duration-vanilla", Math.Abs(Duration(_cabinet).Total - DishCabinetGdo.VanillaTotal) < 0.0001f, F(totalBefore) + " -> " + F(Duration(_cabinet).Total) + " want vanilla " + F(DishCabinetGdo.VanillaTotal));
+		Check("day.gate-off-no-unload", Provider(_stack).Available == 0 && BackAvailable() == 0, "");
 		Check("day.gate-off-no-upgrade-link", !DishCabinetGdo.UpgradeLinked, "");
 		bool removed = option != Entity.Null && _em.Exists(option) && _em.GetComponentData<CShopBuilderOption>(option).IsRemoved;
 		Check("day.gate-off-shop-removed", removed && DishCabinetShopFilter.Removed > 0, "removed " + removed + " filter count " + DishCabinetShopFilter.Removed);
@@ -630,6 +663,10 @@ internal sealed class DishSelfTest : MonoBehaviour
 		try
 		{
 			system.BeforeSaving(SaveSystemType.FullWorld);
+			// Hook order between the swap and the dish system is not fixed: run the dish system after the swap (the harder case).
+			DishCabinetAutoStartSystem dishes = _world.GetExistingSystem<DishCabinetAutoStartSystem>();
+			dishes?.BeforeSaving(SaveSystemType.FullWorld);
+			Check("save.vanilla-duration", dishes != null && Math.Abs(Duration(_cabinet).Total - DishCabinetGdo.VanillaTotal) < 0.0001f, "total " + F(Duration(_cabinet).Total) + " want vanilla " + F(DishCabinetGdo.VanillaTotal));
 			int saved = _em.GetComponentData<CAppliance>(_cabinet).ID;
 			CItemProvider p = Provider(_cabinet);
 			Check("save.as-dish-washer", saved == DishCabinetGdo.DishWasherId && p.Maximum == DishCabinetRules.Capacity && p.Available == 2, "id " + saved + " max " + p.Maximum + " available " + p.Available);
@@ -643,10 +680,11 @@ internal sealed class DishSelfTest : MonoBehaviour
 		QolGdoSaveSwap.Diagnostics = false;
 	}
 
-	private void ViewSlots(out int slots, out int shown)
+	private void ViewSlots(out int slots, out int shown, out int rendered)
 	{
 		slots = 0;
 		shown = 0;
+		rendered = 0;
 		foreach (ApplianceView v in UnityEngine.Object.FindObjectsOfType<ApplianceView>())
 		{
 			Vector3 p = v.transform.position;
@@ -659,6 +697,8 @@ internal sealed class DishSelfTest : MonoBehaviour
 			{
 				slots = items.Count;
 				shown = items.Count(i => i != null && i.activeSelf);
+				// An active slot is only a plate once SetPrefab put the plate prefab (with its renderers) under it.
+				rendered = items.Count(i => i != null && i.activeInHierarchy && i.GetComponentsInChildren<Renderer>().Any(r => r.enabled));
 				return;
 			}
 		}
@@ -726,9 +766,11 @@ internal sealed class DishSelfTest : MonoBehaviour
 	}
 
 	/// <summary>A free tile whose door side (south, identity rotation) is free in the same room and whose other neighbours hold no plate provider.</summary>
-	private bool FindSpot(out Vector2Int cabinet, out Vector2Int stack)
+	private bool FindSpot(out Vector2Int cabinet, out Vector2Int stack, out Vector2Int? back)
 	{
 		cabinet = stack = default;
+		back = null;
+		Vector2Int? fallbackCabinet = null;
 		foreach (Vector2Int t in _layout.Keys.Select(k => new Vector2Int(k.x, k.z)).OrderBy(t => t.y).ThenBy(t => t.x))
 		{
 			Vector2Int s = t + Vector2Int.down;
@@ -742,12 +784,28 @@ internal sealed class DishSelfTest : MonoBehaviour
 				Entity o = _tiles.GetOccupant(new IntVector3(n.x, 0, n.y));
 				clean &= o == Entity.Null || !_em.HasComponent<CItemProvider>(o);
 			}
-			if (clean)
+			if (!clean)
+			{
+				continue;
+			}
+			Vector2Int b = t + Vector2Int.up;
+			if (Free(b) && RoomAt(b) == RoomAt(t))
 			{
 				cabinet = t;
 				stack = s;
+				back = b;
 				return true;
 			}
+			if (!fallbackCabinet.HasValue)
+			{
+				fallbackCabinet = t;
+			}
+		}
+		if (fallbackCabinet.HasValue)
+		{
+			cabinet = fallbackCabinet.Value;
+			stack = cabinet + Vector2Int.down;
+			return true;
 		}
 		return false;
 	}
