@@ -23,6 +23,8 @@ public static partial class QolText
 		D("page.facility/tables", "Dining tables", "餐桌", "Esstische", "Обеденные столы");
 		D("page.facility/takeout", "Edge Riders (takeout)", "边缘骑手", "Edge Riders (Lieferung)", "Курьеры (на вынос)");
 		D("page.facility/sushi", "Conveyor sushi", "回转寿司", "Sushi-Laufband", "Конвейерные суши");
+		D("page.facility/buffet", "Buffet", "自助餐", "Büfett", "Шведский стол");
+		D("page.facility/dishes", "Dishwashing", "洗碗", "Geschirrspülen", "Мойка посуды");
 
 		// ---------------------------------------------------------------- module switches (System › Modules, mirrored in their section)
 		D("set.general.module.extras", "Conveniences (yard sale, put it back, counters)", "便利功能（门外甩卖、放回份量、计数）", "Komfort (Flohmarkt, Zurücklegen, Zähler)", "Удобства (распродажа, вернуть порцию, счётчики)");
@@ -35,6 +37,10 @@ public static partial class QolText
 		D("set.general.module.takeout.info", "Off = no takeout orders; placed shelves stay as counters.", "关闭 = 不再出外卖单；已放的货架当作台面。", "Aus = keine Lieferaufträge; Regale bleiben als Theke.", "Выкл. = нет заказов на вынос; полки остаются столешницами.");
 		D("set.general.module.sushi", "Conveyor sushi", "回转寿司", "Sushi-Laufband", "Конвейерные суши");
 		D("set.general.module.sushi.info", "Off = belts stop and nothing new is built.", "关闭 = 寿司带停止，不能再建造。", "Aus = Bänder stehen, nichts Neues wird gebaut.", "Выкл. = ленты стоят, новые не строятся.");
+		D("set.general.module.buffet", "Buffet (plates from a nearby stack, no plates on the counter)", "自助餐（从附近盘子堆取盘、台上不放盘子）", "Büfett (Teller vom Stapel in der Nähe, keine Teller auf der Theke)", "Шведский стол (тарелки из стопки рядом, без тарелок на стойке)");
+		D("set.general.module.buffet.info", "Off = the vanilla buffet at once; food already on the counters stays.", "关闭 = 立即恢复原版自助餐；台上已有的食物不动。", "Aus = sofort das Original-Büfett; Essen auf der Theke bleibt.", "Выкл. = сразу обычный шведский стол; еда на стойках остаётся.");
+		D("set.general.module.dishes", "Dish Cabinet (upright dishwasher)", "立式洗碗柜", "Geschirrspülschrank", "Посудомоечный шкаф");
+		D("set.general.module.dishes.info", "Off = no longer sold in the shop; placed cabinets keep working.", "关闭 = 商店不再出售；已放置的柜子照常工作。", "Aus = nicht mehr im Laden; aufgestellte Schränke arbeiten weiter.", "Выкл. = больше не продаётся; установленные шкафы работают.");
 
 		// ---------------------------------------------------------------- order bar (System › Interface; WP13 draws it)
 		D("set.orderHud.enabled", "Order bar at the top", "顶部订单栏", "Bestellleiste oben", "Панель заказов сверху");

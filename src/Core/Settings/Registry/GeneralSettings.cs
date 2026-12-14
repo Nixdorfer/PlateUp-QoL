@@ -27,6 +27,10 @@ public static class GeneralSettings
 
 	public static BoolSetting Sushi;
 
+	public static BoolSetting Buffet;
+
+	public static BoolSetting Dishes;
+
 	// Order HUD (WP13 reads these; preset here, design §1 / §2 G: "HUD 设置在 GeneralSettings 预置键"). Per player: each player's own bar.
 	public static BoolSetting OrderHud;
 
@@ -74,6 +78,8 @@ public static class GeneralSettings
 		Conveyors = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Conveyors, true, "general/modules", Host);
 		Takeout = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Takeout, true, "general/modules", Host);
 		Sushi = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Sushi, true, "general/modules", Host);
+		Buffet = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Buffet, true, "general/modules", Host);
+		Dishes = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Dishes, true, "general/modules", Host);
 
 		KeySettings = Def.Key("general.hotkeys.settings", "F1", "general/hotkeys");
 		KeyDesks = Def.Key("general.hotkeys.desks", "F5", "general/hotkeys");

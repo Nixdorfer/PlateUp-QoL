@@ -42,13 +42,35 @@ internal static class TestSushiTable
 
 public static partial class Program
 {
+	/// <summary>True when every <paramref name="required"/> item occurs in <paramref name="actual"/> in this order (others may sit between / after).</summary>
+	private static bool InOrder(IEnumerable<string> actual, IEnumerable<string> required)
+	{
+		using IEnumerator<string> r = required.GetEnumerator();
+		bool more = r.MoveNext();
+		foreach (string a in actual)
+		{
+			if (more && a == r.Current)
+			{
+				more = r.MoveNext();
+			}
+		}
+		return !more;
+	}
+
+	/// <summary>Module order of design §1 (lower bound: later WPs may add modules).</summary>
+	private static readonly string[] ContractModules = { "builder", "picker", "cards", "desks", "extras", "tables", "conveyors", "takeout", "sushi", "buffet", "dishes" };
+
+	/// <summary>Facility sections of design §J / §K.4 (lower bound).</summary>
+	private static readonly string[] ContractFacility = { "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi", "facility/buffet", "facility/dishes" };
+
 	private static void Batch3()
 	{
 		Fresh();
 		// ---------------------------------------------------------------- module table + switches
-		Check("b3.module order = general + ModuleIds", QolSettingsRegistry.ModuleOrder.SequenceEqual(new[] { "general", "builder", "picker", "cards", "desks", "extras", "tables", "conveyors", "takeout", "sushi" }), string.Join(",", QolSettingsRegistry.ModuleOrder));
+		Check("b3.module order = general + ModuleIds (contract modules in order)", QolSettingsRegistry.ModuleOrder.SequenceEqual(new[] { "general" }.Concat(ModuleIds.All.Select(e => e.Id))) && QolSettingsRegistry.ModuleOrder[0] == "general" && InOrder(QolSettingsRegistry.ModuleOrder, ContractModules), string.Join(",", QolSettingsRegistry.ModuleOrder));
 		Check("b3.switch per module, host, on", ModuleIds.All.All(e => QolSettings.Find(QolSettings.ModuleKeyPrefix + e.Id) is SettingDescriptor d && d.Scope == SettingScope.Host && d.Default is true && d.Page == "general/modules"));
-		Check("b3.typed handles", GeneralSettings.Sushi.Key == "general.module.sushi" && GeneralSettings.Takeout.Key == "general.module.takeout" && GeneralSettings.Extras.Value && GeneralSettings.Tables.Value && GeneralSettings.Conveyors.Value);
+		Check("b3.typed handles", GeneralSettings.Sushi.Key == "general.module.sushi" && GeneralSettings.Takeout.Key == "general.module.takeout" && GeneralSettings.Extras.Value && GeneralSettings.Tables.Value && GeneralSettings.Conveyors.Value
+			&& GeneralSettings.Buffet.Key == "general.module.buffet" && GeneralSettings.Dishes.Key == "general.module.dishes" && GeneralSettings.Buffet.Value && GeneralSettings.Dishes.Value);
 		Check("b3.discovered table registered", TestSushiTable.Mode != null && QolSettings.Find("sushi.test.mode")?.Module == "sushi" && QolSettingsRegistry.DiscoveredTables().Count == 1);
 
 		// ---------------------------------------------------------------- Requires key=value
@@ -79,13 +101,14 @@ public static partial class Program
 
 		// ---------------------------------------------------------------- layout
 		Check("b3.tabs", SettingsLayout.Tabs.SequenceEqual(new[] { "system", "gameplay", "facility", "character", "build", "cards" }));
-		string[] newSections = { "gameplay/renovation", "gameplay/extras", "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi" };
+		string[] newSections = new[] { "gameplay/renovation", "gameplay/extras" }.Concat(ContractFacility).ToArray();
 		Check("b3.sections preset", newSections.All(SettingsLayout.Sections.Contains) && SettingsLayout.SectionIndex("gameplay/renovation") == SettingsLayout.SectionIndex("gameplay/nightShop") + 1);
 		Dictionary<string, string> reserved = new Dictionary<string, string>
 		{
 			["builder/gameMode"] = "gameplay/general", ["builder/map"] = "gameplay/loadout", ["picker/renovation"] = "gameplay/renovation",
 			["extras/yardSale"] = "gameplay/extras", ["extras/putBack"] = "character/pointer", ["extras/countUp"] = "system/ui",
 			["conveyors/filter"] = "facility/conveyors", ["tables/merge"] = "facility/tables", ["takeout/orders"] = "facility/takeout", ["sushi/anything"] = "facility/sushi",
+			["buffet/plates"] = "facility/buffet", ["dishes/cabinet"] = "facility/dishes",
 			["builder/pointer"] = "character/pointer", ["builder/editor"] = "build/editor", ["picker/nightShop"] = "gameplay/nightShop"
 		};
 		List<string> wrong = reserved.Where(kv => !SettingsLayout.Mapped("x", kv.Key) || SettingsLayout.SectionOf("x", kv.Key, SettingsLayout.ModuleOfPage(kv.Key)) != kv.Value).Select(kv => kv.Key + "→" + SettingsLayout.SectionOf("x", kv.Key, SettingsLayout.ModuleOfPage(kv.Key))).ToList();
@@ -93,13 +116,14 @@ public static partial class Program
 		Check("b3.unknown extras page still unmapped (test catches it)", !SettingsLayout.Mapped("x", "extras/other") && SettingsLayout.SectionOf("x", "extras/other", "extras") == "gameplay/extras");
 		List<SettingsModuleNode> tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions);
 		List<string> facility = tree.First(m => m.Id == "facility").Pages.Select(p => p.Id).ToList();
-		Check("b3.facility tab: conveyors, tables, Edge Riders, sushi", facility.SequenceEqual(new[] { "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi" }), string.Join(",", facility));
+		Check("b3.facility tab: conveyors, tables, Edge Riders, sushi, buffet, dishes (in order)", InOrder(facility, ContractFacility) && facility.All(p => SettingsLayout.TabOf(p) == "facility"), string.Join(",", facility));
 		SettingsPage sushiPage = tree.SelectMany(m => m.Pages).First(p => p.Id == "facility/sushi");
 		Check("b3.facility section: module switch first, then the module's rows", sushiPage.Rows.OfType<SettingDescriptor>().Select(d => d.Key).SequenceEqual(new[] { "general.module.sushi", "sushi.test.mode", "sushi.test.fastOnly", "sushi.test.notFast", "sushi.test.slowOrMedium" }), string.Join(",", sushiPage.Rows.OfType<SettingDescriptor>().Select(d => d.Key)));
 		SettingsPage modules = tree.SelectMany(m => m.Pages).First(p => p.Id == "system/modules");
-		Check("b3.system modules: all nine switches", ModuleIds.All.All(e => modules.Settings.Any(d => d.Key == QolSettings.ModuleKeyPrefix + e.Id)) && modules.RowCount <= 17);
+		Check("b3.system modules: every module switch", ModuleIds.All.All(e => modules.Settings.Any(d => d.Key == QolSettings.ModuleKeyPrefix + e.Id)) && modules.RowCount <= 17);
 		Check("b3.extras switch mirrored in gameplay/extras", SettingsTree.SectionShowing(tree, "general.module.extras") == "system/modules" && tree.SelectMany(m => m.Pages).First(p => p.Id == "gameplay/extras").Settings.Any(d => d.Key == "general.module.extras"));
-		Check("b3.sectionsOf = own + mirror", SettingsLayout.SectionsOf(GeneralSettings.Takeout.D).SequenceEqual(new[] { "system/modules", "facility/takeout" }) && SettingsLayout.SectionsOf(GeneralSettings.Builder.D).SequenceEqual(new[] { "system/modules" }));
+		Check("b3.sectionsOf = own + mirror", SettingsLayout.SectionsOf(GeneralSettings.Takeout.D).SequenceEqual(new[] { "system/modules", "facility/takeout" }) && SettingsLayout.SectionsOf(GeneralSettings.Builder.D).SequenceEqual(new[] { "system/modules" })
+			&& SettingsLayout.SectionsOf(GeneralSettings.Buffet.D).SequenceEqual(new[] { "system/modules", "facility/buffet" }) && SettingsLayout.SectionsOf(GeneralSettings.Dishes.D).SequenceEqual(new[] { "system/modules", "facility/dishes" }));
 		Check("b3.order bar preset in system/ui", GeneralSettings.OrderHud.D.Scope == SettingScope.PerPlayer && GeneralSettings.OrderHud.Value && GeneralSettings.OrderHudMaxCells.Value == 12 && GeneralSettings.OrderHudMaxCells.D.Min == 4 && GeneralSettings.OrderHudMaxCells.D.Max == 24
 			&& SettingsTree.SectionShowing(tree, "orderHud.enabled") == "system/ui" && GeneralSettings.OrderHudMaxCells.D.Requires == "orderHud.enabled");
 		// Sidebar (SettingsSheet): 6 tab heads (36 px) + the open tab's sections (32 px), 3 px gaps, 4 px padding, in 522 px.
@@ -108,9 +132,10 @@ public static partial class Program
 		Check("b3.sidebar fits without scrolling (every preset section filled)", height <= 522, height + " px for " + worst + " sections");
 
 		// ---------------------------------------------------------------- texts
-		string[] titles = { "page.facility", "page.gameplay/renovation", "page.gameplay/extras", "page.facility/conveyors", "page.facility/tables", "page.facility/takeout", "page.facility/sushi" };
+		string[] titles = new[] { "page.facility", "page.gameplay/renovation", "page.gameplay/extras" }.Concat(ContractFacility.Select(s => "page." + s)).ToArray();
 		Check("b3.titles zh (J1: sidebar shows 边缘骑手 / 回转寿司)", QolText.T("page.facility", QolLang.ZhHans) == "设施设置" && QolText.T("page.facility/takeout", QolLang.ZhHans) == "边缘骑手" && QolText.T("page.facility/sushi", QolLang.ZhHans) == "回转寿司"
-			&& QolText.T("page.facility/conveyors", QolLang.ZhHans) == "传送带" && QolText.T("page.facility/tables", QolLang.ZhHans) == "餐桌" && QolText.T("page.gameplay/renovation", QolLang.ZhHans) == "装修商店" && QolText.T("page.gameplay/extras", QolLang.ZhHans) == "便利功能");
+			&& QolText.T("page.facility/conveyors", QolLang.ZhHans) == "传送带" && QolText.T("page.facility/tables", QolLang.ZhHans) == "餐桌" && QolText.T("page.gameplay/renovation", QolLang.ZhHans) == "装修商店" && QolText.T("page.gameplay/extras", QolLang.ZhHans) == "便利功能"
+			&& QolText.T("page.facility/buffet", QolLang.ZhHans) == "自助餐" && QolText.T("page.facility/dishes", QolLang.ZhHans) == "洗碗");
 		Check("b3.titles en / de / Hant", titles.All(t => QolText.Has(t) && QolText.T(t, QolLang.De) != QolText.T(t, QolLang.En) && QolText.T(t, QolLang.ZhHant) == QolText.T(t, QolLang.ZhHans)));
 		string[] labels = ModuleIds.All.Skip(4).Select(e => "set.general.module." + e.Id).Concat(new[] { "set.orderHud.enabled", "set.orderHud.maxCells" }).ToList().ToArray();
 		Check("b3.labels en / zh / de", labels.All(l => QolText.Has(l) && QolText.Has(l + ".info") && QolText.T(l, QolLang.ZhHans) != QolText.T(l, QolLang.En) && QolText.T(l, QolLang.De) != QolText.T(l, QolLang.En)));

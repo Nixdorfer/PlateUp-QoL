@@ -61,9 +61,10 @@ internal static class F1Batch3SelfTest
 		yield return null;
 		yield return Click(sheet.SideButtons.TryGetValue("facility", out Button head) ? head : null, "tab-facility");
 		Check("tab-facility.opens-conveyors", sheet.SelectedPage == "facility/conveyors", sheet.SelectedPage);
-		string[] facility = { "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi" };
+		// Lower bound: the facility sections of design §J / §K.4 (a later WP may add more).
+		string[] facility = { "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi", "facility/buffet", "facility/dishes" };
 		List<string> shown = facility.Where(p => sheet.SideButtons.TryGetValue(p, out Button b) && b.gameObject.activeInHierarchy).ToList();
-		Check("tab-facility.four-sections-listed", shown.Count == 4, string.Join(",", shown));
+		Check("tab-facility.contract-sections-listed", shown.Count == facility.Length, string.Join(",", shown));
 		Dictionary<string, string> labels = facility.ToDictionary(p => p, p => sheet.SideButtons.TryGetValue(p, out Button b) ? b.GetComponentInChildren<Text>()?.text : null);
 		Check("tab-facility.labels-in-game-language", facility.All(p => labels[p] == QolText.T("page." + p)) && labels["facility/takeout"] == QolText.T("page.facility/takeout") && labels["facility/sushi"] == QolText.T("page.facility/sushi"),
 			string.Join(" | ", labels.Select(kv => kv.Key + "=" + kv.Value)) + " (lang " + QolText.Current + ")");
@@ -86,7 +87,7 @@ internal static class F1Batch3SelfTest
 			yield return null;
 			Dictionary<string, string> zh = facility.ToDictionary(p => p, p => sheet.SideButtons.TryGetValue(p, out Button b) ? b.GetComponentInChildren<Text>()?.text : null);
 			string tabText = sheet.SideButtons.TryGetValue("facility", out Button zhHead) ? zhHead.GetComponentInChildren<Text>()?.text : null;
-			Check("zh.sidebar-shows-edge-riders-and-sushi", tabText == "设施设置" && zh["facility/takeout"] == "边缘骑手" && zh["facility/sushi"] == "回转寿司" && zh["facility/conveyors"] == "传送带" && zh["facility/tables"] == "餐桌",
+			Check("zh.sidebar-shows-edge-riders-and-sushi", tabText == "设施设置" && zh["facility/takeout"] == "边缘骑手" && zh["facility/sushi"] == "回转寿司" && zh["facility/conveyors"] == "传送带" && zh["facility/tables"] == "餐桌" && zh["facility/buffet"] == "自助餐" && zh["facility/dishes"] == "洗碗",
 				"tab=" + tabText + " | " + string.Join(" | ", zh.Select(kv => kv.Key + "=" + kv.Value)));
 			Check("zh.rebuilt-sheet-keeps-order", sheet.IsOpen && sheet.WindowCanvas != null && sheet.WindowCanvas.sortingOrder > 0, "order=" + (sheet.WindowCanvas != null ? sheet.WindowCanvas.sortingOrder : -1));
 			if (sheet.WindowCanvas != null)
@@ -105,7 +106,7 @@ internal static class F1Batch3SelfTest
 		canvas = sheet.WindowCanvas;
 
 		// ---------------------------------------------------------------- module switch in the facility section = hot gate
-		foreach (string module in new[] { ModuleIds.Extras, ModuleIds.Tables, ModuleIds.Conveyors, ModuleIds.Takeout, ModuleIds.Sushi })
+		foreach (string module in new[] { ModuleIds.Extras, ModuleIds.Tables, ModuleIds.Conveyors, ModuleIds.Takeout, ModuleIds.Sushi, ModuleIds.Buffet, ModuleIds.Dishes })
 		{
 			QolCoreSelfTest.Gate(module, (n, ok, d) => Check(n, ok, d));
 		}
@@ -123,7 +124,7 @@ internal static class F1Batch3SelfTest
 		}
 		sheet.Select("system/modules");
 		yield return null;
-		// Nine module rows: the sushi switch is the last one, below the visible part of the list. Scroll it in like a player would.
+		// Eleven module rows: the sushi switch is below the visible part of the list. Scroll it in like a player would.
 		yield return Reveal("general.module.sushi");
 		Button systemToggle = RowControl("general.module.sushi", "Toggle");
 		string systemText = systemToggle != null ? systemToggle.GetComponentInChildren<Text>()?.text : null;
@@ -288,7 +289,8 @@ internal static class F1Batch3SelfTest
 			carrierError = ex.Message;
 		}
 		Check("net.carrier-messagepack-roundtrip", carrier, carrierError);
-		Check("net.reserved-topics", QolNetTopics.Reserved.Count == 9 && QolNetTopics.Reserved.All(t => QolNetTopics.IsWellFormed(t.Topic)));
+		string[] reservedTopics = { "ping.open", "conv.set", "orders.hud", "takeout.state", "sushi.track", "sushi.phase", "sushi.carriers", "sushi.apply", "ys.prices", "buffet.plates" };
+		Check("net.reserved-topics", reservedTopics.All(t => QolNetTopics.Reserved.Any(r => r.Topic == t)) && QolNetTopics.Reserved.All(t => QolNetTopics.IsWellFormed(t.Topic)), string.Join(",", QolNetTopics.Reserved.Select(r => r.Topic)));
 	}
 
 	private static IEnumerator Until(Func<bool> done, float seconds)

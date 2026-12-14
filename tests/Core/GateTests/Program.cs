@@ -341,7 +341,7 @@ public static class Program
 	{
 		List<string> ids = ModuleIds.All.Select(e => e.Id).ToList();
 		Check(ids.Distinct().Count() == ids.Count && ids.Take(4).SequenceEqual(new[] { "builder", "picker", "cards", "desks" }), "ModuleIds: distinct ids, the four first modules keep their order", string.Join(",", ids));
-		Check(new[] { "extras", "tables", "conveyors", "takeout", "sushi" }.All(ids.Contains), "ModuleIds: batch 3 modules extras / tables / conveyors / takeout / sushi");
+		Check(new[] { "extras", "tables", "conveyors", "takeout", "sushi", "buffet", "dishes" }.All(ids.Contains), "ModuleIds: batch 3 modules extras / tables / conveyors / takeout / sushi / buffet / dishes (design §1)");
 		List<string> badField = new List<string>();
 		foreach (ModuleIds.Entry e in ModuleIds.All)
 		{

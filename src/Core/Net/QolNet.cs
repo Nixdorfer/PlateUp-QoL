@@ -469,6 +469,9 @@ public static class QolNetTopics
 	/// <summary>Host → everyone: yard sale price table (WP05).</summary>
 	public const string YsPrices = "ys.prices";
 
+	/// <summary>Host → everyone: view ids of customers holding a plate (WP18, design §K.2 R7).</summary>
+	public const string BuffetPlates = "buffet.plates";
+
 	/// <summary>(topic, owning module id). Ping is Core (routing; each handler module checks its own gate), the HUD is Core-gated (WP13).</summary>
 	public static readonly IReadOnlyList<(string Topic, string Module)> Reserved = new (string, string)[]
 	{
@@ -480,7 +483,8 @@ public static class QolNetTopics
 		(SushiPhase, ModuleIds.Sushi),
 		(SushiCarriers, ModuleIds.Sushi),
 		(SushiApply, ModuleIds.Sushi),
-		(YsPrices, ModuleIds.Extras)
+		(YsPrices, ModuleIds.Extras),
+		(BuffetPlates, ModuleIds.Buffet)
 	};
 
 	/// <summary>Builds "tag.op".</summary>

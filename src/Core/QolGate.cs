@@ -40,6 +40,12 @@ public static class QolGate
 	/// <summary>Conveyor sushi (WP11 / WP14 / WP16).</summary>
 	public static bool Sushi = true;
 
+	/// <summary>Buffet override: plates from a nearby stack, no plates on the buffet counters (WP18).</summary>
+	public static bool Buffet = true;
+
+	/// <summary>Dish Cabinet, the upright dishwasher (WP19).</summary>
+	public static bool Dishes = true;
+
 	private sealed class Gate
 	{
 		public Func<bool> Get;
@@ -64,7 +70,9 @@ public static class QolGate
 			[ModuleIds.Tables] = new Gate { Get = () => Tables, Put = v => Tables = v },
 			[ModuleIds.Conveyors] = new Gate { Get = () => Conveyors, Put = v => Conveyors = v },
 			[ModuleIds.Takeout] = new Gate { Get = () => Takeout, Put = v => Takeout = v },
-			[ModuleIds.Sushi] = new Gate { Get = () => Sushi, Put = v => Sushi = v }
+			[ModuleIds.Sushi] = new Gate { Get = () => Sushi, Put = v => Sushi = v },
+			[ModuleIds.Buffet] = new Gate { Get = () => Buffet, Put = v => Buffet = v },
+			[ModuleIds.Dishes] = new Gate { Get = () => Dishes, Put = v => Dishes = v }
 		};
 		return d;
 	}
@@ -140,6 +148,10 @@ public static class ModuleIds
 
 	public const string Sushi = "sushi";
 
+	public const string Buffet = "buffet";
+
+	public const string Dishes = "dishes";
+
 	public sealed class Entry
 	{
 		public readonly string Id;
@@ -169,7 +181,9 @@ public static class ModuleIds
 		new Entry(Tables, "PlateUpQoL.Tables", "Tables"),
 		new Entry(Conveyors, "PlateUpQoL.Conveyors", "Conveyors"),
 		new Entry(Takeout, "PlateUpQoL.Takeout", "Takeout"),
-		new Entry(Sushi, "PlateUpQoL.Sushi", "Sushi")
+		new Entry(Sushi, "PlateUpQoL.Sushi", "Sushi"),
+		new Entry(Buffet, "PlateUpQoL.Buffet", "Buffet"),
+		new Entry(Dishes, "PlateUpQoL.Dishes", "Dishes")
 	};
 
 	/// <summary>Namespaces that are never switched off (no gate to read).</summary>

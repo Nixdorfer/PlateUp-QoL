@@ -284,9 +284,10 @@ public static class Program
 	private static void Topics()
 	{
 		List<string> names = QolNetTopics.Reserved.Select(t => t.Topic).ToList();
-		Check("topics: the nine reserved names of design §1", names.SequenceEqual(new[] { "ping.open", "conv.set", "orders.hud", "takeout.state", "sushi.track", "sushi.phase", "sushi.carriers", "sushi.apply", "ys.prices" }));
+		// Lower bound: the names design §1 reserves; a later WP may reserve more.
+		Check("topics: every name design §1 reserves", new[] { "ping.open", "conv.set", "orders.hud", "takeout.state", "sushi.track", "sushi.phase", "sushi.carriers", "sushi.apply", "ys.prices", "buffet.plates" }.All(names.Contains), string.Join(",", names));
 		Check("topics: unique + well formed", names.Distinct().Count() == names.Count && names.All(QolNetTopics.IsWellFormed));
-		Check("topics: owners are module ids or core", QolNetTopics.Reserved.All(t => t.Module == "core" || ModuleIds.Find(t.Module) != null) && QolNetTopics.ModuleOf("sushi.apply") == ModuleIds.Sushi && QolNetTopics.ModuleOf("ys.prices") == ModuleIds.Extras && QolNetTopics.ModuleOf("nope") == null);
+		Check("topics: owners are module ids or core", QolNetTopics.Reserved.All(t => t.Module == "core" || ModuleIds.Find(t.Module) != null) && QolNetTopics.ModuleOf("sushi.apply") == ModuleIds.Sushi && QolNetTopics.ModuleOf("ys.prices") == ModuleIds.Extras && QolNetTopics.ModuleOf("buffet.plates") == ModuleIds.Buffet && QolNetTopics.ModuleOf("nope") == null);
 		Check("topics: naming check", QolNetTopics.IsWellFormed(QolNetTopics.Make("conv", "set")) && QolNetTopics.IsWellFormed("sushi.track.v2") && !QolNetTopics.IsWellFormed("Sushi.track") && !QolNetTopics.IsWellFormed("sushi") && !QolNetTopics.IsWellFormed("sushi..x") && !QolNetTopics.IsWellFormed("sushi.tr-ack") && !QolNetTopics.IsWellFormed("1x.y"));
 		Check("channel: Core net id in the table", QolChannels.IsOurs(QolChannels.Net) && QolChannels.All.Any(c => c.Module == QolChannels.NetModule && c.Key == QolChannels.NetKey));
 	}

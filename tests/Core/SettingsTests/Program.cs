@@ -102,7 +102,7 @@ public static partial class Program
 		{
 			Check("registry.legacy " + legacy, all.Any(d => d.Legacy.IndexOf(legacy, StringComparison.Ordinal) >= 0));
 		}
-		Check("registry.module switches", new[] { "builder", "picker", "cards", "desks", "extras", "tables", "conveyors", "takeout", "sushi" }.All(m => QolSettings.Find(QolSettings.ModuleKeyPrefix + m)?.Scope == SettingScope.Host && QolSettings.Find(QolSettings.ModuleKeyPrefix + m).Default is true));
+		Check("registry.module switches", new[] { "builder", "picker", "cards", "desks", "extras", "tables", "conveyors", "takeout", "sushi", "buffet", "dishes" }.All(m => QolSettings.Find(QolSettings.ModuleKeyPrefix + m)?.Scope == SettingScope.Host && QolSettings.Find(QolSettings.ModuleKeyPrefix + m).Default is true));
 		Check("registry.newer builder options", QolSettings.Find("builder.dayEnd.manual") != null && QolSettings.Find("builder.itemSwap.enabled")?.Scope == SettingScope.PerPlayer
 			&& QolSettings.Find("builder.camera.centre.play") != null && QolSettings.Find("builder.camera.centre.editor") != null && QolSettings.Find("builder.camera.centre.build") == null);
 		Check("registry.newer picker options", QolSettings.Find("picker.nightShop.mode")?.Choices.SequenceEqual(new[] { "random", "freePurchase" }) == true

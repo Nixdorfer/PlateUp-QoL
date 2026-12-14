@@ -17,7 +17,8 @@ namespace PlateUpQoL.Core.Settings;
 /// <item>system: system/modules, system/hotkeys, system/ui, system/net, system/maintenance</item>
 /// <item>gameplay: gameplay/general (game mode / softcore, day end; cards reroll cost goes here), gameplay/nightShop (+ blueprint desk
 /// half price), gameplay/renovation (renovation shop), gameplay/loadout (+ map size), gameplay/desks, gameplay/extras (yard sale)</item>
-/// <item>facility: facility/conveyors, facility/tables, facility/takeout (Edge Riders), facility/sushi (conveyor sushi)</item>
+/// <item>facility: facility/conveyors, facility/tables, facility/takeout (Edge Riders), facility/sushi (conveyor sushi), facility/buffet,
+/// facility/dishes (design §K.4)</item>
 /// <item>character: character/pointer (pointer &amp; interaction, left-click swap, ping at pointer, put it back), character/collision
 /// (walk through walls + players / customers / doors), character/camera</item>
 /// <item>build: build/buildMode, build/editor (+ unify floors), build/picker, build/deleter</item>
@@ -30,7 +31,8 @@ namespace PlateUpQoL.Core.Settings;
 /// <para>
 /// Batch 3 registry pages already mapped (feature WPs use these, nothing to add here): <c>builder/gameMode</c> (WP07),
 /// <c>builder/map</c> (WP09), <c>picker/renovation</c> (WP08), <c>extras/yardSale</c> <c>extras/putBack</c> <c>extras/countUp</c> (WP05);
-/// any page of <c>conveyors/…</c> <c>tables/…</c> <c>takeout/…</c> <c>sushi/…</c> (WP12 / WP06 / WP15 / WP14) lands in its facility
+/// any page of <c>conveyors/…</c> <c>tables/…</c> <c>takeout/…</c> <c>sushi/…</c> <c>buffet/…</c> <c>dishes/…</c>
+/// (WP12 / WP06 / WP15 / WP14 / WP18 / WP19) lands in its facility
 /// section through <see cref="ModuleSections"/>. Existing pages take the new rows of WP08 (picker/nightShop), WP09 (builder/editor) and
 /// WP10 (builder/pointer).
 /// </para>
@@ -45,7 +47,7 @@ public static class SettingsLayout
 	{
 		"system/modules", "system/hotkeys", "system/ui", "system/net", "system/maintenance",
 		"gameplay/general", "gameplay/nightShop", "gameplay/renovation", "gameplay/loadout", "gameplay/desks", "gameplay/extras",
-		"facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi",
+		"facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi", "facility/buffet", "facility/dishes",
 		"character/pointer", "character/collision", "character/camera",
 		"build/buildMode", "build/editor", "build/picker", "build/deleter",
 		"cards/rules", "cards/window", "cards/hold", "cards/maintenance"
@@ -104,7 +106,9 @@ public static class SettingsLayout
 		[ModuleIds.Conveyors] = "facility/conveyors",
 		[ModuleIds.Tables] = "facility/tables",
 		[ModuleIds.Takeout] = "facility/takeout",
-		[ModuleIds.Sushi] = "facility/sushi"
+		[ModuleIds.Sushi] = "facility/sushi",
+		[ModuleIds.Buffet] = "facility/buffet",
+		[ModuleIds.Dishes] = "facility/dishes"
 	};
 
 	/// <summary>
@@ -117,6 +121,8 @@ public static class SettingsLayout
 		[QolSettings.ModuleKeyPrefix + ModuleIds.Tables] = "facility/tables",
 		[QolSettings.ModuleKeyPrefix + ModuleIds.Takeout] = "facility/takeout",
 		[QolSettings.ModuleKeyPrefix + ModuleIds.Sushi] = "facility/sushi",
+		[QolSettings.ModuleKeyPrefix + ModuleIds.Buffet] = "facility/buffet",
+		[QolSettings.ModuleKeyPrefix + ModuleIds.Dishes] = "facility/dishes",
 		[QolSettings.ModuleKeyPrefix + ModuleIds.Extras] = "gameplay/extras"
 	};
 
