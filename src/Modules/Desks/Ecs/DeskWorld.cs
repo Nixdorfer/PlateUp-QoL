@@ -103,6 +103,10 @@ public class DeskWorld : GenericSystemBase, IModSystem
 		if (!DesksModule.Active || !Simulates)
 		{
 			DeskHost.Live = false;
+			if (Simulates)
+			{
+				CabinetIconPatch.Clear();
+			}
 			return;
 		}
 		try
@@ -126,6 +130,7 @@ public class DeskWorld : GenericSystemBase, IModSystem
 				_published = int.MinValue;
 			}
 			DeskHost.Live = true;
+			CabinetIconPatch.Refresh(base.World, base.EntityManager);
 			if (DeskHost.Model.Version != _published)
 			{
 				_published = DeskHost.Model.Version;
@@ -135,6 +140,7 @@ public class DeskWorld : GenericSystemBase, IModSystem
 		catch (Exception ex)
 		{
 			DeskHost.Live = false;
+			CabinetIconPatch.Clear();
 			DesksModule.Warn("sync failed: " + ex);
 		}
 	}
