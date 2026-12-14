@@ -57,7 +57,7 @@ public partial class SpawnPlacer
 				spots.Add(new RoomSpot
 				{
 					Position = new Vector3(result.Tile.x, 0f, result.Tile.z),
-					Rotation = (result.Wall == (0, 0)) ? Quaternion.identity : Quaternion.LookRotation(new Vector3(result.Wall.x, 0f, result.Wall.z), Vector3.up)
+					Rotation = (result.Wall == (0, 0) || global::PlateUpQoL.Tables.Ecs.TablesGame.SpawnWithIdentity(id)) ? Quaternion.identity : Quaternion.LookRotation(new Vector3(result.Wall.x, 0f, result.Wall.z), Vector3.up)
 				});
 			}
 			else
