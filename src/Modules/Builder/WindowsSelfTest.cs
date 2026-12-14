@@ -82,7 +82,7 @@ internal static class WindowsSelfTest
 				yield return null;
 			}
 			SelfTest.Line("INFO " + w.Name + " field=" + (field != null) + " selected=" + (EventSystem.current?.currentSelectedGameObject == field?.gameObject) + " focused=" + (field != null && field.isFocused) + " QolKeys.TextFieldFocused=" + QolKeys.TextFieldFocused());
-			Check(w.Name + ".field-focused-setup", opened && field != null && EventSystem.current?.currentSelectedGameObject == field.gameObject, Describe());
+			Check(w.Name + ".field-focused-setup", opened && field != null && EventSystem.current?.currentSelectedGameObject == field.gameObject && field.isFocused && QolKeys.TextFieldFocused(), Describe());
 			yield return Press(w.Key);
 			Check(w.Name + ".key-closes-with-field-focused", !Safe(w.IsOpen) && OpenNames().Count == 0, Describe());
 			if (field != null)

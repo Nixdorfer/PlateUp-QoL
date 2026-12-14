@@ -85,8 +85,8 @@ public static class QolSettingsBindings
 		QolExclusiveWindows.Register("cards", QolAction.Cards, () => global::PlateUpQoL.Cards.CardsModal.IsOpen,
 			() => global::PlateUpQoL.Cards.CardsModal.Open(null), () => global::PlateUpQoL.Cards.CardsModal.Close(),
 			() => QolGate.Cards && (CardsSettings.Window?.On ?? true));
-		QolExclusiveWindows.Register("editor", QolAction.Editor, () => global::PlateUpQoL.Builder.EditMode.IsActive,
-			global::PlateUpQoL.Builder.EditMode.HotkeyEnter, () => global::PlateUpQoL.Builder.EditMode.Exit(null),
+		QolExclusiveWindows.Register("editor", QolAction.Editor, () => global::PlateUpQoL.Builder.EditMode.IsActive || global::PlateUpQoL.Builder.EditMode.EnterPending,
+			global::PlateUpQoL.Builder.EditMode.HotkeyEnter, global::PlateUpQoL.Builder.EditMode.HotkeyClose,
 			() => QolGate.Builder && (BuilderSettings.Editor?.On ?? true) && global::PlateUpQoL.Builder.EditMode.Ticking,
 			// The window that just closed blocks game input for a few frames: the editor would refuse with "close menus".
 			() => !global::PlateUpQoL.Builder.CameraControl.UiBlockers.OtherUiOpen());

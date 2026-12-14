@@ -20,7 +20,7 @@ namespace PlateUpQoL.Picker;
 /// Left: All, Favourites, Starting loadout and the categories (see PickerCategories). Right: a grid of blueprint
 /// cards with the picture, the in-game name, in original-price mode the price, and a "+ Add to start" button
 /// (in the Starting loadout category: − count + ×). Hovering a card shows the same details as the game's own
-/// info card. While searching, only "All" is available.
+/// info card. While searching the other categories are dimmed; clicking one clears the search and opens it.
 /// </summary>
 public partial class ApplianceGUI : MonoBehaviour
 {

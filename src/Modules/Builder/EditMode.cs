@@ -220,6 +220,36 @@ public static class EditMode
 		RequestEnter();
 	}
 
+	private const float EnterPendingTimeout = 10f;
+
+	private static int _enterSeq;
+
+	private static int _enterPending;
+
+	private static float _enterPendingUntil;
+
+	/// <summary>
+	/// An F8 enter waits for the host's state (client with stale state). It counts as the open window of the exclusive set,
+	/// so F8 again or another F-key window cancels it instead of the late reply taking over.
+	/// </summary>
+	public static bool EnterPending => _enterPending != 0 && Time.unscaledTime < _enterPendingUntil;
+
+	/// <summary>Drops a pending enter: its state reply no longer opens the editor.</summary>
+	public static void CancelEnter()
+	{
+		_enterPending = 0;
+	}
+
+	/// <summary>F8 window close (QolExclusiveWindows): leaves the editor, or cancels an enter still waiting for the host.</summary>
+	public static void HotkeyClose()
+	{
+		if (IsActive)
+		{
+			Exit(null);
+		}
+		_enterPending = 0;
+	}
+
 	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
 	public static void RequestEnter()
 	{
@@ -238,8 +268,17 @@ public static class EditMode
 			Enter();
 			return;
 		}
+		int token = ++_enterSeq;
+		_enterPending = token;
+		_enterPendingUntil = Time.unscaledTime + EnterPendingTimeout;
 		FreeBuildService.RequestState(delegate
 		{
+			if (_enterPending != token)
+			{
+				// Cancelled (F8 again, or another F-key window opened while the host's state was on its way).
+				return;
+			}
+			_enterPending = 0;
 			if (FreeBuildService.HostReady && LayoutViews.FindRestaurant() != null)
 			{
 				Enter();
