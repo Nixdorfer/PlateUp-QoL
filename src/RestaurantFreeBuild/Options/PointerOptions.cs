@@ -78,12 +78,12 @@ public static class PointerOptions
 	/// </summary>
 	public static Dictionary<CameraMode, CentreSetting> TestCentre;
 
-	/// <summary>Saved centring of one camera mode (Auto / Map / Player).</summary>
+	/// <summary>Saved centring of one camera mode (Auto / Map / Player; build mode always Map).</summary>
 	public static CentreSetting GetCentre(CameraMode mode)
 	{
 		if (TestCentre != null)
 		{
-			return TestCentre.TryGetValue(mode, out CentreSetting t) ? t : CentreMath.Default(mode);
+			return CentreMath.Effective(mode, TestCentre.TryGetValue(mode, out CentreSetting t) ? t : CentreMath.Default(mode));
 		}
 		CentreSetting fallback = SessionCentre.TryGetValue(mode, out CentreSetting s) ? s : CentreMath.Default(mode);
 		return CentreMath.FromStored(GetInt(CentreMath.Key(mode), (int)fallback), mode);
@@ -92,10 +92,11 @@ public static class PointerOptions
 	/// <summary>
 	/// Stores the centring of one camera mode (X or the menu): saved by PreferenceSystem like a menu
 	/// change, so it survives day changes, build mode and restarts. Without PreferenceSystem it lasts
-	/// for this session.
+	/// for this session. Build mode has no choice: it always stores Map.
 	/// </summary>
 	public static void SetCentre(CameraMode mode, CentreSetting value)
 	{
+		value = CentreMath.Effective(mode, value);
 		if (TestCentre != null)
 		{
 			TestCentre[mode] = value;
@@ -113,6 +114,60 @@ public static class PointerOptions
 		catch (Exception ex)
 		{
 			Debug.LogWarning("[FreeBuild] Could not store camera centring " + mode + ": " + ex.Message);
+		}
+	}
+
+	/// <summary>Build-8 migrations done (self-test).</summary>
+	public static int BuildCentreMigrations { get; private set; }
+
+	/// <summary>
+	/// Build-8 stored a build-mode centring (Auto / Map / Player, Player = edge scrolling). Build mode is
+	/// now always building-centred: a stored value other than Map is rewritten as Map (the key stays a
+	/// hidden PreferenceSystem property, so loading the file never warns about an unknown key). Reads
+	/// ignore the stored value anyway (<see cref="CentreMath.FromStored"/>). Returns the old value when
+	/// it was rewritten.
+	/// </summary>
+	public static int? MigrateBuildCentre()
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			int? stored = StoredCentre(CameraMode.Build);
+			int? write = CentreMath.MigrateBuild(stored);
+			if (!write.HasValue)
+			{
+				return null;
+			}
+			Backend.SetInt(CentreMath.Key(CameraMode.Build), write.Value);
+			BuildCentreMigrations++;
+			Debug.Log("[FreeBuild] Build-mode camera centring " + stored + " -> " + write.Value + " (build mode is always building-centred).");
+			return stored;
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Could not migrate build-mode camera centring: " + ex.Message);
+			return null;
+		}
+	}
+
+	/// <summary>Self-test: writes a raw stored value for a centring key (simulates an older version's file).</summary>
+	public static bool WriteStoredCentre(CameraMode mode, int value)
+	{
+		if (!Available)
+		{
+			return false;
+		}
+		try
+		{
+			Backend.SetInt(CentreMath.Key(mode), value);
+			return true;
+		}
+		catch
+		{
+			return false;
 		}
 	}
 
@@ -303,6 +358,7 @@ public static class PointerOptions
 			Backend.Build(BuiltFor);
 			Available = true;
 			Debug.Log("[FreeBuild] Pointer options registered with PreferenceSystem.");
+			MigrateBuildCentre();
 		}
 		catch (Exception ex)
 		{
@@ -490,6 +546,9 @@ public static class PointerOptions
 				}
 				Manager.SubmenuDone();
 			}
+			// Build-8's build-mode centring: no menu option any more, kept as a hidden property so the
+			// stored value loads (and is migrated to Map) instead of warning about an unknown key.
+			Manager.AddProperty(OptionLayout.KeyCentreBuild, (int)CentreSetting.Map);
 			Manager.RegisterMenu(PreferenceSystemManager.MenuType.MainMenu);
 			RenameMenu(lang);
 		}

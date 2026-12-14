@@ -403,7 +403,7 @@ internal static partial class CraneSelfTest
 
 	/// <summary>
 	/// Walks the chef (real WASD, short steps along the larger world axis) back to <paramref name="target"/>,
-	/// so the later phases find it where this phase found it (the build-mode edge-scrolling check needs
+	/// so the later phases find it where this phase found it (the build-mode camera checks need
 	/// the chef away from the lot edge).
 	/// </summary>
 	private static IEnumerator WalkTo(Vector3 target)

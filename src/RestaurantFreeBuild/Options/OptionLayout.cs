@@ -82,9 +82,13 @@ public static class OptionLayout
 
 	public const string KeyWalkThrough = "pointerWalkThroughWalls";
 
-	/// <summary>Centring of normal play / build mode / the F8 editor (each saved on its own; see CameraControl.CentreMath).</summary>
+	/// <summary>Centring of normal play / the F8 editor (each saved on its own; see CameraControl.CentreMath).</summary>
 	public const string KeyCentrePlay = "cameraCentrePlay";
 
+	/// <summary>
+	/// Build-8's build-mode centring. Build mode is always building-centred now (round 13): no menu
+	/// option, only a hidden PreferenceSystem property so an old stored value is migrated to Map.
+	/// </summary>
 	public const string KeyCentreBuild = "cameraCentreBuild";
 
 	public const string KeyCentreEditor = "cameraCentreEditor";
@@ -169,9 +173,9 @@ public static class OptionLayout
 				T(KeyCentred),
 				I("centredInfo"),
 				C(KeyCentrePlay),
-				C(KeyCentreBuild),
 				C(KeyCentreEditor),
 				I("centreInfo"),
+				I("centreBuildInfo"),
 				T(KeyZoom)
 			}
 		},
@@ -468,8 +472,11 @@ public static class OptionLayout
 		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding"
 	};
 
-	/// <summary>Options added after the split into pages (camera centring per mode, round 11).</summary>
-	public static readonly string[] CentreKeys = new string[3] { KeyCentrePlay, KeyCentreBuild, KeyCentreEditor };
+	/// <summary>
+	/// Options added after the split into pages (camera centring per mode, round 11). Build mode's
+	/// (<see cref="KeyCentreBuild"/>) left the menu in round 13: build mode is always building-centred.
+	/// </summary>
+	public static readonly string[] CentreKeys = new string[2] { KeyCentrePlay, KeyCentreEditor };
 
 	/// <summary>Options added after the camera centring (round 12: manual day end on the page "Day flow").</summary>
 	public static readonly string[] DayFlowKeys = new string[1] { DayEndRules.Key };

@@ -78,8 +78,8 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
-	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. With build mode
-	/// player-centred the view also follows the crane once it leaves the middle of the screen.
+	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. Build mode is
+	/// always building-centred: the view never follows the crane or the chef (no edge scrolling).
 	/// </summary>
 	public bool CranePanning { get; private set; }
 
@@ -147,9 +147,6 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>Accepted X presses (self-test).</summary>
 	public int XToggles { get; private set; }
-
-	/// <summary>Frames the build-mode view moved to follow a player-centred crane (self-test).</summary>
-	public int CraneFollowFrames { get; private set; }
 
 	private bool EditCentrePending;
 
@@ -500,11 +497,12 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// Switches the centring of one mode between map and player (stored, so it survives mode changes,
-	/// day changes and restarts) and shows a short toast. No-op while the X option is off.
+	/// day changes and restarts) and shows a short toast. No-op while the X option is off, and in build
+	/// mode (always building-centred: nothing to switch, no toast).
 	/// </summary>
 	public bool ToggleCentred(CameraMode mode)
 	{
-		if (!PointerOptions.CentredCameraFeature)
+		if (!PointerOptions.CentredCameraFeature || !CentreMath.HasChoice(mode))
 		{
 			return false;
 		}
@@ -692,8 +690,8 @@ public sealed class PointerCamera : MonoBehaviour
 		switch (Crane.CraneMath.PanCarry(crane, WasCrane, editing, editing && CraneUnderEditor(), ref CraneCarry))
 		{
 		case Crane.CraneMath.PanStep.Start:
-			// Entering build mode: keep the current view (e.g. player-centred) as the pan start.
-			CranePan = new Vector3(Focus.x - vanillaFocus.x, 0f, Focus.z - vanillaFocus.z);
+			// Entering build mode: building-centred (no pan), also from a player-centred view.
+			CranePan = Vector3.zero;
 			break;
 		case Crane.CraneMath.PanStep.Reset:
 			CranePan = Vector3.zero;
@@ -703,10 +701,6 @@ public sealed class PointerCamera : MonoBehaviour
 		if (crane)
 		{
 			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
-			if (Centred(CameraMode.Build))
-			{
-				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player);
-			}
 		}
 		CraneFocus = vanillaFocus + CranePan;
 		// Gameplay pose under the editor too: the one of the mode the editor returns to.
@@ -1126,47 +1120,6 @@ public sealed class PointerCamera : MonoBehaviour
 		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
 		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
 		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, CranePan.x, CranePan.z, axis.x, axis.y, right.x, right.z, up.x, up.z, Crane.CraneMath.PanSpeed(distance), dt, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
-		CranePan = new Vector3(x, 0f, z);
-	}
-
-	/// <summary>
-	/// Build mode, player-centred: edge scrolling. Once the crane (for a keyboard player: the mouse)
-	/// is in the outer band of the screen (<see cref="CentreMath.CraneZone"/>), the view follows it,
-	/// faster the closer it is to the edge, at most at the WASD pan speed, clamped to the lot. Measured in
-	/// screen space (viewport of the camera's last pose), so the band is the same at every zoom and pitch.
-	/// </summary>
-	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane)
-	{
-		Camera main = Camera.main;
-		if (main == null)
-		{
-			return;
-		}
-		Vector3 forward = rotation * Vector3.forward;
-		Vector3 right = rotation * Vector3.right;
-		right.y = 0f;
-		forward.y = 0f;
-		if (right.sqrMagnitude < 1e-6f || forward.sqrMagnitude < 1e-6f)
-		{
-			return;
-		}
-		right.Normalize();
-		forward.Normalize();
-		Vector3 vp = main.WorldToViewportPoint(new Vector3(crane.x, 0f, crane.z));
-		if (vp.z <= 0f)
-		{
-			return;
-		}
-		(float sx, float sz) = CentreMath.FollowShift(vp.x * 2f - 1f, vp.y * 2f - 1f, Crane.CraneMath.PanSpeed(distance) * dt);
-		if (sx == 0f && sz == 0f)
-		{
-			return;
-		}
-		CraneFollowFrames++;
-		Vector3 pan = CranePan + right * sx + forward * sz;
-		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
-		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
-		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, pan.x, pan.z, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
 		CranePan = new Vector3(x, 0f, z);
 	}
 

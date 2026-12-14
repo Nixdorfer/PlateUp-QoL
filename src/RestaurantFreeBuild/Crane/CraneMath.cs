@@ -116,7 +116,7 @@ public static class CraneMath
 	{
 		/// <summary>Not in build mode: pan zero.</summary>
 		Reset,
-		/// <summary>Entering build mode: the pan starts at the current view.</summary>
+		/// <summary>Entering build mode: the pan starts at zero (building-centred view).</summary>
 		Start,
 		/// <summary>Build mode goes on (or comes back after the F8 editor): keep the pan.</summary>
 		Keep,
