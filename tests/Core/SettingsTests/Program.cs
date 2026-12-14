@@ -448,7 +448,12 @@ public static class Program
 		List<string> noZh = QolText.Keys.Where(k => QolText.T(k, QolLang.ZhHans) == QolText.T(k, QolLang.En) && QolText.T(k, QolLang.En).Any(ch => ch >= 'a' && ch <= 'z') && k != "ui.title").ToList();
 		Check("text.zh-Hans filled", noZh.Count == 0, string.Join(", ", noZh));
 		Check("text.zh-Hant falls back to zh-Hans", QolText.T("ui.on", QolLang.ZhHant) == "开");
-		Check("text.ru falls back to en", QolText.T("ui.on", QolLang.Ru) == "On");
+		Check("text.ru / de filled", QolText.T("ui.on", QolLang.Ru) == "Вкл" && QolText.T("ui.on", QolLang.De) == "An");
+		Check("text.ru falls back to en", QolText.T("ui.title", QolLang.Ru) == "PlateUp QoL");
+		List<string> noRuDe = QolText.Keys.Where(k => k != "ui.title" && QolText.T(k, QolLang.En).Any(ch => ch >= 'a' && ch <= 'z') && (QolText.T(k, QolLang.Ru) == QolText.T(k, QolLang.En) && !k.StartsWith("unit.", StringComparison.Ordinal) && QolText.T(k, QolLang.Ru).Any(ch => ch >= 'a' && ch <= 'z'))).ToList();
+		Check("text.ru filled", noRuDe.Count == 0, string.Join(", ", noRuDe));
+		List<string> ruDeInfo = QolText.Keys.Where(k => k.EndsWith(".info", StringComparison.Ordinal)).Where(k => QolText.T(k, QolLang.Ru).Split('\n').Length > 2 || QolText.T(k, QolLang.De).Split('\n').Length > 2).ToList();
+		Check("text.ru / de info at most two lines", ruDeInfo.Count == 0, string.Join(", ", ruDeInfo));
 		Check("text.missing key = key", QolText.T("no.such.key", QolLang.De) == "no.such.key");
 		Check("text.follows provider", Provider(QolLang.ZhHans, "ui.off") == "关" && Provider(QolLang.En, "ui.off") == "Off");
 		List<string> longLines = QolText.Keys.Where(k => k.EndsWith(".info", StringComparison.Ordinal)).Where(k => QolText.T(k, QolLang.En).Split('\n').Length > 2 || QolText.T(k, QolLang.ZhHans).Split('\n').Length > 2).ToList();
