@@ -68,8 +68,8 @@ public static class QolKeeper
 		return 0;
 	}
 
-	/// <summary>Runs one check now (self-test); normally every 0.5 s from onBeforeRender.</summary>
-	public static void Tick()
+	/// <summary>The onBeforeRender callback: checks every kept object, at most once per 0.5 s (earlier calls do nothing).</summary>
+	private static void Tick()
 	{
 		if (Time.realtimeSinceStartup < _next)
 		{
@@ -108,7 +108,7 @@ public static class QolKeeper
 		{
 			return;
 		}
-		Debug.Log("[QoL/Core] " + e.Name + " is " + (!alive ? "gone (destroyed)" : !enabled ? "disabled" : "not updating") + ", last update frame " + last + ", frame " + Time.frameCount + ", scene " + GameInfo.CurrentScene + ": (re)creating it (#" + (e.Creations + 1) + ")");
+		Debug.Log("[QoL/Core] " + e.Name + " is " + (!alive ? (e.Creations == 0 ? "not created yet" : "gone (destroyed)") : !enabled ? "disabled" : "not updating") + ", last update frame " + last + ", frame " + Time.frameCount + ", scene " + GameInfo.CurrentScene + ": (re)creating it (#" + (e.Creations + 1) + ")");
 		if (alive)
 		{
 			UnityEngine.Object.Destroy(mb.gameObject);

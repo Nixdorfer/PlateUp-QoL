@@ -17,7 +17,7 @@ namespace PlateUpQoL.Builder;
 /// <c>--qol-hotkeys-selftest</c>: the QoL window hotkeys pressed as REAL keys through the InputSystem
 /// (QueueStateEvent, like the P / K / X presses of the other self-tests), never by calling Open():
 /// F1 on the title screen, in the HQ, in the restaurant at night and during the day, over the F5 / F6 / F7
-/// windows and the F8 editor. Each F1 check: the sheet is open, the top QoL window, its root active, its
+/// windows and the F8 editor; the picker deleter keys blocked under F1 / F5; F1 / F5 hosts lost and recreated. Each F1 check: the sheet is open, the top QoL window, its root active, its
 /// canvas above every other overlay canvas and visible in an offscreen render (PNG per scene).
 /// </summary>
 internal static class HotkeySelfTest
@@ -52,6 +52,9 @@ internal static class HotkeySelfTest
 		yield return Over("kitchen-night", "f6-picker", Key.F6, () => Picker.ApplianceGUI.IsOpen);
 		yield return Over("kitchen-night", "f7-cards", Key.F7, () => Cards.CardsModal.IsOpen);
 		yield return Over("kitchen-night", "f8-editor", Key.F8, () => EditMode.IsActive);
+		yield return DeleterBlocked();
+		yield return DesksLossWhileOpen();
+		yield return HostLoss();
 		yield return DayEnd.DayEndSelfTest.StartDay("hotkeys");
 		Diag("kitchen-day");
 		yield return F1("kitchen-day");
@@ -59,7 +62,7 @@ internal static class HotkeySelfTest
 		Time.timeScale = 0f;
 		yield return F1("kitchen-day-timescale0");
 		Time.timeScale = 1f;
-		SelfTest.Line("INFO keeper creations: host=" + QolKeeper.Creations(QolUiHost.KeeperName) + " desks=" + QolKeeper.Creations(DeskWindow.KeeperName) + " (1 = created once after the boot, never lost later)");
+		SelfTest.Line("INFO keeper creations: host=" + QolKeeper.Creations(QolUiHost.KeeperName) + " desks=" + QolKeeper.Creations(DeskWindow.KeeperName) + " (expected 2 each: once after the boot + once after the deliberate loss)");
 	}
 
 	private static void Diag(string scene)
@@ -177,6 +180,145 @@ internal static class HotkeySelfTest
 			ForceClose(name);
 			yield return Wait(0.5f);
 		}
+	}
+
+	/// <summary>Picker deleter keys (Home = set trash zone, Delete = clear it) must not reach the game while F1 / F5 is open.</summary>
+	private static IEnumerator DeleterBlocked()
+	{
+		const string setting = "picker.deleter.enabled";
+		bool was = global::PlateUpQoL.Core.Settings.QolSettings.GetBool(setting);
+		global::PlateUpQoL.Core.Settings.QolSettings.Set(setting, true);
+		List<string> picker = new List<string>();
+		Application.LogCallback log = delegate(string message, string trace, LogType type)
+		{
+			if (message != null && message.StartsWith("[Dory's Appliance Picker]"))
+			{
+				picker.Add(message);
+			}
+		};
+		Application.logMessageReceived += log;
+		try
+		{
+			yield return Wait(0.3f);
+			bool setBefore = Picker.TrashZone.IsSet;
+			SelfTest.Line("INFO deleter: enabled=" + Picker.NativeMenu.IsDeleterEnabled + " zone key=" + QolKeys.NameOf(QolAction.DeleterZone) + " delete key=" + QolKeys.NameOf(QolAction.DeleterDelete) + " zone set before=" + setBefore + " local player=" + Picker.PlayerUpdatePatch.HasLocalPlayer);
+			// Under F1.
+			yield return Press(Key.F1);
+			Check("deleter.f1-open", Sheet != null && Sheet.IsOpen);
+			picker.Clear();
+			yield return Press(Key.Home);
+			yield return Press(Key.Delete);
+			Check("deleter.blocked-under-f1", Picker.TrashZone.IsSet == setBefore && picker.Count == 0, "zone set=" + Picker.TrashZone.IsSet + " picker log=" + string.Join(" | ", picker));
+			yield return Press(Key.F1);
+			if (Sheet != null && Sheet.IsOpen)
+			{
+				Sheet.Close();
+			}
+			yield return Wait(0.3f);
+			// Under F5.
+			yield return Press(Key.F5);
+			yield return Wait(0.3f);
+			Check("deleter.f5-open", DeskWindow.IsOpen);
+			picker.Clear();
+			yield return Press(Key.Home);
+			yield return Press(Key.Delete);
+			Check("deleter.blocked-under-f5", Picker.TrashZone.IsSet == setBefore && picker.Count == 0, "zone set=" + Picker.TrashZone.IsSet + " picker log=" + string.Join(" | ", picker));
+			yield return Press(Key.F5);
+			yield return Wait(0.5f);
+			if (DeskWindow.IsOpen)
+			{
+				ForceClose("f5-desks");
+				yield return Wait(0.5f);
+			}
+			// Control: no window open, the same keys do reach the deleter (so the two checks above mean something).
+			yield return Wait(0.3f);
+			picker.Clear();
+			if (!setBefore)
+			{
+				yield return Press(Key.Delete);
+				Check("deleter.control-delete-reaches", picker.Any(m => m.Contains("Trash zone")), "picker log=" + string.Join(" | ", picker));
+			}
+			yield return Press(Key.Home);
+			Check("deleter.control-home-reaches", Picker.TrashZone.IsSet, "zone set=" + Picker.TrashZone.IsSet + " ui blocking=" + QolInputBlocker.IsBlocking + " picker blocking=" + Picker.InputBlocker.IsBlocking);
+		}
+		finally
+		{
+			Application.logMessageReceived -= log;
+			global::PlateUpQoL.Core.Settings.QolSettings.Set(setting, was);
+		}
+	}
+
+	/// <summary>The F5 host is lost while its window is open: the keeper's new one must not leave the old canvas or the input block behind.</summary>
+	private static IEnumerator DesksLossWhileOpen()
+	{
+		yield return Press(Key.F5);
+		yield return Wait(0.5f);
+		Check("desks-loss.key-opens", DeskWindow.IsOpen);
+		if (DeskWindow.Instance == null)
+		{
+			Check("desks-loss.instance", false, "no desk window instance");
+			yield break;
+		}
+		int before = QolKeeper.Creations(DeskWindow.KeeperName);
+		int nre = 0;
+		Application.LogCallback log = delegate(string message, string trace, LogType type)
+		{
+			if (message != null && message.Contains("NullReferenceException"))
+			{
+				nre++;
+			}
+		};
+		Application.logMessageReceived += log;
+		try
+		{
+			UnityEngine.Object.Destroy(DeskWindow.Instance.gameObject);
+			float until = Time.realtimeSinceStartup + 6f;
+			while ((DeskWindow.Instance == null || QolKeeper.Creations(DeskWindow.KeeperName) <= before) && Time.realtimeSinceStartup < until)
+			{
+				yield return null;
+			}
+			yield return Wait(0.5f);
+			Check("desks-loss.recreated", DeskWindow.Instance != null && QolKeeper.Creations(DeskWindow.KeeperName) == before + 1 && Time.frameCount - DeskWindow.LastUpdateFrame < 5, "alive=" + (DeskWindow.Instance != null) + " creations " + before + " -> " + QolKeeper.Creations(DeskWindow.KeeperName) + " last update=" + DeskWindow.LastUpdateFrame + "/" + Time.frameCount);
+			int canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Count(c => c != null && c.gameObject.name == "PlateUpQoL.DeskWindow.Canvas");
+			Check("desks-loss.closed-no-orphan", !DeskWindow.IsOpen && canvases == 0, "open=" + DeskWindow.IsOpen + " active desk canvases=" + canvases);
+			Check("desks-loss.input-free", !QolInputBlocker.IsBlocking, "stack=" + QolWindowStack.Count + " blocking external=" + QolWindowStack.BlockingExternalOpen);
+			yield return Press(Key.F5);
+			yield return Wait(0.5f);
+			Check("desks-loss.key-reopens", DeskWindow.IsOpen);
+			yield return Press(Key.F5);
+			yield return Wait(0.5f);
+			Check("desks-loss.key-closes", !DeskWindow.IsOpen);
+			Check("desks-loss.no-nre", nre == 0, "NullReferenceException log lines=" + nre);
+		}
+		finally
+		{
+			Application.logMessageReceived -= log;
+		}
+		if (DeskWindow.IsOpen)
+		{
+			ForceClose("f5-desks");
+			yield return Wait(0.5f);
+		}
+	}
+
+	/// <summary>The F1 host is lost mid-game: the keeper recreates it and F1 still works.</summary>
+	private static IEnumerator HostLoss()
+	{
+		if (QolUiHost.Instance == null)
+		{
+			Check("host-loss.instance", false, "no host");
+			yield break;
+		}
+		int before = QolKeeper.Creations(QolUiHost.KeeperName);
+		UnityEngine.Object.Destroy(QolUiHost.Instance.gameObject);
+		float until = Time.realtimeSinceStartup + 6f;
+		while ((QolUiHost.Instance == null || QolKeeper.Creations(QolUiHost.KeeperName) <= before) && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		yield return Wait(0.5f);
+		Check("host-loss.recreated", QolUiHost.Instance != null && QolKeeper.Creations(QolUiHost.KeeperName) == before + 1 && Time.frameCount - QolUiHost.LastUpdateFrame < 5, "alive=" + (QolUiHost.Instance != null) + " creations " + before + " -> " + QolKeeper.Creations(QolUiHost.KeeperName));
+		yield return F1("kitchen-night-after-host-loss");
 	}
 
 	private static void ForceClose(string name)

@@ -157,6 +157,25 @@ public sealed class DeskWindow : MonoBehaviour
 	private void OnDestroy()
 	{
 		DeskNet.Changed -= OnChanged;
+		// The canvas is its own DontDestroyOnLoad root and IsOpen is static: when the keeper replaces a lost host
+		// while the window is open, close it here (cursor, input blocker) and drop the canvas, or it would stay on
+		// screen blocking input with nothing left to close it.
+		try
+		{
+			if (_instance == this || _instance == null)
+			{
+				if (IsOpen)
+				{
+					Close();
+				}
+				IsOpen = false;
+			}
+			DestroyWindow();
+		}
+		catch (Exception ex)
+		{
+			DesksModule.Warn("window cleanup: " + ex.Message);
+		}
 		if (_instance == this)
 		{
 			_instance = null;

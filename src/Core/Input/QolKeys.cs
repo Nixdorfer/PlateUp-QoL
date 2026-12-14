@@ -12,8 +12,8 @@ namespace PlateUpQoL.Core.Input;
 /// <summary>
 /// QoL hotkeys (merge-plan §3.2): the binding of each <see cref="QolAction"/> comes from its
 /// general.hotkeys.* setting (KeyCode name, hot), read with the old Input API AND the new InputSystem
-/// (self-tests inject keys with QueueStateEvent, which the old API never sees: HOWTO §13). Every check
-/// is false while a text field has focus. Note: inside PlateUpQoL.Core.* "Input" is this namespace, so
+/// (self-tests inject keys with QueueStateEvent, which the old API never sees: HOWTO §13). While a text
+/// field has focus every check is false except for the function keys F1-F15 (they type nothing: TextBlocks). Note: inside PlateUpQoL.Core.* "Input" is this namespace, so
 /// Unity's class is always written UnityEngine.Input.
 /// </summary>
 public static class QolKeys

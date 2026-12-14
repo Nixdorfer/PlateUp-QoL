@@ -14,7 +14,7 @@ namespace PlateUpQoL.Core.UI;
 /// Hotkey rule (F1 vs F5 never conflict): every action has its own key (QolKeys refuses doubles). F1
 /// works everywhere (title, HQ, restaurant) and opens on top of any window; other window keys open
 /// only when no QoL window is open or toggle their own window when it is the top one. While a text
-/// field has focus no hotkey fires.
+/// field has focus only the function keys (F1-F15) fire; every other hotkey is typing (QolKeys.TextBlocks).
 /// </summary>
 public sealed class QolUiHost : MonoBehaviour
 {
