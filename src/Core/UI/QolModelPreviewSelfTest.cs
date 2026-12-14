@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Kitchen;
+using Kitchen.ShopBuilder;
 using KitchenData;
 using KitchenLib;
 using PlateUpQoL.Core.Gdo;
@@ -26,10 +27,15 @@ namespace PlateUpQoL.Core.UI;
 /// onto the corner conveyor, private field write, attach + hide), and the probe custom appliance built while KitchenLib built
 /// game data (<see cref="QolGdoProbeAppliance" />, registered only in this launch).</item>
 /// <item>A new restaurant (night 0): the probe is spawned; <see cref="QolGdoSaveSwapSystem" />'s hooks are called directly (no
-/// rule = no-op; before saving = vanilla ids, QoL component held back, nothing custom left; after saving = custom again, side
-/// file written); then a real <c>FullWorld.Save</c> of the run's slot and a real reload (CRestartDayEvent -> LoadFullAutosave):
-/// exact side-file match, custom id, component and owner state back, view linked.</item>
+/// rule = no-op; before saving = vanilla ids, QoL component held back, no QoL custom id left in any persisted int field (a probe
+/// shop option proves the scan is not limited to the swap's slot kinds); after saving = custom again, side file written); then a
+/// real <c>FullWorld.Save</c> of the run's slot and a real reload (CRestartDayEvent -> LoadFullAutosave): exact side-file match,
+/// custom id, component and owner state back, the linked view is the custom prefab (axis probe child), the probe shop option is
+/// dropped by vanilla's rebuild.</item>
 /// </list>
+/// Side effects: the side file is redirected to <c>&lt;out&gt;/gdo-swap.json</c> for this launch
+/// (<see cref="QolGdoSaveSwap.SidecarOverride" />), so the simulated and the real save never write the player's
+/// <c>PlateUpQoL/gdo-swap.json</c>; the real save overwrites the new run's slot (run.sh restores the saves).
 /// Writes PASS / FAIL / SKIP / INFO lines and "SELFTEST DONE" to result.txt; PNGs next to it.
 /// </summary>
 internal sealed class QolModelPreviewSelfTest : MonoBehaviour
@@ -129,6 +135,7 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			_probeId = probe.ID;
 			RegisterProbeSwap();
 			QolGdoSaveSwap.Diagnostics = true;
+			QolGdoSaveSwap.SidecarOverride = Path.Combine(OutDir, "gdo-swap.json");
 			Debug.Log("[QoL/Gdo] self-test probe appliance registered, id " + _probeId);
 		}
 		catch (Exception ex)
@@ -580,13 +587,15 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 		Entity bp = _em.CreateEntity(typeof(CApplianceBlueprint), typeof(CPosition));
 		_em.SetComponentData(bp, new CApplianceBlueprint { Appliance = _probeId });
 		_em.SetComponentData(bp, new CPosition(at + new Vector3(0f, 0f, 0.25f)));
+		Entity option = ProbeShopOption();
 		try
 		{
 			System.BeforeSaving(SaveSystemType.FullWorld);
 			int bpId = _em.GetComponentData<CApplianceBlueprint>(bp).Appliance;
 			Check("sim.before.ids", Id(probe) == QolGdoProbeAppliance.Countertop && bpId == QolGdoProbeAppliance.Countertop && QolGdoSaveSwap.Stats.LastSwapped == 2, "appliance " + Id(probe) + ", blueprint " + bpId + ", swapped " + QolGdoSaveSwap.Stats.LastSwapped);
 			Check("sim.before.stripped", !_em.HasComponent<CQolGdoProbe>(probe) && QolGdoSaveSwap.Stats.LastStripped == 1 && QolGdoSaveSwap.Stats.LastExtras == 1, "stripped " + QolGdoSaveSwap.Stats.LastStripped + ", extras " + QolGdoSaveSwap.Stats.LastExtras);
-			Check("sim.before.vanilla-only", QolGdoSaveSwap.Stats.LastCustomLeft == 0 && QolGdoSaveSwap.Stats.LastQolTypesSaved.Count == 0, "custom left " + QolGdoSaveSwap.Stats.LastCustomLeft + ", QoL types " + string.Join(", ", QolGdoSaveSwap.Stats.LastQolTypesSaved));
+			Check("sim.before.vanilla-only", QolGdoSaveSwap.Stats.LastCustomLeft == 0 && QolGdoSaveSwap.Stats.LastQolTypesSaved.Count == 0, "custom left " + QolGdoSaveSwap.Stats.LastCustomLeft + " " + string.Join(", ", QolGdoSaveSwap.Stats.LastCustomLeftWhere) + ", QoL types " + string.Join(", ", QolGdoSaveSwap.Stats.LastQolTypesSaved));
+			Check("sim.before.scanner-independent", QolGdoSaveSwap.Stats.LastCustomRebuilt == 1, "custom ids in rebuilt-after-load components " + QolGdoSaveSwap.Stats.LastCustomRebuilt + " (the probe shop option, outside the swap's slot kinds)");
 			System.AfterSaving(SaveSystemType.FullWorld);
 			bpId = _em.GetComponentData<CApplianceBlueprint>(bp).Appliance;
 			Check("sim.after.ids", Id(probe) == _probeId && bpId == _probeId && QolGdoSaveSwap.Stats.LastRestoredAfterSave == 2, "appliance " + Id(probe) + ", blueprint " + bpId);
@@ -600,6 +609,10 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			if (_em.Exists(bp))
 			{
 				_em.DestroyEntity(bp);
+			}
+			if (_em.Exists(option))
+			{
+				_em.DestroyEntity(option);
 			}
 		}
 	}
@@ -620,7 +633,7 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			canSave = q.IsEmptyIgnoreFilter;
 		}
 		Info("run slot " + slot + ", may save " + canSave);
-		string[] real = { "save.real.ok", "save.real.vanilla-only", "save.real.live-restored", "load.real.reloaded", "load.real.match-exact", "load.real.restored", "load.real.view" };
+		string[] real = { "save.real.ok", "save.real.vanilla-only", "save.real.scanner-independent", "save.real.live-restored", "load.real.reloaded", "load.real.match-exact", "load.real.restored", "load.real.view", "load.real.shop-option-dropped" };
 		if (slot < 0 || !canSave)
 		{
 			foreach (string n in real)
@@ -629,12 +642,15 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			}
 			yield break;
 		}
+		// A probe shop option goes into the real save: vanilla's rebuild after loading must drop it (review #2).
+		ProbeShopOption();
 		int saves = QolGdoSaveSwap.Stats.Saves;
 		bool saved = Persistence.FullWorld.Save(_em, slot);
 		Check("save.real.ok", saved && QolGdoSaveSwap.Stats.Saves == saves + 1 && QolGdoSaveSwap.Stats.LastSwapped == 1, "saved " + saved + ", saves " + saves + " -> " + QolGdoSaveSwap.Stats.Saves + ", swapped " + QolGdoSaveSwap.Stats.LastSwapped + ", error '" + QolGdoSaveSwap.Stats.LastError + "'");
-		Check("save.real.vanilla-only", QolGdoSaveSwap.Stats.LastCustomLeft == 0 && QolGdoSaveSwap.Stats.LastQolTypesSaved.Count == 0, "custom left " + QolGdoSaveSwap.Stats.LastCustomLeft + ", QoL types " + string.Join(", ", QolGdoSaveSwap.Stats.LastQolTypesSaved));
+		Check("save.real.vanilla-only", QolGdoSaveSwap.Stats.LastCustomLeft == 0 && QolGdoSaveSwap.Stats.LastQolTypesSaved.Count == 0, "custom left " + QolGdoSaveSwap.Stats.LastCustomLeft + " " + string.Join(", ", QolGdoSaveSwap.Stats.LastCustomLeftWhere) + ", QoL types " + string.Join(", ", QolGdoSaveSwap.Stats.LastQolTypesSaved));
+		Check("save.real.scanner-independent", QolGdoSaveSwap.Stats.LastCustomRebuilt >= 1, "custom ids in rebuilt-after-load components " + QolGdoSaveSwap.Stats.LastCustomRebuilt);
 		Entity live = ProbeEntity();
-		Check("save.real.live-restored", live != Entity.Null && Marker(live) == ProbeMarker && _em.HasComponent<CLinkedView>(live), "entity " + live + ", marker " + Marker(live));
+		Check("save.real.live-restored", live != Entity.Null && Marker(live) == ProbeMarker && HasProbeView(live, out _), "entity " + live + ", marker " + Marker(live) + ", view " + (live == Entity.Null ? "-" : DescribeView(live)));
 		ulong savedSig = QolGdoSaveSwap.Stats.LastSaveSignature;
 		int loads = QolGdoSaveSwap.Stats.Loads;
 		_em.CreateEntity(typeof(CRestartDayEvent));
@@ -655,6 +671,7 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			Skip("load.real.match-exact", "not reloaded");
 			Skip("load.real.restored", "not reloaded");
 			Skip("load.real.view", "not reloaded");
+			Skip("load.real.shop-option-dropped", "not reloaded");
 			yield break;
 		}
 		_em = _world.EntityManager;
@@ -663,11 +680,78 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 		Vector3 pos = loaded != Entity.Null ? _em.GetComponentData<CPosition>(loaded).Position : Vector3.zero;
 		Check("load.real.restored", loaded != Entity.Null && (pos - at).magnitude < 0.01f && Marker(loaded) == ProbeMarker, loaded == Entity.Null ? "no probe entity after the load" : "at " + V(pos) + ", marker " + Marker(loaded));
 		until = Time.realtimeSinceStartup + 10f;
-		while (Time.realtimeSinceStartup < until && !(loaded != Entity.Null && _em.Exists(loaded) && _em.HasComponent<CLinkedView>(loaded)))
+		while (Time.realtimeSinceStartup < until && !(loaded != Entity.Null && _em.Exists(loaded) && HasProbeView(loaded, out _)))
 		{
 			yield return null;
 		}
-		Check("load.real.view", loaded != Entity.Null && _em.Exists(loaded) && _em.HasComponent<CLinkedView>(loaded));
+		// The view must be the custom prefab (Countertop clone + axis probe child), not a vanilla Countertop built from the stand-in id (review #3).
+		Check("load.real.view", loaded != Entity.Null && _em.Exists(loaded) && HasProbeView(loaded, out _), loaded == Entity.Null ? "no probe entity" : DescribeView(loaded));
+		until = Time.realtimeSinceStartup + 10f;
+		while (Time.realtimeSinceStartup < until && CountProbeShopOptions() > 0 && !HasShopRebuildRequest())
+		{
+			yield return null;
+		}
+		int options = CountProbeShopOptions();
+		Check("load.real.shop-option-dropped", options == 0 || HasShopRebuildRequest(), options + " probe shop options after the load, rebuild requested " + HasShopRebuildRequest());
+	}
+
+	/// <summary>A persisted shop option carrying the probe id (a component outside the swap's slot kinds).</summary>
+	private Entity ProbeShopOption()
+	{
+		Entity e = _em.CreateEntity(typeof(CShopBuilderOption));
+		_em.SetComponentData(e, new CShopBuilderOption(GameData.Main.Get<Appliance>(_probeId)));
+		return e;
+	}
+
+	private int CountProbeShopOptions()
+	{
+		using EntityQuery q = _em.CreateEntityQuery(typeof(CShopBuilderOption));
+		using NativeArray<CShopBuilderOption> options = q.ToComponentDataArray<CShopBuilderOption>(Allocator.Temp);
+		return options.Count(o => o.Appliance == _probeId);
+	}
+
+	private bool HasShopRebuildRequest()
+	{
+		using EntityQuery q = _em.CreateEntityQuery(typeof(CreateShopOptions.SRequestRebuild));
+		return !q.IsEmptyIgnoreFilter;
+	}
+
+	/// <summary>The entity's linked view GameObject (EntityViewManager of its world), or null.</summary>
+	private GameObject ViewObject(Entity e)
+	{
+		if (e == Entity.Null || !_em.Exists(e) || !_em.HasComponent<CLinkedView>(e))
+		{
+			return null;
+		}
+		EntityViewManager views = _world?.GetExistingSystem<EntityViewManager>();
+		if (views?.EntityViews == null)
+		{
+			return null;
+		}
+		return views.EntityViews.TryGetValue(_em.GetComponentData<CLinkedView>(e).Identifier, out IObjectView view) ? view?.GameObject : null;
+	}
+
+	/// <summary>The linked view is the custom prefab: it has the axis probe child with an enabled renderer.</summary>
+	private bool HasProbeView(Entity e, out GameObject go)
+	{
+		go = ViewObject(e);
+		if (go == null)
+		{
+			return false;
+		}
+		Transform probe = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "qol-axis-probe");
+		MeshRenderer r = probe != null ? probe.GetComponentInChildren<MeshRenderer>(true) : null;
+		return r != null && r.enabled;
+	}
+
+	private string DescribeView(Entity e)
+	{
+		GameObject go = ViewObject(e);
+		if (go == null)
+		{
+			return "no linked view object (CLinkedView " + (_em.Exists(e) && _em.HasComponent<CLinkedView>(e)) + ")";
+		}
+		return "view '" + go.name + "', axis probe child " + HasProbeView(e, out _);
 	}
 
 	private void Cleanup()
@@ -683,7 +767,18 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			_em.DestroyEntity(e);
 			removed++;
 		}
-		Check("cleanup.no-probe-left", ProbeEntity() == Entity.Null, removed + " probe entities removed");
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CShopBuilderOption)))
+		using (NativeArray<Entity> es = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in es)
+			{
+				if (_em.GetComponentData<CShopBuilderOption>(e).Appliance == _probeId)
+				{
+					_em.DestroyEntity(e);
+				}
+			}
+		}
+		Check("cleanup.no-probe-left", ProbeEntity() == Entity.Null && CountProbeShopOptions() == 0, removed + " probe entities removed");
 	}
 
 	// ---------------------------------------------------------------- helpers: world / tiles

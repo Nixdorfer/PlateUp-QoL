@@ -244,7 +244,8 @@ public static class Program
 		}
 		List<QolGdoSlotEntry> saved = world.Select(v => v.Entry).ToList();
 		ulong sig = QolGdoSignature.Compute(saved, out uint[] hashes);
-		if (records.Count > 0)
+		HashSet<int> standIns = new HashSet<int>(reg.Rules.Select(r => r.VanillaId));
+		if (file.ShouldWrite(seed, records.Count, saved.Any(e => standIns.Contains(e.Id))))
 		{
 			file.Put(Snap(seed, sig, time, hashes, records.ToArray()));
 		}
@@ -352,10 +353,40 @@ public static class Program
 		world[1].Entry = new QolGdoSlotEntry("app", "1000,0,0", Shelf);
 		Save(reg, tie, "R1", world, 301);
 		Check(tie.Snapshots.Count == 1 && Load(tie, "R1", t1, out List<QolGdoSlotEntry> lt) == "exact" && lt.Count(e => e.Id == Shelf) == 3, c + " roundtrip.identical-worlds-newest-wins");
-		// No custom value: nothing written.
+		// No custom value and no older snapshot of this restaurant: nothing written.
 		QolGdoSidecar empty = new QolGdoSidecar();
 		Save(reg, empty, "R3", new List<Value> { new Value { Entity = 1, Entry = new QolGdoSlotEntry("app", "0,0,0", Counter) } }, 1);
 		Check(empty.Snapshots.Count == 0, c + " roundtrip.no-custom-no-snapshot");
+		// No stand-in value at all: nothing written either (the load leaves such a world alone, "empty").
+		QolGdoSidecar noStandIn = new QolGdoSidecar();
+		noStandIn.Put(Snap("R3", 1, 1));
+		Save(reg, noStandIn, "R3", new List<Value> { new Value { Entity = 1, Entry = new QolGdoSlotEntry("app", "0,0,0", 42) } }, 2);
+		Check(noStandIn.Snapshots.Count == 1, c + " roundtrip.no-stand-in-no-snapshot");
+		// Review #1: the only shelf (saved as Counter) is replaced by a real Counter on the same tile and the same day. The new
+		// save has no record, but it must still write an (empty) snapshot, else its load exactly matches the older snapshot and
+		// turns the vanilla Counter into a shelf.
+		QolGdoSidecar swapBack = new QolGdoSidecar();
+		List<Value> r4 = new List<Value>
+		{
+			new Value { Entity = 1, Entry = new QolGdoSlotEntry("app", "0,0,0", Shelf) },
+			new Value { Entity = 2, Entry = new QolGdoSlotEntry("app", "5000,0,0", 42) },
+			new Value { Entity = 3, Entry = new QolGdoSlotEntry("day", "-", 3) }
+		};
+		List<QolGdoSlotEntry> s1 = Save(reg, swapBack, "R4", r4, 400);
+		r4[0].Entry = new QolGdoSlotEntry("app", "0,0,0", Counter);
+		List<QolGdoSlotEntry> s2 = Save(reg, swapBack, "R4", r4, 401);
+		string m2 = Load(swapBack, "R4", s2, out List<QolGdoSlotEntry> l2b);
+		Check(s1.Select(e => e.Text).SequenceEqual(s2.Select(e => e.Text)) && m2 == "exact" && l2b.Count(e => e.Id == Shelf) == 0 && swapBack.Snapshots.Count == 1 && swapBack.Snapshots[0].Records.Count == 0, c + " roundtrip.vanilla-replacing-custom-stays-vanilla", m2 + ", shelves " + l2b.Count(e => e.Id == Shelf) + ", snapshots " + swapBack.Snapshots.Count);
+		// Same, plus a few other values changed (near threshold): the empty snapshot is the nearest one of this restaurant.
+		QolGdoSidecar nearBack = new QolGdoSidecar();
+		r4[0].Entry = new QolGdoSlotEntry("app", "0,0,0", Shelf);
+		Save(reg, nearBack, "R4", r4, 500);
+		r4[0].Entry = new QolGdoSlotEntry("app", "0,0,0", Counter);
+		r4[1].Entry = new QolGdoSlotEntry("app", "5000,0,0", 43);
+		List<QolGdoSlotEntry> s3 = Save(reg, nearBack, "R4", r4, 501);
+		List<QolGdoSlotEntry> s3nudged = s3.Concat(new[] { new QolGdoSlotEntry("app", "8000,0,0", 99) }).ToList();
+		string m3 = Load(nearBack, "R4", s3nudged, out List<QolGdoSlotEntry> l3);
+		Check(nearBack.Snapshots.Count == 2 && m3.StartsWith("near:", StringComparison.Ordinal) && l3.Count(e => e.Id == Shelf) == 0, c + " roundtrip.vanilla-replacing-custom-near", m3 + ", shelves " + l3.Count(e => e.Id == Shelf));
 	}
 
 	private static bool Same(List<QolGdoSlotEntry> a, List<QolGdoSlotEntry> b)

@@ -250,6 +250,25 @@ public sealed class QolGdoSidecar
 		}
 	}
 
+	/// <summary>
+	/// Whether a save writes a snapshot. Always with records. Without records only when the saved world holds a vanilla stand-in
+	/// value (<paramref name="hasStandIn" />) and an older snapshot of this restaurant exists (same <paramref name="seed" />; any
+	/// snapshot when the seed is unknown): the empty snapshot then replaces / outranks it, so a vanilla counter placed where a
+	/// custom shelf stood is not turned back into the shelf on load (WP03 review #1).
+	/// </summary>
+	public bool ShouldWrite(string seed, int records, bool hasStandIn)
+	{
+		if (records > 0)
+		{
+			return true;
+		}
+		if (!hasStandIn)
+		{
+			return false;
+		}
+		return string.IsNullOrEmpty(seed) ? Snapshots.Count > 0 : Snapshots.Any(s => s.Seed == seed);
+	}
+
 	/// <summary>The newest snapshot with this exact world signature, or null.</summary>
 	public QolGdoSnapshot FindExact(ulong signature)
 	{

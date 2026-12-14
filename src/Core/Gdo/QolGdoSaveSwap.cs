@@ -47,6 +47,14 @@ public sealed class QolGdoSwapEntry
 /// </list>
 /// Without QoL the save loads with the vanilla stand-ins. Core: never gated (the save format must not depend on a switch); with
 /// no rule registered nothing happens at all. Host only (only the host saves).
+/// <para>Hook order (integrators, WP03 review #4): nothing orders other systems' IPersist hooks against this system's. Another
+/// system's <c>BeforeSaving</c> may already see vanilla ids and stripped components, its <c>AfterLoading</c> may still see them.
+/// So do all save / load work of a custom appliance in <see cref="QolGdoSwapEntry.SaveExtra" /> /
+/// <see cref="QolGdoSwapEntry.LoadExtra" />, or subscribe to <see cref="AfterLoadRestored" /> (raised after every full-world load
+/// once the custom ids are back), never in an own IPersist hook keyed on the custom id.</para>
+/// <para>Saved set: the 8 slot kinds below are rewritten. <c>CShopBuilderOption.Appliance</c> also persists a purchasable custom
+/// id; it is left as is because vanilla <c>CreateShopOptions.AfterLoading</c> requests a rebuild that destroys every option
+/// before use (checked by the gdo self-test, <c>load.real.shop-option-dropped</c>).</para>
 /// </summary>
 public static class QolGdoSaveSwap
 {
@@ -81,8 +89,34 @@ public static class QolGdoSaveSwap
 
 	internal static QolGdoSwapRegistry Registry => Table;
 
-	/// <summary>Side file path (QoL folder).</summary>
-	public static string SidecarPath => SettingsStore.Folder != null ? Path.Combine(SettingsStore.Folder, "gdo-swap.json") : Path.Combine(Application.persistentDataPath, "PlateUpQoL", "gdo-swap.json");
+	/// <summary>Raised after every full-world load (host) once registered custom ids and their properties are back (also when none were).</summary>
+	public static event Action<EntityManager> AfterLoadRestored;
+
+	internal static void RaiseAfterLoadRestored(EntityManager em)
+	{
+		Action<EntityManager> handlers = AfterLoadRestored;
+		if (handlers == null)
+		{
+			return;
+		}
+		foreach (Action<EntityManager> h in handlers.GetInvocationList())
+		{
+			try
+			{
+				h(em);
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[QoL/Gdo] AfterLoadRestored handler failed: " + ex.Message);
+			}
+		}
+	}
+
+	/// <summary>Self-test only: side file somewhere else (the result folder), so a test run never touches the player's side file.</summary>
+	public static string SidecarOverride;
+
+	/// <summary>Side file path (QoL folder, or <see cref="SidecarOverride" />).</summary>
+	public static string SidecarPath => !string.IsNullOrEmpty(SidecarOverride) ? SidecarOverride : SettingsStore.Folder != null ? Path.Combine(SettingsStore.Folder, "gdo-swap.json") : Path.Combine(Application.persistentDataPath, "PlateUpQoL", "gdo-swap.json");
 
 	/// <summary>Self-test switch: also count custom ids / QoL component types left in the saved set (slow, off in play).</summary>
 	public static bool Diagnostics;
@@ -100,8 +134,18 @@ public static class QolGdoSaveSwap
 
 		public static int LastExtras;
 
-		/// <summary>Custom GDO ids (any KitchenLib custom) still in the saved set after the swap (Diagnostics only).</summary>
+		/// <summary>
+		/// QoL custom GDO ids (registered for the swap, or a KitchenLib custom of the QoL assembly) still in any int field of any
+		/// persisted component after the swap, independent of the slot list; components vanilla rebuilds after loading are counted
+		/// in <see cref="LastCustomRebuilt" /> instead (Diagnostics only).
+		/// </summary>
 		public static int LastCustomLeft = -1;
+
+		/// <summary>Where <see cref="LastCustomLeft" /> found them ("Type.field=id").</summary>
+		public static List<string> LastCustomLeftWhere = new List<string>();
+
+		/// <summary>QoL custom ids in persisted components rebuilt after loading (<c>CShopBuilderOption</c>) (Diagnostics only).</summary>
+		public static int LastCustomRebuilt = -1;
 
 		/// <summary>QoL component type names on saved entities (Diagnostics only; IModComponent singletons excluded).</summary>
 		public static List<string> LastQolTypesSaved = new List<string>();
@@ -359,16 +403,24 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 			ulong sigAfter = Signature(found, out uint[] hashes);
 			QolGdoSaveSwap.Stats.Saves++;
 			QolGdoSaveSwap.Stats.LastSaveSignature = sigAfter;
-			if (records.Count > 0)
+			string seed = Seed();
+			HashSet<int> standIns = new HashSet<int>(QolGdoSaveSwap.Registry.Rules.Select(r => r.VanillaId));
+			bool hasStandIn = found.Any(f => standIns.Contains(f.Entry.Id));
+			string path = QolGdoSaveSwap.SidecarPath;
+			QolGdoSidecar file = ReadSidecar(path);
+			if (file.ShouldWrite(seed, records.Count, hasStandIn))
 			{
-				QolGdoSnapshot snap = new QolGdoSnapshot { Seed = Seed(), Saved = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), World = hashes };
+				// Also an empty snapshot (review #1): it wins the exact match over an older one of this restaurant, so a vanilla
+				// stand-in placed where a custom appliance stood stays vanilla.
+				QolGdoSnapshot snap = new QolGdoSnapshot { Seed = seed, Saved = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), World = hashes };
 				snap.Signatures.Add(sigAfter);
 				if (_sigBefore != sigAfter)
 				{
 					snap.Signatures.Add(_sigBefore);
 				}
 				snap.Records.AddRange(records);
-				WriteSnapshot(snap);
+				file.Put(snap);
+				WriteSidecar(path, file);
 			}
 			// Live world back to custom (entities moved worlds during the save: match them again).
 			List<QolGdoSlotEntry> candidates = found.Select(f => f.Entry).ToList();
@@ -396,11 +448,8 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 		}
 	}
 
-	private static void WriteSnapshot(QolGdoSnapshot snap)
+	private static void WriteSidecar(string path, QolGdoSidecar file)
 	{
-		string path = QolGdoSaveSwap.SidecarPath;
-		QolGdoSidecar file = ReadSidecar(path);
-		file.Put(snap);
 		Directory.CreateDirectory(Path.GetDirectoryName(path));
 		string tmp = path + ".tmp";
 		File.WriteAllText(tmp, file.ToJson() + "\r\n");
@@ -446,6 +495,7 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 			if (!found.Any(f => standIns.Contains(f.Entry.Id)))
 			{
 				QolGdoSaveSwap.Stats.LastLoadMatch = "empty";
+				QolGdoSaveSwap.RaiseAfterLoadRestored(em);
 				return;
 			}
 			QolGdoSidecar file = ReadSidecar(QolGdoSaveSwap.SidecarPath);
@@ -477,6 +527,7 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 			{
 				QolGdoSaveSwap.Stats.LastLoadMatch = "none";
 				Debug.Log("[QoL/Gdo] load: no side-file snapshot for this world (signature " + sig.ToString("x16") + "): vanilla stand-ins stay vanilla");
+				QolGdoSaveSwap.RaiseAfterLoadRestored(em);
 				return;
 			}
 			QolGdoSaveSwap.Stats.LastLoadMatch = match;
@@ -511,6 +562,7 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 			QolGdoSaveSwap.Stats.LastLoadRestored = restored;
 			QolGdoSaveSwap.Stats.LastLoadUnmatched = unmatched;
 			Debug.Log("[QoL/Gdo] load (" + match + "): " + restored + "/" + snap.Records.Count + " custom values restored");
+			QolGdoSaveSwap.RaiseAfterLoadRestored(em);
 		}
 		catch (Exception ex)
 		{
@@ -615,11 +667,17 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 		return _getData.MakeGenericMethod(t).Invoke(em, new object[] { e });
 	}
 
-	private static bool IsKitchenLibCustom(int id)
+	/// <summary>A QoL custom GDO id: registered for the swap, or a KitchenLib custom defined in the QoL assembly.</summary>
+	private static bool IsQolCustom(int id)
 	{
+		if (QolGdoSaveSwap.IsCustom(id))
+		{
+			return true;
+		}
 		try
 		{
-			return KitchenLib.Utils.GDOUtils.GetCustomGameDataObject(id) != null;
+			object custom = KitchenLib.Utils.GDOUtils.GetCustomGameDataObject(id);
+			return custom != null && custom.GetType().Assembly == Own;
 		}
 		catch (Exception)
 		{
@@ -627,18 +685,31 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 		}
 	}
 
-	/// <summary>Self-test diagnostics: custom ids and QoL component types left in the set that is about to be saved.</summary>
+	private static readonly Dictionary<Type, FieldInfo[]> IntFields = new Dictionary<Type, FieldInfo[]>();
+
+	private static FieldInfo[] IntFieldsOf(Type t)
+	{
+		if (!IntFields.TryGetValue(t, out FieldInfo[] fields))
+		{
+			fields = t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Where(f => f.FieldType == typeof(int)).ToArray();
+			IntFields[t] = fields;
+		}
+		return fields;
+	}
+
+	/// <summary>Persisted components vanilla destroys and rebuilds after every load (a custom id there never reaches the loaded game).</summary>
+	private static readonly HashSet<Type> RebuiltAfterLoad = new HashSet<Type> { typeof(CShopBuilderOption) };
+
+	/// <summary>
+	/// Self-test diagnostics over the set that is about to be saved: QoL custom ids in any int field of any persisted
+	/// IComponentData (not only the swap's slot kinds, review #2), and QoL component types.
+	/// </summary>
 	private void Diagnose(EntityManager em)
 	{
 		int left = 0;
-		foreach (Found f in Scan())
-		{
-			if (f.Entry.Id != 0 && IsKitchenLibCustom(f.Entry.Id))
-			{
-				left++;
-			}
-		}
-		QolGdoSaveSwap.Stats.LastCustomLeft = left;
+		int rebuilt = 0;
+		List<string> where = new List<string>();
+		Dictionary<int, bool> isCustom = new Dictionary<int, bool>();
 		HashSet<string> qol = new HashSet<string>(StringComparer.Ordinal);
 		using (EntityQuery all = em.CreateEntityQuery(new EntityQueryDesc { None = new[] { ComponentType.ReadOnly<CDoNotPersist>() } }))
 		using (NativeArray<Entity> entities = all.ToEntityArray(Allocator.Temp))
@@ -649,13 +720,67 @@ public class QolGdoSaveSwapSystem : GenericSystemBase, IModSystem
 				foreach (ComponentType ct in types)
 				{
 					Type t = ct.GetManagedType();
-					if (t != null && t.Assembly == Own && !typeof(IModComponent).IsAssignableFrom(t))
+					if (t == null)
+					{
+						continue;
+					}
+					if (t.Assembly == Own && !typeof(IModComponent).IsAssignableFrom(t))
 					{
 						qol.Add(t.FullName);
+					}
+					if (ct.IsZeroSized || ct.IsBuffer || ct.IsSharedComponent || !t.IsValueType || !typeof(IComponentData).IsAssignableFrom(t))
+					{
+						continue;
+					}
+					FieldInfo[] fields = IntFieldsOf(t);
+					if (fields.Length == 0)
+					{
+						continue;
+					}
+					object value;
+					try
+					{
+						value = GetBoxed(em, e, t);
+					}
+					catch (Exception)
+					{
+						continue;
+					}
+					foreach (FieldInfo field in fields)
+					{
+						int id = (int)field.GetValue(value);
+						if (id == 0)
+						{
+							continue;
+						}
+						if (!isCustom.TryGetValue(id, out bool custom))
+						{
+							custom = IsQolCustom(id);
+							isCustom[id] = custom;
+						}
+						if (!custom)
+						{
+							continue;
+						}
+						if (RebuiltAfterLoad.Contains(t))
+						{
+							rebuilt++;
+						}
+						else
+						{
+							left++;
+							if (where.Count < 20)
+							{
+								where.Add(t.Name + "." + field.Name + "=" + id);
+							}
+						}
 					}
 				}
 			}
 		}
 		QolGdoSaveSwap.Stats.LastQolTypesSaved = qol.OrderBy(x => x, StringComparer.Ordinal).ToList();
+		QolGdoSaveSwap.Stats.LastCustomLeft = left;
+		QolGdoSaveSwap.Stats.LastCustomLeftWhere = where;
+		QolGdoSaveSwap.Stats.LastCustomRebuilt = rebuilt;
 	}
 }
