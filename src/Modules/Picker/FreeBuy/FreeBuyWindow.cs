@@ -109,6 +109,12 @@ public partial class FreeBuyWindow : MonoBehaviour
 
 	private static readonly Color Grey = new Color(0.32f, 0.32f, 0.38f, 1f);
 
+	/// <summary>The blueprint cost when it is more than the coins.</summary>
+	private static readonly Color OverBudgetRed = new Color(1f, 0.38f, 0.36f, 1f);
+
+	/// <summary>Wallpaper / floor cells (renovation shop), as the F6 picker's decor cards.</summary>
+	private static readonly Color DecorCard = new Color(0.36f, 0.22f, 0.5f, 1f);
+
 	private static FreeBuyWindow _instance;
 
 	private Font _font;
@@ -133,7 +139,11 @@ public partial class FreeBuyWindow : MonoBehaviour
 
 	private Text _total;
 
+	/// <summary>Right column line 1 (batch 3 C1): the players that are not ready.</summary>
 	private Text _readyInfo;
+
+	/// <summary>Right column line 2: the restaurant's coins.</summary>
+	private Text _money;
 
 	private Text _status;
 
@@ -630,15 +640,21 @@ public partial class FreeBuyWindow : MonoBehaviour
 		_cartEmpty = MakeText(cart, "Empty", 20f, 110f, CartWidth - 40f, 160f, 16, TextAnchor.MiddleCenter);
 		_cartEmpty.color = new Color(1f, 1f, 1f, 0.65f);
 		_cartEmpty.text = FreeBuyText.T("Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip.");
-		_total = MakeText(cart, "Total", 12f, 348f, CartWidth - 24f, 30f, 17, TextAnchor.MiddleLeft);
+		// Right column under the cart (batch 3 C1): not ready / coins / blueprint cost (red when more than the coins).
+		_readyInfo = MakeText(cart, "ReadyInfo", 12f, 350f, CartWidth - 24f, 50f, 16, TextAnchor.UpperLeft);
+		_readyInfo.resizeTextForBestFit = true;
+		_readyInfo.resizeTextMinSize = 10;
+		_readyInfo.resizeTextMaxSize = 16;
+		_money = MakeText(cart, "Money", 12f, 404f, CartWidth - 24f, 30f, 17, TextAnchor.MiddleLeft);
+		_money.color = Gold;
+		_money.resizeTextForBestFit = true;
+		_money.resizeTextMinSize = 11;
+		_money.resizeTextMaxSize = 17;
+		_total = MakeText(cart, "Total", 12f, 438f, CartWidth - 24f, 30f, 17, TextAnchor.MiddleLeft);
 		_total.color = Gold;
 		_total.resizeTextForBestFit = true;
 		_total.resizeTextMinSize = 11;
 		_total.resizeTextMaxSize = 17;
-		_readyInfo = MakeText(cart, "ReadyInfo", 12f, 380f, CartWidth - 24f, 124f, 15, TextAnchor.UpperLeft);
-		_readyInfo.resizeTextForBestFit = true;
-		_readyInfo.resizeTextMinSize = 10;
-		_readyInfo.resizeTextMaxSize = 15;
 		// Bottom bar.
 		_status = MakeText(w, "Status", 20f, 598f, 760f, 56f, 15, TextAnchor.MiddleLeft);
 		_status.color = new Color(1f, 1f, 1f, 0.85f);
@@ -760,7 +776,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 		}
 		if (fresh)
 		{
-			_title.text = FreeBuyText.F("Night shop · day {0}", state.Day);
+			_title.text = FreeBuyText.F(state.IsRenovation ? "Renovation shop · day {0}" : "Night shop · day {0}", state.Day);
 			string catalogKey = string.Join(",", state.Catalog.Select((int id) => id.ToString()).ToArray()) + "|" + string.Join(",", state.Prices.Select((int p) => p.ToString()).ToArray()) + "|" + state.RandomPrices;
 			bool rebuilt = false;
 			if (catalogKey != _catalogKey)
@@ -785,8 +801,17 @@ public partial class FreeBuyWindow : MonoBehaviour
 			_cartTitle.text = FreeBuyText.F("Cart · {0} blueprints", state.CartTotal);
 			_clearButton.gameObject.SetActive(state.CartTotal > 0);
 			_cartEmpty.gameObject.SetActive(state.CartTotal == 0);
-			_total.text = state.RandomPrices ? FreeBuyText.F("Total price: {0} (random prices tonight)", PriceText(state.TotalPrice)) : FreeBuyText.F("Total price: {0}", PriceText(state.TotalPrice));
 		}
+		string[] lines = FreeBuyPanel.Lines(state, MachineName, FreeBuyText.T, PriceText, null, (int id) => FreeBuyShop.DecorOf(id) != null);
+		if (_money.text != lines[1])
+		{
+			_money.text = lines[1];
+		}
+		if (_total.text != lines[2])
+		{
+			_total.text = lines[2];
+		}
+		_total.color = FreeBuyPanel.OverBudget(state) ? OverBudgetRed : Gold;
 		if (_readySentStamp != 0 && state.Session == _readySentSession && state.CartStamp != _readySentStamp && !state.IsReady(FreeBuyNet.LocalMachine))
 		{
 			// Our Ready was for an older cart (refused), or the cart changed after it (every ready is cleared).
@@ -803,10 +828,13 @@ public partial class FreeBuyWindow : MonoBehaviour
 			_readyText.text = FreeBuyText.F(FreeBuyLabels.ReadyButton(state.CartTotal == 0, me), counts);
 			_readyBackground.color = state.Blocked ? Grey : (me ? Lime : Teal);
 			_readyButton.interactable = !state.Blocked;
-			_readyInfo.text = ReadyText(state);
+		}
+		if (_readyInfo.text != lines[0])
+		{
+			_readyInfo.text = lines[0];
 		}
 		ShowFinishNow(state);
-		string status = (Time.unscaledTime < _messageUntil) ? _message : (state.Blocked ? FreeBuyText.T("Waiting for the game's popup / card choice…") : FreeBuyText.T("Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."));
+		string status = (Time.unscaledTime < _messageUntil) ? _message : (state.Blocked ? FreeBuyText.T("Waiting for the game's popup / card choice…") : FreeBuyText.T(state.IsRenovation ? "Renovation night: wallpapers, floors and decorations. The letters and rolls arrive at the door when everyone is ready." : "Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."));
 		if (ShowControllerHint)
 		{
 			status = status + "\n" + FreeBuyText.T("Controller: D-pad choose · A add · X remove one · Start Ready/Skip");
@@ -822,30 +850,10 @@ public partial class FreeBuyWindow : MonoBehaviour
 		return ApplianceDetails.FormatPrice(price);
 	}
 
-	/// <summary>"Ready: A, B" / "Waiting for: C" with the players' names (machines without a known name: "Player").</summary>
+	/// <summary>The right column's first line: the players that are not ready (FreeBuyPanel; "–" when none).</summary>
 	internal static string ReadyText(FreeBuyState state)
 	{
-		List<string> ready = new List<string>();
-		List<string> waiting = new List<string>();
-		foreach (int machine in state.Present)
-		{
-			if (state.IsLost(machine) && !state.IsReady(machine))
-			{
-				// Its window was closed / never showed: it counts as ready.
-				ready.Add(FreeBuyText.F("{0} (no window: counts as ready)", MachineName(machine)));
-			}
-			else
-			{
-				(state.IsReady(machine) ? ready : waiting).Add(MachineName(machine));
-			}
-		}
-		string text = FreeBuyText.F("Ready: {0}", (ready.Count > 0) ? string.Join(", ", ready.ToArray()) : "–");
-		if (waiting.Count > 0)
-		{
-			text = text + "\n" + FreeBuyText.F("Waiting for: {0}", string.Join(", ", waiting.ToArray()));
-		}
-		text = text + "\n" + FreeBuyText.T("The letters spawn when everyone is ready. Changing the cart clears every ready.");
-		return text;
+		return FreeBuyPanel.Lines(state, MachineName, FreeBuyText.T, PriceText)[0];
 	}
 
 	private static string MachineName(int machine)
@@ -890,7 +898,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 
 	private Cell MakeCell(FreeBuyItem item, bool randomPrices)
 	{
-		GameObject gameObject = Box(_gridContent, "Item " + item.Id, Blueprint);
+		GameObject gameObject = Box(_gridContent, "Item " + item.Id, (item.Decor != null) ? DecorCard : Blueprint);
 		Button button = gameObject.AddComponent<Button>();
 		ColorBlock colors = button.colors;
 		colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f, 1f);
@@ -1100,7 +1108,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 			cell.Rendered = true;
 			try
 			{
-				GameObject prefab = cell.Item.Appliance?.Prefab;
+				GameObject prefab = (cell.Item.Decor != null) ? GameData.Main?.DecoratorPrefabView?.GetPrefab(cell.Item.Decor) : cell.Item.Appliance?.Prefab;
 				Texture2D picture = (prefab != null) ? PrefabSnapshot.GetApplianceSnapshot(prefab) : null;
 				if (picture != null)
 				{
@@ -1465,6 +1473,11 @@ public partial class FreeBuyWindow : MonoBehaviour
 	internal string TitleText => (_title != null) ? _title.text : "";
 
 	internal string TotalText => (_total != null) ? _total.text : "";
+
+	internal string MoneyText => (_money != null) ? _money.text : "";
+
+	/// <summary>The cost line is drawn red (more than the coins).</summary>
+	internal bool TotalIsRed => _total != null && _total.color == OverBudgetRed;
 
 	internal int PendingPictures => _pictureQueue.Count;
 

@@ -92,6 +92,12 @@ public static class FreeBuyNet
 	// Host world facts, refreshed every frame by FreeBuyHostSystem.
 	internal static bool HostNight;
 
+	/// <summary>The host's SMoney (-1: unknown), shown in the shop's right column.</summary>
+	internal static int HostMoney = -1;
+
+	/// <summary>Self-test: the kind of the next session regardless of the night (null: FreeBuyRules.KindOf).</summary>
+	internal static FreeBuyKind? TestKind;
+
 	internal static bool HostBlocked;
 
 	internal static int HostDay;
@@ -300,7 +306,7 @@ public static class FreeBuyNet
 	/// </summary>
 	private static bool CanStartHost()
 	{
-		return Session == null && HostNight && HostFresh && HostDay >= 1 && FreeBuyShop.Mode == NightShopMode.FreePurchase && !Completed.Contains(RestaurantDayKey(HostDay));
+		return Session == null && HostNight && HostFresh && FreeBuyShop.ShopOpens(HostDay) && !Completed.Contains(RestaurantDayKey(HostDay));
 	}
 
 	private static bool TryStartManual()
@@ -315,16 +321,21 @@ public static class FreeBuyNet
 
 	private static void Start(int day, string why)
 	{
-		Session = new FreeBuySession(++_sessionCounter, day);
+		FreeBuyKind kind = (TestKind ?? FreeBuyRules.KindOf(day, FreeBuyShop.RenovationShop));
+		Session = new FreeBuySession(++_sessionCounter, day, kind);
 		Session.SetClock(Time.unscaledTime);
+		if (HostMoney >= 0)
+		{
+			Session.SetMoney(HostMoney);
+		}
 		_catalogFrame = -1000;
 		LastStartReason = why;
-		Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " for night " + day + " (" + why + ")");
+		Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " for night " + day + " (" + why + (kind == FreeBuyKind.Renovation ? ", renovation shop" : "") + ")");
 	}
 
 	private static FreeBuyState HostState()
 	{
-		if (Session == null && !(HostNight && HostFresh && FreeBuyShop.Mode == NightShopMode.FreePurchase))
+		if (Session == null && !(HostNight && HostFresh && FreeBuyShop.ShopOpens(HostDay)))
 		{
 			return null;
 		}
@@ -370,8 +381,9 @@ public static class FreeBuyNet
 	private static int _catalogFrame = -1000;
 
 	/// <summary>Host, every frame (FreeBuyHostSystem).</summary>
-	internal static void HostUpdate(World world, bool kitchen, bool night, bool day, bool blocked, bool dayKnown, int dayNumber, string restaurant, IEnumerable<int> machines, bool nightSaved, bool practice)
+	internal static void HostUpdate(World world, bool kitchen, bool night, bool day, bool blocked, bool dayKnown, int dayNumber, string restaurant, IEnumerable<int> machines, bool nightSaved, bool practice, int money = -1)
 	{
+		HostMoney = money;
 		if (kitchen && _wasKitchen && _kitchenWorld == world && _savesSeen != WorldSaves)
 		{
 			// A full save in the restaurant (the practice popup, a day start, quit to the HQ, ...): the letters of every
@@ -427,7 +439,7 @@ public static class FreeBuyNet
 			MarkDirty();
 		}
 		// A loaded night (no vanilla roll): the shop opens by itself, as on any other night.
-		if (Opener.Pending && Opener.Step(night, day, dayKnown, dayNumber, FreeBuyShop.Mode == NightShopMode.FreePurchase, Session != null, Completed.Contains(RestaurantDayKey(dayNumber))))
+		if (Opener.Pending && Opener.Step(night, day, dayKnown, dayNumber, FreeBuyShop.ShopOpens(dayNumber), Session != null, Completed.Contains(RestaurantDayKey(dayNumber))))
 		{
 			Start(dayNumber, "loaded at night");
 			LoadedNightOpens++;
@@ -448,6 +460,8 @@ public static class FreeBuyNet
 		}
 		bool changed = Session.SetPresent((TestExtraMachines.Count > 0) ? machines.Concat(TestExtraMachines) : machines);
 		changed |= Session.SetBlocked(blocked);
+		// The right column shows the restaurant's coins to every player (clients have no SMoney).
+		changed |= money >= 0 && Session.SetMoney(money);
 		// Fallbacks: a window that never showed / stopped reporting counts as ready.
 		if (Session.Tick(Time.unscaledTime))
 		{
@@ -459,7 +473,7 @@ public static class FreeBuyNet
 			_catalogFrame = Time.frameCount;
 			try
 			{
-				List<FreeBuyItem> items = FreeBuyShop.BuildCatalog(world.EntityManager);
+				List<FreeBuyItem> items = FreeBuyShop.BuildCatalog(world.EntityManager, Session.Kind);
 				FreeBuyShop.PriceMultiplier(world.EntityManager, out var randomPrices, out _);
 				changed |= Session.SetCatalog(items.Select((FreeBuyItem i) => i.Id).ToList(), items.Select((FreeBuyItem i) => i.Price).ToList(), randomPrices);
 			}
@@ -669,7 +683,8 @@ public class FreeBuyHostSystem : GenericSystemBase, IModSystem
 			}
 			// Unknown marker: assume the night was not saved yet (the night stays done after a reload, the old behaviour).
 			NightSaved = NightSaveMarkerKnown && !_nightSaved.IsEmptyIgnoreFilter;
-			FreeBuyNet.HostUpdate(base.World, !_kitchen.IsEmptyIgnoreFilter, !_night.IsEmptyIgnoreFilter, !_day.IsEmptyIgnoreFilter, blocked, dayKnown, day, restaurant, _machines, NightSaved, !_practice.IsEmptyIgnoreFilter);
+			int money = TryGetSingleton<SMoney>(out var coins) ? coins.Amount : (-1);
+			FreeBuyNet.HostUpdate(base.World, !_kitchen.IsEmptyIgnoreFilter, !_night.IsEmptyIgnoreFilter, !_day.IsEmptyIgnoreFilter, blocked, dayKnown, day, restaurant, _machines, NightSaved, !_practice.IsEmptyIgnoreFilter, money);
 		}
 		catch (Exception ex)
 		{
