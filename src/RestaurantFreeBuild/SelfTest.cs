@@ -84,6 +84,9 @@ public static class SelfTest
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
+		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
+		// player's saved values; the persistence check writes the real option once and puts it back.
+		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
 		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + Main.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
@@ -1232,6 +1235,8 @@ public class SelfTestRunner : MonoBehaviour
 		yield return new Collision.CollisionSelfTest().Run();
 		yield return Options.OptionsMenuSelfTest.Run();
 		yield return Crane.CraneSelfTest.Run();
+		// Last: ends with a real day start from build mode.
+		yield return Crane.CraneSelfTest.CameraModes();
 		SelfTest.Finish();
 	}
 }

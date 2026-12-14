@@ -145,6 +145,39 @@ public static class CraneMath
 		return PanStep.Reset;
 	}
 
+	/// <summary>What the host does the frame vanilla <c>StartNewDay</c> would start the day.</summary>
+	public enum DayStartStep
+	{
+		/// <summary>Let vanilla start the day (or nothing to do: vanilla would not start it).</summary>
+		Start,
+		/// <summary>Players are still in build mode: take them out, hold the start this frame.</summary>
+		LeaveBuildMode,
+		/// <summary>Build mode is off, a crane view is still being replaced by the chef: hold one more frame.</summary>
+		WaitViews
+	}
+
+	/// <summary>Upper limit of held day-start frames (then vanilla starts anyway and drops build mode itself).</summary>
+	public const int MaxDayStartHold = 60;
+
+	/// <summary>
+	/// K (ready) in build mode only readies up: build mode stays while the ready bar fills (and when the
+	/// ready is taken back). The frame the day would really start, players still in build mode are
+	/// switched to the chef first and the start waits until their views are chefs again; only then
+	/// vanilla starts the day (and saves). <paramref name="held"/> = frames already held for this start.
+	/// </summary>
+	public static DayStartStep DayStart(bool wouldStart, int cranes, int craneViews, int held)
+	{
+		if (!wouldStart || held >= MaxDayStartHold)
+		{
+			return DayStartStep.Start;
+		}
+		if (cranes > 0)
+		{
+			return DayStartStep.LeaveBuildMode;
+		}
+		return craneViews > 0 ? DayStartStep.WaitViews : DayStartStep.Start;
+	}
+
 	/// <summary>Pure checks of this file; returns the names of failed checks (offline tests and the in-game self-test).</summary>
 	public static List<string> SelfCheck()
 	{
@@ -217,6 +250,11 @@ public static class CraneMath
 		carry = true;
 		Check("pan carry: build mode ended under the editor", PanCarry(false, false, false, false, ref carry) == PanStep.Reset && !carry && PanCarry(true, false, false, false, ref carry) == PanStep.Start);
 		Check("pan carry: editor opened without build mode", PanCarry(false, false, true, false, ref carry) == PanStep.Reset && !carry);
+		Check("day start: nothing to hold when vanilla would not start", DayStart(false, 2, 2, 0) == DayStartStep.Start);
+		Check("day start: build mode left first", DayStart(true, 1, 1, 0) == DayStartStep.LeaveBuildMode);
+		Check("day start: waits for the chef views", DayStart(true, 0, 1, 1) == DayStartStep.WaitViews);
+		Check("day start: starts once everyone is a chef", DayStart(true, 0, 0, 2) == DayStartStep.Start);
+		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start);
 		return fails;
 	}
 }

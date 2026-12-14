@@ -42,9 +42,9 @@ internal static class OptionsSelfTest
 		// Page buttons on the top page, in the game language.
 		List<string> expectedButtons = OptionLayout.Pages.Select(p => PointerL10n.T(p.ButtonKey)).ToList();
 		SelfTest.Check("options.pages.top-page-buttons", r.PageButtons.SequenceEqual(expectedButtons), string.Join(" | ", r.PageButtons));
-		// Every old option registered exactly once, on the layout's page.
+		// Every option (old ones and the camera centring per mode) registered exactly once, on the layout's page.
 		List<string> wrong = new List<string>();
-		foreach (string key in OptionLayout.LegacyKeys)
+		foreach (string key in OptionLayout.AllKeys())
 		{
 			OptionPage page = OptionLayout.Pages.FirstOrDefault(p => p.Items.Any(i => i.IsOption && i.Key == key));
 			if (!r.KeyCounts.TryGetValue(key, out int n) || n != 1 || !r.KeyPage.TryGetValue(key, out string on) || on != page?.Id)
@@ -54,7 +54,7 @@ internal static class OptionsSelfTest
 		}
 		foreach (string key in r.KeyCounts.Keys)
 		{
-			if (Array.IndexOf(OptionLayout.LegacyKeys, key) < 0)
+			if (Array.IndexOf(OptionLayout.AllKeys(), key) < 0)
 			{
 				wrong.Add("unexpected " + key);
 			}
@@ -85,7 +85,7 @@ internal static class OptionsSelfTest
 		{
 			PointerL10n.Lang l = lang;
 			string originalsText = PointerOptions.CollisionOriginalsInfo?.Invoke(l);
-			foreach (string p in OptionLayout.Problems(key => key == "collOriginal" ? OptionLayout.OriginalsText(PointerL10n.T(key, l), originalsText) : PointerL10n.T(key, l), item => item.Kind == OptionKind.Arm ? Enumerable.Range(PointerMath.MinArm, PointerMath.MaxArm - PointerMath.MinArm + 1).Select(n => PointerL10n.Arm(n, l)) : new[] { PointerL10n.T("on", l), PointerL10n.T("off", l) }, originalsShown: !string.IsNullOrEmpty(originalsText)))
+			foreach (string p in OptionLayout.Problems(key => key == "collOriginal" ? OptionLayout.OriginalsText(PointerL10n.T(key, l), originalsText) : PointerL10n.T(key, l), item => item.Kind == OptionKind.Arm ? Enumerable.Range(PointerMath.MinArm, PointerMath.MaxArm - PointerMath.MinArm + 1).Select(n => PointerL10n.Arm(n, l)) : item.Kind == OptionKind.Centre ? OptionLayout.CentreValueKeys.Select(k => PointerL10n.T(k, l)) : new[] { PointerL10n.T("on", l), PointerL10n.T("off", l) }, originalsShown: !string.IsNullOrEmpty(originalsText)))
 			{
 				problems.Add(l + ":" + p);
 			}

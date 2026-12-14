@@ -20,9 +20,10 @@ namespace RestaurantFreeBuild.Crane;
 /// (host / single player) automatic build mode, no excavator, Tab back to the chef (the other phases
 /// need the chef); at the end Tab into build mode, hold L ignored, WASD pans the camera while the
 /// crane stays on the mouse, pan clamped to the lot, wheel zoom, F8 editor next to build mode, and
-/// K = leave build mode + ready (the ready tick is removed again at once, so the day does not start).
+/// K = ready inside build mode (taken back with a second K, so the day does not start yet). The
+/// camera-mode / day-start phase is in CraneCameraSelfTest.cs.
 /// </summary>
-internal static class CraneSelfTest
+internal static partial class CraneSelfTest
 {
 	private static Mouse MouseDevice => Mouse.current;
 
@@ -36,6 +37,9 @@ internal static class CraneSelfTest
 		SelfTest.Check("offline.no-f8-hint-texts", f8.Count == 0, string.Join(",", f8));
 		SelfTest.Check("crane.patches-applied", CraneFeature.Patched.Count == CraneFeature.PatchCount, string.Join(",", CraneFeature.Patched));
 		SelfTest.Check("offline.crane-warning-text", !UiText.Get("crane.warning.desc").Contains("F8") && UiText.Get("crane.warning.desc").Contains("Tab"), UiText.Get("crane.warning.desc"));
+		List<string> centre = CentreMath.SelfCheck();
+		SelfTest.Check("offline.centre-math", centre.Count == 0, string.Join(",", centre));
+		SelfTest.Check("crane.ready-in-build-mode-patched", CraneFeature.ReadyInBuildMode, string.Join(",", CraneFeature.Patched));
 	}
 
 	private static IEnumerator Keys(float hold, params Key[] keys)
@@ -169,22 +173,16 @@ internal static class CraneSelfTest
 		SelfTest.Check("crane.no-excavator", explainers == 0, "explainers=" + explainers + " removed=" + CraneHost.ExplainersRemoved + " skips=" + CraneFeature.ExplainerSkips);
 		SelfTest.Check("crane.explainer-system-skipped", CraneFeature.ExplainerSkips > 0 || !CraneFeature.Patched.Contains("CreateCraneExplainer.OnUpdate"), "skips=" + CraneFeature.ExplainerSkips);
 		SelfTest.Check("crane.host-system-started", CraneHost.RunStarts > 0, "starts=" + CraneHost.RunStarts);
-		// The start-day warning names Tab instead of vanilla's "hold Ping" (the excavator tip is gone).
+		// "Players in build mode" is not raised any more (it cleared every ready tick): K readies up
+		// inside build mode, build mode ends right before the day starts.
 		SelfTest.Line("INFO vanilla build-mode warning: " + (CraneFeature.VanillaWarningText() ?? "-"));
-		string blockingAtStart = BlockingWarning();
-		float textEnd = Time.realtimeSinceStartup + 3f;
-		while (Time.realtimeSinceStartup < textEnd && CraneFeature.WarningTextApplied == 0)
+		float warnEnd = Time.realtimeSinceStartup + 3f;
+		while (Time.realtimeSinceStartup < warnEnd && CraneFeature.WarningSuppressed == 0)
 		{
 			yield return null;
 		}
-		if (blockingAtStart != null)
-		{
-			SelfTest.Line("INFO warning text check skipped: " + blockingAtStart + " is shown first");
-		}
-		else
-		{
-			SelfTest.Check("crane.warning-names-tab", CraneFeature.WarningTextApplied > 0, "applied=" + CraneFeature.WarningTextApplied + " patched=" + CraneFeature.Patched.Contains("StartDayWarningView.SetNextWarning"));
-		}
+		string level = CraneWarningLevel();
+		SelfTest.Check("crane.no-build-mode-warning", CraneFeature.WarningSuppressed > 0 && level == WarningLevel.Safe.ToString() && HostCrane(id) == true, "suppressed=" + CraneFeature.WarningSuppressed + " level=" + level + " shown=" + PrimaryWarning());
 		// Keyboard players are pushed to every game instance (their WASD must not push remote cranes).
 		float pushEnd = Time.realtimeSinceStartup + 5f;
 		while (Time.realtimeSinceStartup < pushEnd && !CraneClient.RemoteKeyboard.IsKeyboard(id, Time.realtimeSinceStartup))
@@ -318,12 +316,36 @@ internal static class CraneSelfTest
 		// Vanilla's "can't be ready" rules win over K in build mode (holding an appliance, captured input).
 		ReadyRules(id);
 		yield return SelfTest.Shot("33-build-mode-after-editor");
-		// K = leave build mode, then ready (the tick is taken back at once: the day must not start).
+		// K = ready inside build mode (the bar fills, build mode stays); K again takes it back.
+		yield return ReadyAndCancel(id);
+	}
+
+	/// <summary>
+	/// K in build mode readies up like the chef (tick + filling bar) and leaves build mode alone; a
+	/// second K (vanilla's toggle) takes the ready back before the bar is full: still build mode, the
+	/// bar drains, the day does not start.
+	/// </summary>
+	private static IEnumerator ReadyAndCancel(int id)
+	{
 		string blocking = BlockingWarning();
-		int applied = CraneFeature.ReadyApplied;
+		if (blocking != null)
+		{
+			SelfTest.Line("INFO ready in build mode skipped: the vanilla warning " + blocking + " is shown (as for the chef)");
+			yield break;
+		}
+		StartDayWarningView sv = CraneFeature.LastView;
+		if (sv == null)
+		{
+			SelfTest.Check("crane.k-readies-in-build-mode", ok: false, "no start-day view");
+			yield break;
+		}
+		CraneFeature.SetReady(sv, id, value: false);
+		yield return Wait(0.5f);
+		int leftBefore = CraneHost.LeftByReady;
 		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState(Key.K));
-		bool left = false;
 		bool readied = false;
+		bool craneWhileReady = true;
+		float progress = 0f;
 		float end = Time.realtimeSinceStartup + 2f;
 		int releaseFrame = Time.frameCount + 3;
 		while (Time.realtimeSinceStartup < end)
@@ -333,28 +355,66 @@ internal static class CraneSelfTest
 			{
 				InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
 			}
-			left |= HostCrane(id) == false;
-			StartDayWarningView sv = CraneFeature.LastView;
 			if (CraneFeature.IsReady(sv, id))
 			{
 				readied = true;
-				CraneFeature.SetReady(sv, id, value: false);
-				break;
+				craneWhileReady &= HostCrane(id) == true;
+				progress = Mathf.Max(progress, CraneFeature.ReadyProgress(sv));
+				if (progress > 0.05f && Time.frameCount > releaseFrame)
+				{
+					break;
+				}
 			}
 		}
 		InputSystem.QueueStateEvent(KeyboardDevice, new KeyboardState());
-		SelfTest.Check("crane.k-leaves-build-mode", left || HostCrane(id) == false, "host=" + HostCrane(id) + " leftByReady=" + CraneHost.LeftByReady);
-		if (blocking != null)
-		{
-			SelfTest.Line("INFO ready blocked by the vanilla warning " + blocking + " (as for the chef); ready check skipped");
-		}
-		else
-		{
-			SelfTest.Check("crane.k-readies-after-leaving", readied && CraneFeature.ReadyApplied > applied, "readied=" + readied + " applied=" + (CraneFeature.ReadyApplied - applied));
-		}
+		yield return null;
+		yield return null;
+		SelfTest.Check("crane.k-readies-in-build-mode", readied && craneWhileReady && HostCrane(id) == true && CraneHost.LeftByReady == leftBefore, "readied=" + readied + " crane=" + HostCrane(id) + " leftByReady=" + (CraneHost.LeftByReady - leftBefore) + " shown=" + PrimaryWarning());
+		SelfTest.Check("crane.ready-bar-fills-in-build-mode", progress > 0.05f, "progress=" + progress.ToString("0.00") + " fillSpeed=" + CraneFeature.ReadyFillSpeed(sv).ToString("0.00"));
+		yield return SelfTest.Shot("34-k-ready-in-build-mode");
+		// K again before the bar is full: ready taken back, still build mode.
+		yield return Keys(0f, Key.K);
 		yield return Wait(1.5f);
-		SelfTest.Check("crane.test-did-not-start-day", CraneHost.Preparation && GameInfo.IsPreparationTime);
-		yield return SelfTest.Shot("34-k-ready");
+		bool still = HostCrane(id) == true && CraneClient.IsLocalCrane(id);
+		SelfTest.Check("crane.k-again-cancels-ready-keeps-build-mode", !CraneFeature.IsReady(sv, id) && still && CraneFeature.ReadyProgress(sv) < 0.01f, "ready=" + CraneFeature.IsReady(sv, id) + " crane=" + still + " progress=" + CraneFeature.ReadyProgress(sv).ToString("0.00"));
+		SelfTest.Check("crane.test-did-not-start-day", CraneHost.Preparation && GameInfo.IsPreparationTime && CraneFeature.LeftAtDayStart == 0, "left at day start=" + CraneFeature.LeftAtDayStart);
+		yield return SelfTest.Shot("35-k-cancelled-build-mode");
+	}
+
+	/// <summary>Level of the "players in build mode" start-day warning now (host).</summary>
+	private static string CraneWarningLevel()
+	{
+		SStartDayWarnings? w = Warnings();
+		return w.HasValue ? w.Value.PlayersInCraneMode.ToString() : "none";
+	}
+
+	/// <summary>The start-day warning the panel shows now (host).</summary>
+	private static string PrimaryWarning()
+	{
+		SStartDayWarnings? w = Warnings();
+		return w.HasValue ? w.Value.Primary.Type.ToString() : "none";
+	}
+
+	private static SStartDayWarnings? Warnings()
+	{
+		try
+		{
+			World world = PointerNet.GameWorld;
+			if (world == null)
+			{
+				return null;
+			}
+			using EntityQuery q = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<SStartDayWarnings>());
+			if (q.CalculateEntityCount() != 1)
+			{
+				return null;
+			}
+			return q.GetSingleton<SStartDayWarnings>();
+		}
+		catch
+		{
+			return null;
+		}
 	}
 
 	private static IEnumerator GamepadHold(int id)

@@ -13,6 +13,11 @@ namespace RestaurantFreeBuild.CameraControl;
 
 /// <summary>
 /// Local camera control: mouse-wheel zoom (camera distance) and player-centred framing (X).
+/// Centring is kept per camera mode (<see cref="CameraMode"/>: normal play, build mode, the F8
+/// editor), each saved on its own (<see cref="PointerOptions.GetCentre"/>): X changes the setting of
+/// the mode that is active, entering a mode applies that mode's setting and leaving it applies the
+/// setting of the mode you return to. The setting is read every frame, so nothing (view swaps between
+/// chef and crane, day start, building size checks) can reset it.
 /// Also reads the C key (pointer facing on / off, <see cref="FacingHotkey"/>) with the same guards as X.
 /// Uses an own Cinemachine virtual camera with a higher priority than the game's (game + 50). Each frame it reads the game camera's pose, finds the
 /// point it looks at on the floor, and places itself along the same view direction at
@@ -24,8 +29,9 @@ namespace RestaurantFreeBuild.CameraControl;
 /// into a straight top-down view from directly above the lot (<see cref="EditFraming"/> fits the whole
 /// lot between the editor's side columns, status bar and layer bar at any resolution). In that view
 /// the wheel changes the height and WASD / arrow keys move the camera; neither is an undo step, and
-/// the framing only grows with the lot (undoing a resize never moves the camera). X is ignored. The
-/// player's zoom and centring choice are kept and the gameplay camera comes back exactly on exit.
+/// the framing only grows with the lot (undoing a resize never moves the camera). X there switches the
+/// editor's own centring: on the player (top-down view moved over the chef / crane) or on the whole
+/// lot. The player's zoom and gameplay centring are kept and the gameplay camera comes back exactly on exit.
 /// Far clip: whenever the own camera is live its far plane covers every visible floor point and the
 /// whole lot. When only the vanilla framing of a large lot would clip, the game's own virtual camera
 /// just gets a longer far plane in its lens (no takeover, no priority change: the gameplay camera,
@@ -72,7 +78,8 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
-	/// WASD pans the gameplay camera (<see cref="CranePan"/>), X is ignored, the wheel still zooms.
+	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. With build mode
+	/// player-centred the view also follows the crane once it leaves the middle of the screen.
 	/// </summary>
 	public bool CranePanning { get; private set; }
 
@@ -135,7 +142,49 @@ public sealed class PointerCamera : MonoBehaviour
 
 	public float Zoom = 1f;
 
-	public bool PlayerCentred;
+	/// <summary>Camera mode of the local player this frame (editor over build mode over normal play).</summary>
+	public CameraMode ActiveMode { get; private set; }
+
+	/// <summary>Accepted X presses (self-test).</summary>
+	public int XToggles { get; private set; }
+
+	/// <summary>Frames the build-mode view moved to follow a player-centred crane (self-test).</summary>
+	public int CraneFollowFrames { get; private set; }
+
+	private bool EditCentrePending;
+
+	private Vector3 LastPlayer;
+
+	/// <summary>Where the local player (chef or crane) is, as the camera saw it last frame (self-test).</summary>
+	public Vector3 CentreTarget => LastPlayer;
+
+	/// <summary>
+	/// Normal-play centring as shown (feature option, Auto by building size). Setting it stores an
+	/// explicit Map / Player choice for normal play (like X in normal play).
+	/// </summary>
+	public bool PlayerCentred
+	{
+		get
+		{
+			return Centred(CameraMode.Normal);
+		}
+		set
+		{
+			PointerOptions.SetCentre(CameraMode.Normal, value ? CentreSetting.Player : CentreSetting.Map);
+		}
+	}
+
+	/// <summary>True when the building is large enough for Auto to mean player-centred.</summary>
+	public bool AutoPlayer => PointerMath.ShouldAutoCentre(LastBuildingSize.x, LastBuildingSize.y);
+
+	/// <summary>Resolved centring of one mode (its saved setting, the X feature option, Auto by size).</summary>
+	public bool Centred(CameraMode mode)
+	{
+		return CentreMath.Resolve(PointerOptions.GetCentre(mode), PointerOptions.CentredCameraFeature, AutoPlayer);
+	}
+
+	/// <summary>Resolved centring of the active mode.</summary>
+	public bool ActiveCentred => Centred(ActiveMode);
 
 	/// <summary>Diagnostics for the self-test.</summary>
 	public Vector3 LastFocus;
@@ -225,12 +274,15 @@ public sealed class PointerCamera : MonoBehaviour
 		SizeKnown = false;
 	}
 
-	/// <summary>Re-evaluates the automatic player-centred mode from the current building size.</summary>
+	/// <summary>
+	/// Re-reads the building size (Auto centring follows it). Only the size: the saved centring of
+	/// each mode is never rewritten here (it used to be, which reset an X choice to the automatic value
+	/// whenever the chef's view was replaced: entering / leaving build mode, day start).
+	/// </summary>
 	public void ReevaluateSize()
 	{
 		LastBuildingSize = SafeSize();
 		SizeKnown = true;
-		PlayerCentred = PointerOptions.CentredCameraFeature && PointerMath.ShouldAutoCentre(LastBuildingSize.x, LastBuildingSize.y);
 	}
 
 	private void Update()
@@ -258,12 +310,46 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 	}
 
+	/// <summary>X in the active mode.</summary>
 	public void ToggleCentred()
 	{
-		if (PointerOptions.CentredCameraFeature)
+		ToggleCentred(ActiveMode);
+	}
+
+	/// <summary>
+	/// Switches the centring of one mode between map and player (stored, so it survives mode changes,
+	/// day changes and restarts) and shows a short toast. No-op while the X option is off.
+	/// </summary>
+	public bool ToggleCentred(CameraMode mode)
+	{
+		if (!PointerOptions.CentredCameraFeature)
 		{
-			PlayerCentred = !PlayerCentred;
+			return false;
 		}
+		CentreSetting next = CentreMath.Toggle(PointerOptions.GetCentre(mode), AutoPlayer);
+		PointerOptions.SetCentre(mode, next);
+		XToggles++;
+		if (mode == CameraMode.Editor && EditBaseValid)
+		{
+			ApplyEditCentre();
+		}
+		try
+		{
+			PointerL10n.Lang lang = PointerL10n.Current;
+			EditHud.Toast(PointerL10n.T(CentreMath.LabelKey(mode), lang) + (lang == PointerL10n.Lang.Chinese ? "：" : ": ") + PointerL10n.T(CentreMath.ValueKey(next == CentreSetting.Player), lang), error: false, seconds: 1.5f);
+		}
+		catch (Exception ex)
+		{
+			Debug.LogWarning("[FreeBuild] Camera toast failed: " + ex.Message);
+		}
+		return true;
+	}
+
+	/// <summary>Editor: top-down view over the player (player-centred) or over the whole lot (pan 0).</summary>
+	private void ApplyEditCentre()
+	{
+		EditPan = Centred(CameraMode.Editor) ? new Vector3(LastPlayer.x - EditBaseFocus.x, 0f, LastPlayer.z - EditBaseFocus.z) : Vector3.zero;
+		ClampPan();
 	}
 
 	public void SetZoomTarget(float zoom)
@@ -294,10 +380,7 @@ public sealed class PointerCamera : MonoBehaviour
 				ReevaluateSize();
 			}
 		}
-		if (!centreFeature)
-		{
-			PlayerCentred = false;
-		}
+		LastPlayer = player;
 		bool editing = EditModeActive();
 		if (editing && !WasEditing)
 		{
@@ -311,15 +394,20 @@ public sealed class PointerCamera : MonoBehaviour
 			EditHeight = 1f;
 			EditHeightNow = 1f;
 			EditPan = Vector3.zero;
+			EditCentrePending = true;
 		}
 		WasEditing = editing;
 		EditOverride = editing;
+		bool buildMode = OwnCraneActive();
+		CameraMode mode = CentreMath.Active(editing, buildMode);
+		ActiveMode = mode;
 		bool crane = !editing && CraneActive();
 		CranePanning = crane;
-		bool blocked = editing || UiBlockers.Any();
-		if (!blocked && !crane && centreFeature && XPressed())
+		bool uiBlocked = UiBlockers.Any();
+		bool blocked = editing || uiBlocked;
+		if (XPressed() && CentreMath.XAccepted(mode, centreFeature, uiBlocked, mode == CameraMode.Editor && UiBlockers.ForeignUiOpen()))
 		{
-			PlayerCentred = !PlayerCentred;
+			ToggleCentred(mode);
 		}
 		try
 		{
@@ -386,14 +474,20 @@ public sealed class PointerCamera : MonoBehaviour
 		if (crane)
 		{
 			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
+			if (Centred(CameraMode.Build))
+			{
+				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player, state.Lens.FieldOfView);
+			}
 		}
 		CraneFocus = vanillaFocus + CranePan;
-		bool centred = PlayerCentred && !crane;
-		Vector3 wanted = crane ? (vanillaFocus + CranePan) : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
+		// Gameplay pose under the editor too: the one of the mode the editor returns to.
+		bool panView = crane || (editing && CraneCarry);
+		bool centred = !panView && Centred(buildMode ? CameraMode.Build : CameraMode.Normal);
+		Vector3 wanted = panView ? (vanillaFocus + CranePan) : (centred ? new Vector3(player.x, 0f, player.z) : vanillaFocus);
 		Focus = Vector3.Lerp(Focus, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
 		float gameDistance = Mathf.Clamp(t * Zoom, MinDistance, (Zoom > PointerMath.MaxZoom + 0.01f) ? MaxEditDistance : MaxDistance);
 		Vector3 gamePos = Focus - forward * gameDistance;
-		bool gameNeeded = LotFitActive || centred || (crane && CranePan.sqrMagnitude > 0.0025f) || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
+		bool gameNeeded = LotFitActive || centred || (panView && CranePan.sqrMagnitude > 0.0025f) || Mathf.Abs(Zoom - 1f) > 0.002f || Mathf.Abs(zoomGoal - 1f) > 0.002f || (Focus - vanillaFocus).sqrMagnitude > 0.0025f;
 		// Editor pose: straight down from above the lot, screen-up = the gameplay view direction.
 		EditBlend = PointerMath.Damp(EditBlend, editing ? 1f : 0f, 7f, dt);
 		if (Mathf.Abs(EditBlend - (editing ? 1f : 0f)) < 0.002f)
@@ -411,6 +505,12 @@ public sealed class PointerCamera : MonoBehaviour
 			UpdateEditBase(topDown, state.Lens.FieldOfView);
 			if (EditBaseValid)
 			{
+				if (EditCentrePending)
+				{
+					// New editor session: the editor's own centring (player or whole lot).
+					EditCentrePending = false;
+					ApplyEditCentre();
+				}
 				EditInputTick(dt, topDown);
 			}
 		}
@@ -650,6 +750,54 @@ public sealed class PointerCamera : MonoBehaviour
 		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
 		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, CranePan.x, CranePan.z, axis.x, axis.y, right.x, right.z, up.x, up.z, Crane.CraneMath.PanSpeed(distance), dt, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
 		CranePan = new Vector3(x, 0f, z);
+	}
+
+	/// <summary>
+	/// Build mode, player-centred: once the crane leaves the middle of the screen the view follows it
+	/// (at most at the WASD pan speed, clamped to the lot), so pointing at the edge scrolls the map.
+	/// </summary>
+	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane, float fov)
+	{
+		Vector3 forward = rotation * Vector3.forward;
+		float pitch = Mathf.Max(0.2f, 0f - forward.y);
+		Vector3 right = rotation * Vector3.right;
+		right.y = 0f;
+		forward.y = 0f;
+		if (right.sqrMagnitude < 1e-6f || forward.sqrMagnitude < 1e-6f)
+		{
+			return;
+		}
+		right.Normalize();
+		forward.Normalize();
+		Vector3 offset = crane - (vanillaFocus + CranePan);
+		offset.y = 0f;
+		Camera main = Camera.main;
+		float aspect = (main != null && main.aspect > 0.1f) ? main.aspect : ((Screen.height > 0) ? ((float)Screen.width / Screen.height) : 1.7778f);
+		float halfV = distance * Mathf.Tan(Mathf.Clamp(fov, 1f, 170f) * 0.5f * Mathf.Deg2Rad);
+		(float sx, float sz) = CentreMath.FollowShift(Vector3.Dot(offset, right), Vector3.Dot(offset, forward), halfV * aspect, halfV / pitch, Crane.CraneMath.PanSpeed(distance) * dt);
+		if (sx == 0f && sz == 0f)
+		{
+			return;
+		}
+		CraneFollowFrames++;
+		Vector3 pan = CranePan + right * sx + forward * sz;
+		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
+		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
+		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, pan.x, pan.z, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
+		CranePan = new Vector3(x, 0f, z);
+	}
+
+	/// <summary>An own player is in build mode (crane view; keyboard or gamepad, editor open or not).</summary>
+	private static bool OwnCraneActive()
+	{
+		try
+		{
+			return Crane.CraneClient.OwnCrane;
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	private static bool CraneActive()
