@@ -1,9 +1,10 @@
 using System.Collections.Generic;
+using KitchenData;
 
 namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>
-/// Texts of the night shop in the game's language (Chinese for both Chinese locales, otherwise English, like L10n),
+/// Texts of the night shop in the game's language (Chinese for both Chinese locales, Russian, German, otherwise English, like L10n),
 /// kept apart from L10n so the feature stays in its own files. Falls back to L10n for shared texts.
 /// </summary>
 public static class FreeBuyText
@@ -44,9 +45,90 @@ public static class FreeBuyText
 		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "手柄：方向键选择 · A 加入 · X 减少一张 · Start 就绪/跳过 · B 关闭"
 	};
 
+	internal static readonly Dictionary<string, string> Russian = new Dictionary<string, string>
+	{
+		["Night blueprints"] = "Ночные чертежи",
+		["Random"] = "Случайно",
+		["Free purchase"] = "Свободная покупка",
+		["Random: the game's random blueprints at the door every night.\nFree purchase: everyone shops in the night shop."] = "Случайно: обычные случайные чертежи у двери каждую ночь.\nСвободная покупка: все выбирают в ночном магазине.",
+		["Night shop · day {0}"] = "Ночной магазин · день {0}",
+		["Night shop · {0}/{1} ready"] = "Ночной магазин · готовы {0}/{1}",
+		["Open the night shop"] = "Открыть ночной магазин",
+		["Search blueprints…"] = "Поиск чертежей…",
+		["+ Add to cart"] = "+ В корзину",
+		["Cart · {0} blueprints"] = "Корзина · {0} шт.",
+		["Empty cart"] = "Очистить",
+		["Total price: {0}"] = "Итого: {0}",
+		["Total price: {0} (random prices tonight)"] = "Итого: {0} (цены сегодня случайны)",
+		["Ready {0}"] = "Готов {0}",
+		["★ Ready {0}"] = "★ Готов {0}",
+		["Skip {0}"] = "Пропуск {0}",
+		["★ Skip {0}"] = "★ Пропуск {0}",
+		["Ready: {0}"] = "Готовы: {0}",
+		["Waiting for: {0}"] = "Ждём: {0}",
+		["Player"] = "Игрок",
+		["Cancel"] = "Отмена",
+		["The letters spawn when everyone is ready. Changing the cart clears every ready."] = "Письма появятся, когда все готовы. Изменение корзины сбрасывает готовность.",
+		["Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip."] = "Корзина пуста. Нажмите + на чертеже, ещё раз для копий. Ничего не нужно? Нажмите Пропуск.",
+		["Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."] = "Корзина и готовность бесплатны. Письма придут к двери; каждый чертёж затем покупается по своей цене, как обычно.",
+		["Waiting for the game's popup / card choice…"] = "Ждём окно игры / выбор карты…",
+		["No blueprint can be bought tonight."] = "Сегодня нельзя купить чертежи.",
+		["The cart is full ({0} at most, {1} of each)"] = "Корзина полна (макс. {0}, по {1} каждого)",
+		["The host doesn't run the same version of this mod."] = "У хоста другая версия этого мода.",
+		["{0} results for \"{1}\""] = "Найдено {0} по \"{1}\"",
+		["The cart changed: check it and press Ready again."] = "Корзина изменилась: проверьте и снова нажмите Готов.",
+		["The cart changed: check it and press Skip again."] = "Корзина изменилась: проверьте и снова нажмите Пропуск.",
+		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "Геймпад: D-pad выбор · A добавить · X убрать · Start Готов/Пропуск · B закрыть"
+	};
+
+	internal static readonly Dictionary<string, string> German = new Dictionary<string, string>
+	{
+		["Night blueprints"] = "Nacht-Baupläne",
+		["Random"] = "Zufällig",
+		["Free purchase"] = "Freier Kauf",
+		["Random: the game's random blueprints at the door every night.\nFree purchase: everyone shops in the night shop."] = "Zufällig: jede Nacht die zufälligen Baupläne an der Tür.\nFreier Kauf: alle kaufen im Nachtladen ein.",
+		["Night shop · day {0}"] = "Nachtladen · Tag {0}",
+		["Night shop · {0}/{1} ready"] = "Nachtladen · {0}/{1} bereit",
+		["Open the night shop"] = "Nachtladen öffnen",
+		["Search blueprints…"] = "Baupläne suchen…",
+		["+ Add to cart"] = "+ In den Korb",
+		["Cart · {0} blueprints"] = "Korb · {0} Baupläne",
+		["Empty cart"] = "Leeren",
+		["Total price: {0}"] = "Gesamt: {0}",
+		["Total price: {0} (random prices tonight)"] = "Gesamt: {0} (heute Zufallspreise)",
+		["Ready {0}"] = "Bereit {0}",
+		["★ Ready {0}"] = "★ Bereit {0}",
+		["Skip {0}"] = "Passen {0}",
+		["★ Skip {0}"] = "★ Passen {0}",
+		["Ready: {0}"] = "Bereit: {0}",
+		["Waiting for: {0}"] = "Warte auf: {0}",
+		["Player"] = "Spieler",
+		["Cancel"] = "Abbrechen",
+		["The letters spawn when everyone is ready. Changing the cart clears every ready."] = "Die Briefe kommen, wenn alle bereit sind. Korb ändern hebt jedes Bereit auf.",
+		["Your cart is empty. Click + on a blueprint, click again for more copies. Need nothing tonight? Press Skip."] = "Korb ist leer. + auf einem Bauplan klicken, erneut für mehr Kopien. Heute nichts nötig? Passen drücken.",
+		["Adding to the cart and Ready are free. The letters arrive at the door; each blueprint is then bought at its price, as usual."] = "Korb und Bereit sind gratis. Die Briefe kommen an die Tür; jeder Bauplan wird dann wie üblich zu seinem Preis gekauft.",
+		["Waiting for the game's popup / card choice…"] = "Warte auf Popup / Kartenwahl des Spiels…",
+		["No blueprint can be bought tonight."] = "Heute ist kein Bauplan kaufbar.",
+		["The cart is full ({0} at most, {1} of each)"] = "Korb voll (max. {0}, je {1})",
+		["The host doesn't run the same version of this mod."] = "Der Host nutzt nicht dieselbe Modversion.",
+		["{0} results for \"{1}\""] = "{0} Treffer für \"{1}\"",
+		["The cart changed: check it and press Ready again."] = "Korb geändert: prüfen und erneut Bereit drücken.",
+		["The cart changed: check it and press Skip again."] = "Korb geändert: prüfen und erneut Passen drücken.",
+		["Controller: D-pad choose · A add · X remove one · Start Ready/Skip · B close"] = "Controller: D-pad wählen · A hinzu · X eins weg · Start Bereit/Passen · B schließen"
+	};
+
 	public static string T(string english)
 	{
 		if (L10n.IsChinese && Chinese.TryGetValue(english, out var value))
+		{
+			return value;
+		}
+		Locale locale = Localisation.CurrentLocale;
+		if (locale == Locale.Russian && Russian.TryGetValue(english, out value))
+		{
+			return value;
+		}
+		if (locale == Locale.German && German.TryGetValue(english, out value))
 		{
 			return value;
 		}

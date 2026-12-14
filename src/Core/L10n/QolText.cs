@@ -49,6 +49,7 @@ public static partial class QolText
 		AddCore();
 		AddSettings();
 		AddDesks();
+		AddRuDe();
 	}
 
 	public static void Add(string key, string en, string zhHans, string ru = null, string de = null, string zhHant = null)
