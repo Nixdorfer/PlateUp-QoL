@@ -18,14 +18,9 @@ public static partial class QolText
 		Fb("group.floors", "Floors", "地板", "Böden");
 		Fb("tool.wall", "Wall", "墙", "Wand");
 		Fb("tool.door", "Door", "门", "Tür");
-		Fb("tool.hatch", "Hatch", "传菜口", "Durchreiche");
 		Fb("tool.passage", "Remove", "拆除", "Abreißen");
 		Fb("tool.dining", "Dining", "餐厅", "Speisesaal");
 		Fb("tool.kitchen", "Kitchen", "厨房", "Küche");
-		Fb("hint.wall", "Builds a wall between two tiles. Hold and drag: one straight wall, placed on release.", "在两格之间砌墙。按住拖动：拉出一道直墙，松开左键才放置。", "Baut eine Wand zwischen zwei Feldern. Halten und ziehen: eine gerade Wand, gesetzt beim Loslassen.");
-		Fb("hint.door", "Connects rooms with a door.", "用门连接房间。", "Verbindet Räume mit einer Tür.");
-		Fb("hint.hatch", "Pass dishes through. Not walkable.", "用于传递餐品，不可通行。", "Zum Durchreichen. Nicht begehbar.");
-		Fb("hint.passage", "Removes the wall, door or hatch.", "拆除墙、门或传菜口。", "Entfernt Wand, Tür oder Durchreiche.");
 		Fb("hint.dining", "Click a room: fills all of it with dining floor.", "点击房间：整个房间铺餐厅地板。", "Raum anklicken: ganzer Raum bekommt Speisesaal-Boden.");
 		Fb("hint.kitchen", "Click a room: fills all of it with kitchen tiles.", "点击房间：整个房间铺厨房瓷砖。", "Raum anklicken: ganzer Raum bekommt Küchenfliesen.");
 		Fb("group.shape", "Shape", "外形", "Form");
@@ -42,7 +37,6 @@ public static partial class QolText
 		Fb("tip.fill", "Room: {0} tiles, {1} change", "房间 {0} 格，改动 {1} 格", "Raum: {0} Felder, {1} ändern sich");
 		Fb("edge.wall", "Wall", "墙", "Wand");
 		Fb("edge.door", "Door", "门", "Tür");
-		Fb("edge.hatch", "Hatch", "传菜口", "Durchreiche");
 		Fb("edge.passage", "Open", "通道", "Offen");
 		Fb("edge.other", "Opening", "开口", "Öffnung");
 		Fb("floor.dining", "Dining floor", "餐厅地板", "Speisesaal-Boden");
@@ -61,7 +55,6 @@ public static partial class QolText
 		Fb("why.entranceSouth", "The entrance must face the street (bottom side)", "入口必须朝向街道（下侧）", "Der Eingang muss zur Straße zeigen (unten)");
 		Fb("err.shrinkWalls", "Can't shrink: that would cut the outer walls. Make those tiles outdoor first.", "无法缩小：会切断外墙。请先把这些格子改为室外。", "Verkleinern nicht möglich: Außenwände würden durchtrennt. Erst Felder zu Außenbereich machen.");
 		Fb("err.shrinkOccupied", "Can't shrink: an appliance stands on the tiles that would be removed.", "无法缩小：要移除的格子上有设备。", "Verkleinern nicht möglich: Auf den entfernten Feldern stehen Geräte.");
-		Fb("err.sizeLimit", "The building size must be 3–30 tiles per side.", "建筑尺寸每边需在 3–30 格之间。", "Die Größe muss 3–30 Felder pro Seite betragen.");
 		Fb("err.streetSide", "The street side of the building can't move.", "临街一侧不能移动。", "Die Straßenseite kann nicht verschoben werden.");
 		Fb("err.entranceCount", "There must be exactly one entrance.", "必须有且只有一个入口。", "Es muss genau einen Eingang geben.");
 		Fb("err.noIndoor", "The restaurant needs indoor tiles.", "餐厅需要室内格子。", "Das Restaurant braucht Innenfelder.");
@@ -125,7 +118,6 @@ public static partial class QolText
 		Fb("tip.price", "+{0} coins", "+{0} 金币", "+{0} Münzen");
 		Fb("tip.free", "free", "免费", "kostenlos");
 		Fb("tip.skipped", "{0} skipped", "跳过 {0} 处", "{0} übersprungen");
-		Fb("hud.keys", "LMB click/drag · RMB revert piece · Wheel height · WASD move · 1–9 tools · Ctrl+Z / Ctrl+Y · Esc exit", "左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · Esc 退出", "LMT klicken/ziehen · RMT Teil zurück · Rad Höhe · WASD bewegen · 1–9 · Strg+Z / Strg+Y · Esc Ende");
 		Fb("ptr.menuName", "Restaurant Free Build", "餐厅自由建造", "Restaurant-Freibau");
 		Fb("ptr.title", "Pointer & reach", "指针与交互", "Zeiger & Reichweite");
 		Fb("ptr.camTitle", "Camera", "镜头", "Kamera");

@@ -68,9 +68,68 @@ internal sealed class F8MapSelfTest
 
 	private static int RoomCount(LayoutBlueprint bp) => bp.Tiles.Values.Where(Editing.Interior).Select(r => r.ID).Distinct().Count();
 
+	/// <summary>The machine's own values of the three WP09 settings, put back when the suite ends (also on quit).</summary>
+	private static bool? savedUnify;
+
+	private static string savedMax;
+
+	private static int savedPad;
+
+	/// <summary>Records the user's values and switches the three settings to their defaults for the run (the checks expect them).</summary>
+	private static void UseDefaults()
+	{
+		savedUnify = BuilderMapSettings.UnifyFloorOn;
+		savedMax = BuilderMapSettings.MaxSizeChoice;
+		savedPad = BuilderMapSettings.StartPaddingTiles;
+		Application.quitting += RestoreUserSettings;
+		if (savedUnify != true || savedMax != "32" || savedPad != 4)
+		{
+			SelfTest.Line("INFO f8map: settings were " + savedUnify + " / " + savedMax + " / " + savedPad + "; defaults used for the suite, restored at the end");
+		}
+		BuilderMapSettings.UnifyFloor?.Set(true);
+		BuilderMapSettings.MaxSize?.Set("32");
+		BuilderMapSettings.StartPadding?.Set(4);
+	}
+
+	/// <summary>Puts the user's values back (idempotent).</summary>
+	private static void RestoreUserSettings()
+	{
+		if (!savedUnify.HasValue)
+		{
+			return;
+		}
+		BuilderMapSettings.UnifyFloor?.Set(savedUnify.Value);
+		BuilderMapSettings.MaxSize?.Set(savedMax);
+		BuilderMapSettings.StartPadding?.Set(savedPad);
+		savedUnify = null;
+		Application.quitting -= RestoreUserSettings;
+	}
+
 	public IEnumerator Run(SelfTestRunner runner)
 	{
 		SelfTest.Line("PHASE f8map (WP09: F8 wall group, right-drag removal, unified floors, lot size, new-restaurant padding)");
+		UseDefaults();
+		bool unify0 = savedUnify ?? true;
+		string max0 = savedMax;
+		int pad0 = savedPad;
+		try
+		{
+			IEnumerator body = Body(runner);
+			while (body.MoveNext())
+			{
+				yield return body.Current;
+			}
+		}
+		finally
+		{
+			RestoreUserSettings();
+			SelfTest.Line("INFO f8map: user settings restored " + BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.StartPaddingTiles);
+		}
+		Check("cleanup.user-settings-restored", BuilderMapSettings.UnifyFloorOn == unify0 && BuilderMapSettings.MaxSizeChoice == max0 && BuilderMapSettings.StartPaddingTiles == pad0, BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.StartPaddingTiles);
+	}
+
+	private IEnumerator Body(SelfTestRunner runner)
+	{
 		Settings();
 		int backups = BackupCount();
 		int padsBefore = StartPadding.Applied;
@@ -120,7 +179,8 @@ internal sealed class F8MapSelfTest
 		yield return Wait(1f);
 		view = LayoutViews.FindRestaurant();
 		Check("cleanup.layout-is-the-nights", view != null && LayoutDigest.Of(view.Builder.Blueprint) == originalDigest);
-		Check("cleanup.settings-default", BuilderMapSettings.MaxSizeChoice == "32" && BuilderMapSettings.UnifyFloorOn && BuilderMapSettings.StartPaddingTiles == 4, BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.StartPaddingTiles);
+		// The suite runs on the defaults (UseDefaults); its own changes (30 / 48, unify off) must be undone before the user's values return.
+		Check("cleanup.settings-default",BuilderMapSettings.MaxSizeChoice == "32" && BuilderMapSettings.UnifyFloorOn && BuilderMapSettings.StartPaddingTiles == 4, BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.StartPaddingTiles);
 	}
 
 	/// <summary>Settings registered with their defaults / sections, the choices mirror, texts in every language.</summary>
@@ -130,7 +190,8 @@ internal sealed class F8MapSelfTest
 		SettingDescriptor max = QolSettings.Find(BuilderMapSettings.MaxSizeKey);
 		SettingDescriptor pad = QolSettings.Find(BuilderMapSettings.StartPaddingKey);
 		Check("settings.registered", unify != null && max != null && pad != null && unify.Scope == SettingScope.Host && max.Scope == SettingScope.Host && pad.Scope == SettingScope.Host);
-		Check("settings.defaults", BuilderMapSettings.UnifyFloorOn && BuilderMapSettings.MaxSizeChoice == "32" && BuilderMapSettings.StartPaddingTiles == 4 && Shape.MaxSize == 32, BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.StartPaddingTiles + " / " + Shape.MaxSize);
+		bool registeredDefaults = unify != null && max != null && pad != null && unify.Default is bool ud && ud && (max.Default as string) == "32" && Convert.ToInt64(pad.Default) == 4 && unify.Requires == "builder.editor.enabled";
+		Check("settings.defaults", registeredDefaults && BuilderMapSettings.UnifyFloorOn &&BuilderMapSettings.MaxSizeChoice == "32" && BuilderMapSettings.StartPaddingTiles == 4 && Shape.MaxSize == 32, BuilderMapSettings.UnifyFloorOn + " / " + BuilderMapSettings.MaxSizeChoice + " / " + BuilderMapSettings.StartPaddingTiles + " / " + Shape.MaxSize);
 		Check("settings.sections", unify != null && max != null && SettingsLayout.SectionOf(unify) == "build/editor" && SettingsLayout.SectionOf(max) == "gameplay/loadout" && SettingsLayout.SectionOf(pad) == "gameplay/loadout", unify == null || max == null ? "-" : SettingsLayout.SectionOf(unify) + " / " + SettingsLayout.SectionOf(max));
 		Check("settings.choices-mirror-maprules", BuilderMapSettings.MaxSizeChoices.SequenceEqual(MapRules.MaxSizeChoices) && max != null && max.Choices.SequenceEqual(MapRules.MaxSizeChoices));
 		List<string> missing = new List<string>();
@@ -263,10 +324,11 @@ internal sealed class F8MapSelfTest
 		{
 			EditMode.SelectTool(EditTools.Find(id));
 			int d = s.UndoDepth;
+			int g = EditMode.RemoveGestures;
 			yield return EditorUxSelfTest.MouseAt(EditorUxSelfTest.ScreenOf(view, x0 + 1, y + 0.4f));
 			yield return EditorUxSelfTest.MouseAt(EditorUxSelfTest.ScreenOf(view, x0 + 1, y + 0.4f), right: true);
 			yield return EditorUxSelfTest.MouseAt(EditorUxSelfTest.ScreenOf(view, x0 + 1, y + 0.4f));
-			Check("rdrag." + id + "-tool-removes", type(1) == Editing.Passage && type(0) == Editing.Solid && s.UndoDepth == d + 1, "types " + type(0) + "/" + type(1) + " depth " + d + " -> " + s.UndoDepth);
+			Check("rdrag." + id + "-tool-removes", type(1) == Editing.Passage && type(0) == Editing.Solid && s.UndoDepth == d + 1 && EditMode.RemoveGestures == g + 1, "remove gestures +" + (EditMode.RemoveGestures - g) + " types " + type(0) + "/" + type(1) + " depth " + d + " -> " + s.UndoDepth);
 			yield return EditorUxSelfTest.CtrlZ();
 		}
 		// d) tile tools keep the right click = revert the draft change under the pointer.
@@ -285,9 +347,60 @@ internal sealed class F8MapSelfTest
 		EditMode.SelectTool(EditTools.Find("wall"));
 		EditMode.ResetDraft();
 		Check("rdrag.cleaned-up", EditOps.Diff(before, s.Draft).Count == 0, EditOps.Diff(before, s.Draft).Count.ToString());
+		yield return AppliedWalls(view, s);
 		cam.EditHeight = 1f;
 		cam.EditPan = Vector3.zero;
 		Options.PointerOptions.TestZoom = null;
+	}
+
+	/// <summary>
+	/// The new behaviour proper: a right drag / click with the wall, half wall and door tools on an APPLIED interior wall (baseline
+	/// Solid / Door / Hatch, no draft change under it) removes it (Passage, one undo step); Ctrl+Z gives the applied type back. The
+	/// old right click (revert the draft change under the pointer) does nothing there, so these checks tell the two apart.
+	/// </summary>
+	private static IEnumerator AppliedWalls(LayoutView view, EditSession s)
+	{
+		EditMode.ResetDraft();
+		LayoutBlueprint bp = new LayoutBlueprint(s.Draft);
+		Vector2 Point(EditTarget e, float along) => EditorUxSelfTest.ScreenOf(view, e.A.x + 0.4f * (e.B.x - e.A.x) - along * (e.B.y - e.A.y), e.A.y + 0.4f * (e.B.y - e.A.y) + along * (e.B.x - e.A.x));
+		List<LayoutPosition> tiles = EditOps.InteriorTiles(bp).ToList();
+		float cx = tiles.Count == 0 ? 0f : (float)tiles.Average(t => t.x);
+		float cy = tiles.Count == 0 ? 0f : (float)tiles.Average(t => t.y);
+		EditTarget edge = EditOps.InteriorEdges(bp)
+			.Where(e => Editing.Blocking(Editing.EdgeType(bp, e.A, e.B)) && Editing.EditableEdge(bp, e.A, e.B) && EditorUxSelfTest.Usable(Point(e, -0.2f)) && EditorUxSelfTest.Usable(Point(e, 0.2f)))
+			.OrderBy(e => Mathf.Abs(e.Centre.x - cx) + Mathf.Abs(e.Centre.y - cy))
+			.FirstOrDefault();
+		if (edge.IsNone)
+		{
+			Check("rdrag.applied-fixture", false, "no applied interior wall / door / half wall on screen");
+			yield break;
+		}
+		FeatureType applied = Editing.EdgeType(bp, edge.A, edge.B);
+		Func<FeatureType> now = () => Editing.EdgeType(s.Draft, edge.A, edge.B);
+		SelfTest.Line("INFO applied edge " + edge + " type " + applied);
+		bool undone = true;
+		foreach (string id in new[] { "wall", "hatch", "door" })
+		{
+			EditMode.SelectTool(EditTools.Find(id));
+			yield return Wait(0.1f);
+			int d = s.UndoDepth;
+			int g = EditMode.RemoveGestures;
+			// Right press, a short drag along the wall, release (the wall tool's line gesture over one piece).
+			yield return EditorUxSelfTest.MouseAt(Point(edge, -0.2f));
+			yield return EditorUxSelfTest.MouseAt(Point(edge, -0.2f), right: true);
+			yield return EditorUxSelfTest.MouseAt(Point(edge, 0.2f), right: true);
+			yield return EditorUxSelfTest.MouseAt(Point(edge, 0.2f));
+			Check("rdrag.applied-" + id + "-tool-removes", now() == Editing.Passage && s.UndoDepth == d + 1 && EditMode.RemoveGestures == g + 1, "applied " + applied + " -> " + now() + " depth " + d + " -> " + s.UndoDepth + " remove gestures +" + (EditMode.RemoveGestures - g));
+			if (id == "wall")
+			{
+				yield return SelfTest.Shot("f8map-04b-applied-wall-removed");
+			}
+			yield return EditorUxSelfTest.CtrlZ();
+			undone &= now() == applied && s.UndoDepth == d && EditOps.Diff(bp, s.Draft).Count == 0;
+		}
+		Check("rdrag.applied-undo-restores", undone, "type " + now() + " (applied " + applied + ") ops=" + EditOps.Diff(bp, s.Draft).Count);
+		EditMode.SelectTool(EditTools.Find("wall"));
+		EditMode.ResetDraft();
 	}
 
 	/// <summary>Two rooms of different floors opened into one: one floor (the larger room's), preview, decor, undo all, setting off.</summary>
@@ -325,22 +438,29 @@ internal sealed class F8MapSelfTest
 		int smallId = bp[small[0]].ID;
 		RoomType bigFloor = Floors.Get(bp, big[0]);
 		SelfTest.Line("INFO unify edge " + edge + ": big room " + bigId + " (" + big.Count + " tiles, " + bigFloor + ") + small room " + smallId + " (" + small.Count + " tiles, " + Floors.Get(bp, small[0]) + ")");
-		// Test decor (wallpaper) on both rooms: after the merge the room must carry the big room's only.
+		// Test decor: a wallpaper on the SMALL room only and a floor decor on the BIG room only. After the merge the room must carry
+		// the big room's decor only: no wallpaper (the dominant room had none; the old inheritance would copy the small room's) and
+		// the big room's floor decor (RoomMerge.MergedDecor through RoomPartition.SyncDecor).
 		EntityManager em = ConstructionSystem.Current.EntityManager;
 		HashSet<int> used = new HashSet<int>(Events(em).Select(e => e.DecorID));
-		List<Decor> papers = GameData.Main.Get<Decor>().Where(d => d.Type == LayoutMaterialType.Wallpaper && d.IsAvailable && !used.Contains(d.ID)).Take(2).ToList();
-		int bigDecor = papers.Count == 2 ? papers[0].ID : 0;
-		int smallDecor = papers.Count == 2 ? papers[1].ID : 0;
-		// The rooms' own wallpapers (a new restaurant may have initial decor), put back at the end.
-		Dictionary<int, int> originalPapers = new Dictionary<int, int>
+		int smallDecor = GameData.Main.Get<Decor>().Where(d => d.Type == LayoutMaterialType.Wallpaper && d.IsAvailable && !used.Contains(d.ID)).Select(d => d.ID).FirstOrDefault();
+		int bigDecor = GameData.Main.Get<Decor>().Where(d => d.Type == LayoutMaterialType.Floor && d.IsAvailable && !used.Contains(d.ID)).Select(d => d.ID).FirstOrDefault();
+		bool decorFixture = smallDecor != 0 && bigDecor != 0;
+		// The rooms' own decor (a new restaurant may have initial decor), put back at the end.
+		Dictionary<(int, LayoutMaterialType), int> originalDecor = new Dictionary<(int, LayoutMaterialType), int>();
+		foreach (int id in new[] { bigId, smallId })
 		{
-			[bigId] = Events(em).Where(e => e.RoomID == bigId && e.Type == LayoutMaterialType.Wallpaper).Select(e => e.DecorID).LastOrDefault(),
-			[smallId] = Events(em).Where(e => e.RoomID == smallId && e.Type == LayoutMaterialType.Wallpaper).Select(e => e.DecorID).LastOrDefault()
-		};
-		if (papers.Count == 2)
+			foreach (LayoutMaterialType mat in new[] { LayoutMaterialType.Wallpaper, LayoutMaterialType.Floor })
+			{
+				originalDecor[(id, mat)] = Events(em).Where(e => e.RoomID == id && e.Type == mat).Select(e => e.DecorID).LastOrDefault();
+			}
+		}
+		if (decorFixture)
 		{
-			SetPaper(em, bigId, bigDecor);
-			SetPaper(em, smallId, smallDecor);
+			SetDecor(em, bigId, 0, LayoutMaterialType.Wallpaper);
+			SetDecor(em, bigId, bigDecor, LayoutMaterialType.Floor);
+			SetDecor(em, smallId, smallDecor, LayoutMaterialType.Wallpaper);
+			SetDecor(em, smallId, 0, LayoutMaterialType.Floor);
 		}
 		yield return Wait(0.5f);
 		// Draft: remove the edge (right-drag tool = hidden passage).
@@ -382,15 +502,16 @@ internal sealed class F8MapSelfTest
 		bool sameType = bp[big[0]].Type == applied[big[0]].Type;
 		Check("unify.big-room-id-kept", !sameType || mergedId == bigId, "id " + bigId + " -> " + mergedId + " type " + bp[big[0]].Type + " -> " + applied[big[0]].Type);
 		Check("unify.view-matches", LayoutDigest.Of(LayoutViews.FindRestaurant().Builder.Blueprint) == LayoutDigest.Of(applied));
-		if (papers.Count == 2)
+		if (decorFixture)
 		{
 			List<CChangeDecorEvent> evs = Events(em);
 			List<int> roomPapers = evs.Where(e => e.RoomID == mergedId && e.Type == LayoutMaterialType.Wallpaper).Select(e => e.DecorID).ToList();
-			Check("unify.decor-from-big-room", roomPapers.Count == 1 && roomPapers[0] == bigDecor && !evs.Any(e => e.DecorID == smallDecor), "room papers=" + string.Join(",", roomPapers) + " small left=" + evs.Count(e => e.DecorID == smallDecor) + " unified=" + RoomPartition.LastDecorUnified);
+			List<int> roomFloors = evs.Where(e => e.RoomID == mergedId && e.Type == LayoutMaterialType.Floor).Select(e => e.DecorID).ToList();
+			Check("unify.decor-from-big-room", roomPapers.Count == 0 && roomFloors.Count == 1 && roomFloors[0] == bigDecor && !evs.Any(e => e.DecorID == smallDecor), "room papers=" + string.Join(",", roomPapers) + " (want none) floors=" + string.Join(",", roomFloors) + " (want " + bigDecor + ") small left=" + evs.Count(e => e.DecorID == smallDecor) + " unified=" + RoomPartition.LastDecorUnified);
 		}
 		else
 		{
-			SelfTest.Line("INFO SKIP f8map.unify.decor-from-big-room: fewer than 2 unused wallpapers");
+			SelfTest.Line("INFO SKIP f8map.unify.decor-from-big-room: no unused wallpaper / floor decor");
 		}
 		yield return SelfTest.Shot("f8map-07-unify-applied");
 		EditMode.UndoAll();
@@ -399,18 +520,18 @@ internal sealed class F8MapSelfTest
 		EditMode.SyncBaseline(force: true);
 		LayoutView view = LayoutViews.FindRestaurant();
 		Check("unify.undo-all-restored", view != null && LayoutDigest.Of(view.Builder.Blueprint) == originalDigest, EditMode.LastReply?.Error);
-		if (papers.Count == 2)
+		if (decorFixture)
 		{
 			int gone = RemoveDecor(em, bigDecor, smallDecor);
-			foreach (KeyValuePair<int, int> o in originalPapers)
+			foreach (KeyValuePair<(int, LayoutMaterialType), int> o in originalDecor)
 			{
-				SetPaper(em, o.Key, o.Value);
+				SetDecor(em, o.Key.Item1, o.Value, o.Key.Item2);
 			}
 			if (view != null)
 			{
 				RoomPartition.RefreshDecor(view);
 			}
-			SelfTest.Line("INFO removed " + gone + " test decor events; original wallpapers back: " + string.Join(",", originalPapers.Select(o => o.Key + "=" + o.Value)));
+			SelfTest.Line("INFO removed " + gone + " test decor events; original decor back: " + string.Join(",", originalDecor.Select(o => o.Key.Item1 + "/" + o.Key.Item2 + "=" + o.Value)));
 		}
 	}
 
@@ -511,8 +632,8 @@ internal sealed class F8MapSelfTest
 		return a.ToArray().ToList();
 	}
 
-	/// <summary>The room's wallpaper events become exactly one with <paramref name="decor"/> (0 = none).</summary>
-	private static void SetPaper(EntityManager em, int room, int decor)
+	/// <summary>The room's decor events of <paramref name="type"/> become exactly one with <paramref name="decor"/> (0 = none).</summary>
+	private static void SetDecor(EntityManager em, int room, int decor, LayoutMaterialType type)
 	{
 		using (EntityQuery q = em.CreateEntityQuery(typeof(CChangeDecorEvent)))
 		{
@@ -520,7 +641,7 @@ internal sealed class F8MapSelfTest
 			using NativeArray<CChangeDecorEvent> a = q.ToComponentDataArray<CChangeDecorEvent>(Allocator.Temp);
 			for (int i = 0; i < a.Length; i++)
 			{
-				if (a[i].RoomID == room && a[i].Type == LayoutMaterialType.Wallpaper)
+				if (a[i].RoomID == room && a[i].Type == type)
 				{
 					em.DestroyEntity(es[i]);
 				}
@@ -535,7 +656,7 @@ internal sealed class F8MapSelfTest
 		{
 			RoomID = room,
 			DecorID = decor,
-			Type = LayoutMaterialType.Wallpaper
+			Type = type
 		});
 	}
 

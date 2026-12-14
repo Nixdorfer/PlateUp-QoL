@@ -30,7 +30,7 @@ public static class BuilderMapSettings
 
 	public static void Register()
 	{
-		UnifyFloor = Def.Bool(UnifyFloorKey, true, "builder/editor", Host);
+		UnifyFloor = Def.Bool(UnifyFloorKey, true, "builder/editor", Host, "builder.editor.enabled");
 		MaxSize = Def.Choice(MaxSizeKey, "32", MaxSizeChoices, "builder/map", Host, legacy: "const:Shape.MaxSize=30");
 		StartPadding = Def.Int(StartPaddingKey, 4, 0, 6, "builder/map", Host, step: 2, unit: "unit.tiles");
 	}

@@ -365,7 +365,7 @@ public static class RoomPartition
 			{
 				if (merged)
 				{
-					int want = decor.TryGetValue((merges[room.Key], mat), out int d) ? d : 0;
+					int want = RoomMerge.MergedDecor(merges[room.Key], DecorOf(decor, mat));
 					int have = decor.TryGetValue((room.Key, mat), out int h) ? h : 0;
 					if (want == have)
 					{
@@ -423,6 +423,20 @@ public static class RoomPartition
 		}
 		LastDecorUnified = unified;
 		Debug.Log("[FreeBuild] Room decor synced; inherited=" + added + "; unified=" + unified + "; removed stale=" + dropped);
+	}
+
+	/// <summary>Old room id → decor id of one material (input of <see cref="RoomMerge.MergedDecor"/>).</summary>
+	private static Dictionary<int, int> DecorOf(Dictionary<(int, LayoutMaterialType), int> decor, LayoutMaterialType mat)
+	{
+		Dictionary<int, int> of = new Dictionary<int, int>();
+		foreach (KeyValuePair<(int, LayoutMaterialType), int> d in decor)
+		{
+			if (d.Key.Item2 == mat)
+			{
+				of[d.Key.Item1] = d.Value;
+			}
+		}
+		return of;
 	}
 
 	/// <summary>Self-test: decor materials <see cref="SyncDecor"/> set from a merged room's dominant room in its last run.</summary>

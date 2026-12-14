@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 871;
+	public const int HantSourceCount = 864;
 
-	public const string HantSourceHash = "c694d600e88c5ebc79f106c41467e67f80e3a9cf896a51c1e301bc8594e9d6fa";
+	public const string HantSourceHash = "ea0c9cd2906673aab6981e6584b86c9e77186f2d08ad9acbdfd8af77d9d96c61";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(714, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(707, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -88,7 +88,6 @@ public static partial class QolText
 		["从不"] = "從不",
 		["价格：{0}"] = "價格：{0}",
 		["任何一天失败都不再结束存档，\n可像前三天一样从当天重来。"] = "任何一天失敗都不再結束存檔，\n可像前三天一樣從當天重來。",
-		["传菜口"] = "傳菜口",
 		["传送带"] = "傳送帶",
 		["传送带（筛选网格、拐弯方向、智能拐角）"] = "傳送帶（篩選網格、拐彎方向、智能拐角）",
 		["余额 {0}"] = "餘額 {0}",
@@ -195,7 +194,6 @@ public static partial class QolText
 		["同类桌子不抢同一个柜子"] = "同類桌子不搶同一個櫃子",
 		["回到总部"] = "回到總部",
 		["回转寿司"] = "迴轉壽司",
-		["在两格之间砌墙。按住拖动：拉出一道直墙，松开左键才放置。"] = "在兩格之間砌牆。按住拖動：拉出一道直牆，鬆開左鍵才放置。",
 		["在两格之间砌墙。按住拖动：拉出一道直墙，松开左键才放置。右键拖动：拆除。"] = "在兩格之間砌牆。按住拖動：拉出一道直牆，鬆開左鍵才放置。右鍵拖動：拆除。",
 		["在可拼的餐桌上沿朝向画一条细线（只在你的屏幕上）。"] = "在可拼的餐桌上沿朝向畫一條細線（只在你的螢幕上）。",
 		["地图尺寸"] = "地圖尺寸",
@@ -240,7 +238,6 @@ public static partial class QolText
 		["左键交换"] = "左鍵交換",
 		["左键交换物品"] = "左鍵交換物品",
 		["左键点击/拖动 · 右键拖动拆墙（墙体工具）/ 撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · Esc 退出"] = "左鍵點擊/拖動 · 右鍵拖動拆牆（牆體工具）/ 撤銷該處 · 滾輪高度 · WASD 移動 · 1–9 切換工具 · Ctrl+Z / Ctrl+Y · Esc 退出",
-		["左键点击/拖动 · 右键撤销该处 · 滚轮高度 · WASD 移动 · 1–9 切换工具 · Ctrl+Z / Ctrl+Y · Esc 退出"] = "左鍵點擊/拖動 · 右鍵撤銷該處 · 滾輪高度 · WASD 移動 · 1–9 切換工具 · Ctrl+Z / Ctrl+Y · Esc 退出",
 		["已从开局配置移除：{0}"] = "已從開局配置移除：{0}",
 		["已作为特许经营卡片获得："] = "已作為特許經營卡片獲得：",
 		["已切换为免费生成"] = "已切換為免費生成",
@@ -284,7 +281,6 @@ public static partial class QolText
 		["应用 · {0}"] = "應用 · {0}",
 		["建筑"] = "建築",
 		["建筑尺寸"] = "建築尺寸",
-		["建筑尺寸每边需在 3–30 格之间。"] = "建築尺寸每邊需在 3–30 格之間。",
 		["建筑尺寸每边需在 3–{0} 格之间。"] = "建築尺寸每邊需在 3–{0} 格之間。",
 		["建筑尺寸超出范围（每边 3 格到 F1 设定的上限）。"] = "建築尺寸超出範圍（每邊 3 格到 F1 設定的上限）。",
 		["建筑居中"] = "建築居中",
@@ -362,7 +358,6 @@ public static partial class QolText
 		["抽卡天数间隔"] = "抽卡天數間隔",
 		["抽卡时只使用已启用的卡片。"] = "抽卡時只使用已啟用的卡片。",
 		["抽卡时排除已禁用的卡片。"] = "抽卡時排除已禁用的卡片。",
-		["拆除墙、门或传菜口。"] = "拆除牆、門或傳菜口。",
 		["拆除墙、门或半墙。"] = "拆除牆、門或半牆。",
 		["拖动调整优先级 · 点击切换忽略 / 启用 · F5 / Esc 关闭"] = "拖動調整優先級 · 點擊切換忽略 / 啟用 · F5 / Esc 關閉",
 		["拿起后在室内按交互键，应用到整个房间。"] = "拿起後在室內按交互鍵，應用到整個房間。",
@@ -532,10 +527,8 @@ public static partial class QolText
 		["生成的家具蓝图是免费，还是按原价购买。"] = "生成的家具藍圖是免費，還是按原價購買。",
 		["生成：免费"] = "生成：免費",
 		["生成：原价"] = "生成：原價",
-		["用于传递餐品，不可通行。"] = "用於傳遞餐品，不可通行。",
 		["用地超过 32：实验功能"] = "用地超過 32：實驗功能",
 		["用当前购物车为所有人立即结束商店？未就绪：{0}。{1} 秒内再点一次确认。"] = "用當前購物車為所有人立即結束商店？未就緒：{0}。{1} 秒內再點一次確認。",
-		["用门连接房间。"] = "用門連接房間。",
 		["用门连接房间。右键拖动：拆除。"] = "用門連接房間。右鍵拖動：拆除。",
 		["由房主决定"] = "由房主決定",
 		["界面"] = "介面",

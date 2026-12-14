@@ -208,12 +208,13 @@ internal static class EditorUxSelfTest
 		yield return MouseAt(ScreenOf(view, x0 + 2, y), left: true);
 		yield return MouseAt(ScreenOf(view, x0 + 2, y));
 		int lineDepth = s.UndoDepth;
+		int gestures = EditMode.RemoveGestures;
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
 		Func<int, FeatureType> type = k => Editing.EdgeType(s.Draft, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
 		Func<int, FeatureType> orig = k => Editing.EdgeType(before, new LayoutPosition(x0 + k, y), new LayoutPosition(x0 + k, y + 1));
-		SelfTest.Check("ux.right-click-removes-one-piece", type(1) == Editing.Passage && type(0) == Editing.Solid && type(2) == Editing.Solid && s.UndoDepth == lineDepth + 1, "types " + type(0) + "/" + type(1) + "/" + type(2) + " (before " + orig(1) + ") depth " + lineDepth + " -> " + s.UndoDepth);
+		SelfTest.Check("ux.right-click-removes-one-piece", type(1) == Editing.Passage && type(0) == Editing.Solid && type(2) == Editing.Solid && s.UndoDepth == lineDepth + 1 && EditMode.RemoveGestures == gestures + 1, "remove gestures +" + (EditMode.RemoveGestures - gestures) + " types " + type(0) + "/" + type(1) + "/" + type(2) + " (before " + orig(1) + ") depth " + lineDepth + " -> " + s.UndoDepth);
 		yield return CtrlZ();
 		SelfTest.Check("ux.remove-is-undoable", type(1) == Editing.Solid, type(1).ToString());
 		yield return CtrlZ();
@@ -265,10 +266,11 @@ internal static class EditorUxSelfTest
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
 		SelfTest.Check("editor.draw.rmb-cancel.right-released-first", untouched() && !EditMode.Dragging && EditMode.RightCancels == cancels + 2, "ops=" + EditOps.Diff(committed, s.Draft).Count + " depth " + depth + " -> " + s.UndoDepth + " cancels=" + (EditMode.RightCancels - cancels));
 		// c) a plain right click afterwards works again (the swallow ended with the release): with the door tool (a wall tool) it
-		// removes the wall under the pointer (WP09; it was a revert).
+		// removes the wall under the pointer (WP09; it was a revert: the remove-gesture counter tells the two apart).
+		int removeGestures = EditMode.RemoveGestures;
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f), right: true);
 		yield return MouseAt(ScreenOf(view, x0 + 1, y + 0.4f));
-		bool reverted = s.UndoDepth == depth + 1 && Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.Passage;
+		bool reverted = s.UndoDepth == depth + 1 && EditMode.RemoveGestures == removeGestures + 1 && Editing.EdgeType(s.Draft, new LayoutPosition(x0 + 1, y), new LayoutPosition(x0 + 1, y + 1)) == Editing.Passage;
 		SelfTest.Check("editor.draw.rmb-cancel.right-click-works-after", reverted, "depth " + depth + " -> " + s.UndoDepth);
 		SelfTest.Check("editor.draw.rmb-cancel.nothing-sent", FreeBuildService.ApplyRequests == applies && !EditMode.AwaitingReply, "apply requests +" + (FreeBuildService.ApplyRequests - applies) + " awaiting=" + EditMode.AwaitingReply + " role=" + (NetChannel.IsAuthority ? "host" : "client"));
 		EditMode.SelectTool(EditTools.Find("wall"));
