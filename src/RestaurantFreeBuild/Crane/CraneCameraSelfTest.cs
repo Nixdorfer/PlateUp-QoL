@@ -12,11 +12,13 @@ namespace RestaurantFreeBuild.Crane;
 
 /// <summary>
 /// Last phase of <c>--freebuild-selftest</c> (host, night): camera centring per mode and the day start
-/// from build mode, driven by real keys (Tab, X, K) and the mouse. Normal play, build mode and the F8
-/// editor each keep their own centring across every transition (the old code reset the gameplay
-/// choice to the automatic value whenever the chef's view was replaced: entering / leaving build mode,
-/// day start). Then K in build mode: the ready bar fills while the player stays in build mode, build
-/// mode is left right before the day starts, and the day starts with normal play's centring.
+/// from build mode, driven by real keys (Tab, X, K, WASD) and the mouse. Normal play and the F8 editor
+/// each keep their own centring across every transition (the old code reset the gameplay choice to the
+/// automatic value whenever the chef's view was replaced: entering / leaving build mode, day start);
+/// build mode is always building-centred (a build-8 Player value included), X does nothing there,
+/// the pointer at the screen edge does not scroll, WASD pans. Then K in build mode: the ready bar
+/// fills while the player stays in build mode, build mode is left right before the day starts, and
+/// the day starts with normal play's centring.
 /// Runs the day start, so it is the last phase.
 /// </summary>
 internal static partial class CraneSelfTest
@@ -54,7 +56,10 @@ internal static partial class CraneSelfTest
 		return "mode=" + cam.ActiveMode + " centred=" + cam.ActiveCentred + " " + Settings() + " xToggles=" + cam.XToggles;
 	}
 
-	/// <summary>The saved option (PreferenceSystem) is written and read back; the player's value is put back.</summary>
+	/// <summary>
+	/// The saved option (PreferenceSystem) is written and read back (editor setting; the player's value
+	/// is put back). A build-8 build-mode value (Player) is migrated to Map and read as Map.
+	/// </summary>
 	private static void PersistenceCheck()
 	{
 		if (!PointerOptions.PreferenceSystemAvailable)
@@ -66,16 +71,27 @@ internal static partial class CraneSelfTest
 		PointerOptions.TestCentre = null;
 		try
 		{
-			int? stored = PointerOptions.StoredCentre(CameraMode.Build);
-			CentreSetting old = PointerOptions.GetCentre(CameraMode.Build);
+			int? stored = PointerOptions.StoredCentre(CameraMode.Editor);
+			CentreSetting old = PointerOptions.GetCentre(CameraMode.Editor);
 			CentreSetting other = old == CentreSetting.Player ? CentreSetting.Map : CentreSetting.Player;
 			CentreSetting normalBefore = PointerOptions.GetCentre(CameraMode.Normal);
-			PointerOptions.SetCentre(CameraMode.Build, other);
-			int? written = PointerOptions.StoredCentre(CameraMode.Build);
-			CentreSetting read = PointerOptions.GetCentre(CameraMode.Build);
+			PointerOptions.SetCentre(CameraMode.Editor, other);
+			int? written = PointerOptions.StoredCentre(CameraMode.Editor);
+			CentreSetting read = PointerOptions.GetCentre(CameraMode.Editor);
 			bool normalSame = PointerOptions.GetCentre(CameraMode.Normal) == normalBefore;
-			PointerOptions.SetCentre(CameraMode.Build, old);
-			SelfTest.Check("cam.modes.setting-saved-per-mode", written == (int)other && read == other && normalSame && PointerOptions.GetCentre(CameraMode.Build) == old, "stored before=" + (stored?.ToString() ?? "-") + " written=" + (written?.ToString() ?? "-") + " read=" + read + " back=" + PointerOptions.GetCentre(CameraMode.Build) + " normal unchanged=" + normalSame);
+			PointerOptions.SetCentre(CameraMode.Editor, old);
+			SelfTest.Check("cam.modes.setting-saved-per-mode", written == (int)other && read == other && normalSame && PointerOptions.GetCentre(CameraMode.Editor) == old, "stored before=" + (stored?.ToString() ?? "-") + " written=" + (written?.ToString() ?? "-") + " read=" + read + " back=" + PointerOptions.GetCentre(CameraMode.Editor) + " normal unchanged=" + normalSame);
+			// Build-8 file with build mode on Player: read as Map at once, rewritten as Map by the migration
+			// (which runs at registration); writing Player now stores Map.
+			int? buildBefore = PointerOptions.StoredCentre(CameraMode.Build);
+			bool wrote = PointerOptions.WriteStoredCentre(CameraMode.Build, (int)CentreSetting.Player);
+			int? raw = PointerOptions.StoredCentre(CameraMode.Build);
+			CentreSetting readOld = PointerOptions.GetCentre(CameraMode.Build);
+			int? migratedFrom = PointerOptions.MigrateBuildCentre();
+			int? after = PointerOptions.StoredCentre(CameraMode.Build);
+			PointerOptions.SetCentre(CameraMode.Build, CentreSetting.Player);
+			int? afterSet = PointerOptions.StoredCentre(CameraMode.Build);
+			SelfTest.Check("cam.modes.build-setting-migrated", wrote && raw == (int)CentreSetting.Player && readOld == CentreSetting.Map && migratedFrom == (int)CentreSetting.Player && after == (int)CentreSetting.Map && afterSet == (int)CentreSetting.Map && PointerOptions.GetCentre(CameraMode.Build) == CentreSetting.Map, "stored at start=" + (buildBefore?.ToString() ?? "-") + " (migrations at load=" + PointerOptions.BuildCentreMigrations + ") raw=" + (raw?.ToString() ?? "-") + " read=" + readOld + " migrated from=" + (migratedFrom?.ToString() ?? "-") + " after=" + (after?.ToString() ?? "-") + " after writing Player=" + (afterSet?.ToString() ?? "-"));
 		}
 		finally
 		{
@@ -111,27 +127,33 @@ internal static partial class CraneSelfTest
 			CraneHost.RequestToggle(id);
 			yield return WaitCrane(id, crane: false, 3f);
 		}
-		// Normal play player-centred, build mode on the map, editor on the player.
+		// Normal play player-centred, build mode with a stale build-8 value (Player: must read as Map),
+		// editor on the player.
 		PointerOptions.SetCentre(CameraMode.Normal, CentreSetting.Player);
-		PointerOptions.SetCentre(CameraMode.Build, CentreSetting.Map);
+		if (PointerOptions.TestCentre != null)
+		{
+			PointerOptions.TestCentre[CameraMode.Build] = CentreSetting.Player;
+		}
 		PointerOptions.SetCentre(CameraMode.Editor, CentreSetting.Player);
 		yield return Wait(2.5f);
 		LocalPlayer(out view, out id);
 		float off = ScreenCentreOffset(LocalPlayers.Position(view));
 		SelfTest.Check("cam.modes.normal-player-centred", cam.ActiveMode == CameraMode.Normal && cam.ActiveCentred && off < CentreTolerance, CamState(cam) + " centre-to-chef=" + off.ToString("0.00"));
-		// Tab: build mode applies build mode's own setting (map); normal's stays.
+		// Tab: build mode is building-centred (pan starts at the building view, not at the chef); normal's setting stays.
 		yield return Keys(0f, Key.Tab);
 		yield return WaitCrane(id, crane: true, 3f);
 		yield return Wait(1f);
-		SelfTest.Check("cam.modes.build-uses-build-setting", cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred && cam.CranePanning && SettingsAre(CentreSetting.Player, CentreSetting.Map, CentreSetting.Player), CamState(cam));
-		// X in build mode changes build mode only.
+		float buildOff = ScreenCentreOffset(cam.CraneFocus);
+		SelfTest.Check("cam.modes.build-always-building-centred", cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred && !cam.Centred(CameraMode.Build) && cam.CranePanning && cam.CranePan.sqrMagnitude < 0.01f && buildOff < CentreTolerance && SettingsAre(CentreSetting.Player, CentreSetting.Map, CentreSetting.Player), CamState(cam) + " pan=" + cam.CranePan.ToString("F2") + " centre-to-building-focus=" + buildOff.ToString("0.00"));
+		// X in build mode does nothing: no toggle, no toast, no setting changed, still building-centred.
 		int x0 = cam.XToggles;
+		Vector3 focusX = cam.CraneFocus;
 		yield return Keys(0f, Key.X);
-		yield return Wait(0.3f);
-		SelfTest.Check("cam.modes.x-in-build-changes-build-only", cam.XToggles == x0 + 1 && SettingsAre(CentreSetting.Player, CentreSetting.Player, CentreSetting.Player) && cam.ActiveCentred, CamState(cam));
-		// Player-centred build mode: a crane at the edge of the screen pulls the view along.
-		// Zoomed in for these two checks: the view follows only while the lot reaches past the screen edge,
-		// after the day-end phase's days the whole lot fit on a 1280x720 screen at zoom 1 (frames=0).
+		yield return Wait(0.6f);
+		SelfTest.Check("cam.modes.x-in-build-does-nothing", cam.XToggles == x0 && SettingsAre(CentreSetting.Player, CentreSetting.Map, CentreSetting.Player) && !cam.ActiveCentred && cam.ActiveMode == CameraMode.Build && FlatDistance(cam.CraneFocus, focusX) < 0.05f, CamState(cam) + " moved=" + FlatDistance(cam.CraneFocus, focusX).ToString("0.00"));
+		// The crane / mouse at the screen edge does not scroll the map (no edge scrolling any more).
+		// Zoomed in, so the lot reaches past the screen edge (after the day-end phase's days the whole lot
+		// fit on a 1280x720 screen at zoom 1, where an edge band would have nothing to scroll to).
 		cam.SetZoomTarget(0.5f);
 		yield return Wait(1.5f);
 		Camera main = Camera.main;
@@ -139,33 +161,42 @@ internal static partial class CraneSelfTest
 		right.y = 0f;
 		right.Normalize();
 		Vector3 focus0 = cam.CraneFocus;
-		int follow0 = cam.CraneFollowFrames;
 		yield return MouseAt(new Vector2(Screen.width * 0.97f, Screen.height * 0.5f));
 		yield return Wait(1.5f);
-		float followed = Vector3.Dot(cam.CraneFocus - focus0, right);
-		SelfTest.Check("cam.modes.build-player-centred-follows-crane", cam.CraneFollowFrames > follow0 && followed > 0.5f, "moved right=" + followed.ToString("0.00") + " frames=" + (cam.CraneFollowFrames - follow0));
-		yield return SelfTest.Shot("36-build-mode-player-centred");
-		// Pointer in a normal working position (well off the middle, not at the edge): the view stays put.
-		yield return MouseAt(new Vector2(Screen.width * 0.78f, Screen.height * 0.2f));
-		yield return Wait(0.8f);
-		int follow2 = cam.CraneFollowFrames;
-		Vector3 focus2 = cam.CraneFocus;
-		yield return Wait(1.2f);
-		SelfTest.Check("cam.modes.build-player-centred-stops-off-edge", cam.CraneFollowFrames == follow2 && FlatDistance(cam.CraneFocus, focus2) < 0.05f, "pointer at 78% / 20%: frames=" + (cam.CraneFollowFrames - follow2) + " moved=" + FlatDistance(cam.CraneFocus, focus2).ToString("0.00"));
+		SelfTest.Check("cam.modes.build-pointer-at-edge-does-not-scroll", FlatDistance(cam.CraneFocus, focus0) < 0.05f && !cam.ActiveCentred, "pointer at 97% / 50%: moved=" + FlatDistance(cam.CraneFocus, focus0).ToString("0.00"));
+		yield return SelfTest.Shot("36-build-mode-building-centred");
 		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
-		yield return Wait(0.8f);
+		yield return Wait(0.5f);
+		// WASD pans the map (D = screen right), the view stays building-centred (focus = building view + pan).
+		Vector3 focus1 = cam.CraneFocus;
+		yield return Keys(0.5f, Key.D);
+		yield return Wait(0.5f);
+		float panned = Vector3.Dot(cam.CraneFocus - focus1, right);
+		SelfTest.Check("cam.modes.build-wasd-pans", panned > 0.3f && cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred && cam.CranePanning, "D moved right=" + panned.ToString("0.00") + " " + CamState(cam));
+		yield return Keys(0.5f, Key.A);
+		yield return Wait(0.3f);
+		// Gamepad build mode (no WASD pan, no mouse): the right stick pans the map. Emulated: the own
+		// crane counts as not mouse-driven (the gamepad / speedrun-mode path) and the stick is injected.
+		CraneClient.TestNotMouse = true;
+		yield return Wait(0.3f);
+		bool padPath = !CraneClient.CameraPanActive && CraneClient.OwnCrane && cam.CranePanning && cam.ActiveMode == CameraMode.Build && !cam.ActiveCentred;
+		Vector3 focus2 = cam.CraneFocus;
+		EditInput.TestStick = new Vector2(0.1f, 0.1f);
+		yield return Wait(0.4f);
+		float deadMoved = FlatDistance(cam.CraneFocus, focus2);
+		EditInput.TestStick = new Vector2(1f, 0f);
+		yield return Wait(0.5f);
+		EditInput.TestStick = null;
+		yield return Wait(0.3f);
+		float padPanned = Vector3.Dot(cam.CraneFocus - focus2, right);
+		SelfTest.Check("cam.modes.build-gamepad-stick-pans", padPath && deadMoved < 0.02f && padPanned > 0.3f && cam.CranePanning && !cam.ActiveCentred && cam.ActiveMode == CameraMode.Build, "not-mouse path=" + padPath + " dead-zone moved=" + deadMoved.ToString("0.00") + " stick right moved=" + padPanned.ToString("0.00") + " " + CamState(cam));
+		EditInput.TestStick = new Vector2(-1f, 0f);
+		yield return Wait(0.5f);
+		EditInput.TestStick = null;
+		CraneClient.TestNotMouse = false;
+		yield return Wait(0.3f);
 		cam.SetZoomTarget(1f);
 		yield return Wait(1.5f);
-		// X again: build mode back on the map, the view no longer follows.
-		yield return Keys(0f, Key.X);
-		yield return Wait(0.3f);
-		int follow1 = cam.CraneFollowFrames;
-		Vector3 focus1 = cam.CraneFocus;
-		yield return MouseAt(new Vector2(Screen.width * 0.97f, Screen.height * 0.5f));
-		yield return Wait(1f);
-		SelfTest.Check("cam.modes.build-map-does-not-follow", SettingsAre(CentreSetting.Player, CentreSetting.Map, CentreSetting.Player) && cam.CraneFollowFrames == follow1 && FlatDistance(cam.CraneFocus, focus1) < 0.05f, CamState(cam) + " frames=" + (cam.CraneFollowFrames - follow1));
-		yield return MouseAt(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
-		yield return Wait(0.8f);
 		// F8 over build mode: the editor's own setting (player): top-down view over the crane.
 		EditMode.RequestEnter();
 		yield return Wait(2f);

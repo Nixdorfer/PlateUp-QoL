@@ -165,6 +165,42 @@ public static class EditInput
 
 	public static bool Ctrl => KeyHeld(KeyCode.LeftControl) || KeyHeld(KeyCode.RightControl);
 
+	/// <summary>Self-test: replaces the gamepad right stick reading (null = real gamepads).</summary>
+	public static Vector2? TestStick;
+
+	/// <summary>
+	/// Gamepad right stick as a build-mode pan direction (largest tilt of all connected gamepads; vanilla
+	/// binds nothing to it), after the dead zone (<see cref="Crane.CraneMath.StickAxis"/>).
+	/// </summary>
+	public static Vector2 StickPanAxis()
+	{
+		Vector2 raw = Vector2.zero;
+		if (TestStick.HasValue)
+		{
+			raw = TestStick.Value;
+		}
+		else
+		{
+			try
+			{
+				foreach (Gamepad pad in Gamepad.all)
+				{
+					Vector2 v = pad.rightStick.ReadValue();
+					if (v.sqrMagnitude > raw.sqrMagnitude)
+					{
+						raw = v;
+					}
+				}
+			}
+			catch (Exception)
+			{
+				return Vector2.zero;
+			}
+		}
+		(float x, float y) = Crane.CraneMath.StickAxis(raw.x, raw.y);
+		return new Vector2(x, y);
+	}
+
 	/// <summary>WASD / arrow keys as a camera pan direction (x = right, y = up on screen), unit length or zero.</summary>
 	public static Vector2 PanAxis()
 	{

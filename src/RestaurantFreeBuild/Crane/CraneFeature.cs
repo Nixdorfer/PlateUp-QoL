@@ -480,6 +480,9 @@ public static class CraneFeature
 	/// <summary>Frames the current day start has been held (players leaving build mode).</summary>
 	public static int DayStartHeld { get; private set; }
 
+	/// <summary>When the current day start began holding (players taken out of build mode).</summary>
+	private static float DayHoldSince;
+
 	/// <summary>Players taken out of build mode right before a day start (self-test).</summary>
 	public static int LeftAtDayStart;
 
@@ -526,9 +529,14 @@ public static class CraneFeature
 			bool would = WouldStartDay();
 			int cranes = would ? DayCranes.CalculateEntityCount() : 0;
 			int views = would ? CraneViews() : 0;
-			switch (CraneMath.DayStart(would, cranes, views, DayStartHeld))
+			bool cameraMoving = would && DayStartHeld > 0 && Time.unscaledTime - DayHoldSince < CraneMath.DayStartCameraHold && PointerCamera.SettlingFromBuildMode;
+			switch (CraneMath.DayStart(would, cranes, views, DayStartHeld, cameraMoving))
 			{
 			case CraneMath.DayStartStep.LeaveBuildMode:
+				if (DayStartHeld == 0)
+				{
+					DayHoldSince = Time.unscaledTime;
+				}
 				using (NativeArray<Entity> entities = DayCranes.ToEntityArray(Allocator.Temp))
 				{
 					foreach (Entity e in entities)
@@ -951,42 +959,43 @@ public static class CraneClient
 	/// Marked in the last few frames, or still the same crane view while the game is paused: vanilla
 	/// PlayerView.Update skips UpdateMovement (the only place cranes are marked) while paused, so
 	/// without this build mode would look like normal play behind the pause menu (camera centring of
-	/// the wrong mode, WASD pan reset).
+	/// the wrong mode, WASD pan reset). A crane view that is already gone (vanilla swapped it for the
+	/// chef view) ends it at once (<see cref="CraneMath.CraneAlive"/>): leaving build mode used to wait
+	/// out the grace frames, ~40 ms of the 100 ms camera change.
 	/// </summary>
 	private static bool Alive(int playerId, int frame)
 	{
-		if (Time.frameCount - frame <= 5)
+		bool hasView = CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp);
+		bool live = hasView && comp != null && comp.isActiveAndEnabled;
+		int since = Time.frameCount - frame;
+		bool paused = false;
+		if (live && since > CraneMath.CraneGraceFrames)
 		{
-			return true;
-		}
-		if (!CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp) || comp == null || !comp.isActiveAndEnabled)
-		{
-			return false;
-		}
-		if (!PausedRefTried)
-		{
-			PausedRefTried = true;
+			if (!PausedRefTried)
+			{
+				PausedRefTried = true;
+				try
+				{
+					PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+				}
+				catch (Exception ex)
+				{
+					Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
+				}
+			}
 			try
 			{
-				PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+				paused = PausedRef != null && PausedRef(comp);
 			}
-			catch (Exception ex)
+			catch
 			{
-				Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
 			}
-		}
-		try
-		{
-			if (PausedRef != null && PausedRef(comp))
+			if (paused)
 			{
 				PauseHolds++;
-				return true;
 			}
 		}
-		catch
-		{
-		}
-		return false;
+		return CraneMath.CraneAlive(since, hasView, live, paused);
 	}
 
 	/// <summary>The own player was updated as a crane in the last few frames (or is a crane in a paused game).</summary>
@@ -1014,8 +1023,11 @@ public static class CraneClient
 	/// <summary>Keyboard + mouse crane: the mouse drives it and WASD pans the camera (vanilla mouse targeting is off in speedrun mode).</summary>
 	public static bool MouseDrives(int playerId)
 	{
-		return LocalPointer.IsKeyboard(playerId) && !SpeedrunMode;
+		return LocalPointer.IsKeyboard(playerId) && !SpeedrunMode && !TestNotMouse;
 	}
+
+	/// <summary>Self-test: own keyboard cranes count as not mouse-driven (the gamepad / speedrun-mode path).</summary>
+	public static bool TestNotMouse;
 
 	/// <summary>The camera pans with WASD: an own keyboard player is a crane and the layout editor is closed.</summary>
 	public static bool CameraPanActive => !EditMode.IsActive && OwnMouseCrane;
@@ -1104,7 +1116,37 @@ public static class CraneClient
 		}
 		if (tab && CanToggle())
 		{
+			LeavePressAt = Time.unscaledTime;
+			LeaveAllCranes = true;
+			foreach (KeyValuePair<int, int> kv in CraneFrames)
+			{
+				if (Alive(kv.Key, kv.Value) && !ids.Contains(kv.Key))
+				{
+					LeaveAllCranes = false;
+				}
+			}
 			RequestToggle(ids);
+		}
+	}
+
+	private static float LeavePressAt = -100f;
+
+	private static bool LeaveAllCranes;
+
+	/// <summary>
+	/// A local Tab out of build mode is on its way to the host (<see cref="CraneMath.LeavePredicted"/>):
+	/// the camera already goes to the chef. Ends as soon as no own crane is left (or after the window).
+	/// </summary>
+	public static bool LeavingPredicted
+	{
+		get
+		{
+			bool own = OwnCrane;
+			if (!own)
+			{
+				LeavePressAt = -100f;
+			}
+			return CraneMath.LeavePredicted(own, LeaveAllCranes, Time.unscaledTime - LeavePressAt);
 		}
 	}
 

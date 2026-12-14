@@ -101,6 +101,54 @@ public static class CraneMath
 		return (fx - baseX, fz - baseZ);
 	}
 
+	/// <summary>Right-stick dead zone for the build-mode pan (radial, of the full stick range).</summary>
+	public const float StickDeadZone = 0.2f;
+
+	/// <summary>
+	/// Gamepad right stick as a build-mode pan axis (x = right, y = up on screen): zero inside the
+	/// radial dead zone, then rising from 0 to 1 at full tilt, never longer than 1.
+	/// </summary>
+	public static (float x, float y) StickAxis(float x, float y)
+	{
+		float m = (float)Math.Sqrt(x * x + y * y);
+		if (m <= StickDeadZone || float.IsNaN(m))
+		{
+			return (0f, 0f);
+		}
+		float k = Math.Min(1f, (m - StickDeadZone) / (1f - StickDeadZone)) / m;
+		return (x * k, y * k);
+	}
+
+	/// <summary>
+	/// Keyboard WASD pan (mouse-driven own crane only) plus the right stick (any gamepad: vanilla gives it
+	/// no other use), never longer than 1.
+	/// </summary>
+	public static (float x, float y) PanInput(float keysX, float keysY, bool keys, float stickX, float stickY)
+	{
+		float x = (keys ? keysX : 0f) + stickX;
+		float y = (keys ? keysY : 0f) + stickY;
+		float m = (float)Math.Sqrt(x * x + y * y);
+		return (m > 1f) ? (x / m, y / m) : (x, y);
+	}
+
+	/// <summary>
+	/// Whether an own player still counts as a crane: marked in the last <see cref="CraneGraceFrames"/>
+	/// frames, or its crane view is still there and paused. A crane view that is gone (destroyed or
+	/// disabled: vanilla swapped it for the chef view) ends build mode at once, so leaving build mode
+	/// does not wait out the grace frames.
+	/// </summary>
+	public static bool CraneAlive(int framesSinceMark, bool hasView, bool viewLive, bool paused)
+	{
+		if (hasView && !viewLive)
+		{
+			return false;
+		}
+		return framesSinceMark <= CraneGraceFrames || (hasView && paused);
+	}
+
+	/// <summary>Frames a crane mark stays valid without a new crane movement update.</summary>
+	public const int CraneGraceFrames = 5;
+
 	/// <summary>
 	/// Gamepad hold (vanilla <c>ActivateCraneModeViaPing</c>): the player completed the hold but vanilla
 	/// left them out of build mode (no HQ upgrade <c>CUpgradeAdvancedBuildMode</c>): enter it anyway,
@@ -116,7 +164,7 @@ public static class CraneMath
 	{
 		/// <summary>Not in build mode: pan zero.</summary>
 		Reset,
-		/// <summary>Entering build mode: the pan starts at the current view.</summary>
+		/// <summary>Entering build mode: the pan starts at zero (building-centred view).</summary>
 		Start,
 		/// <summary>Build mode goes on (or comes back after the F8 editor): keep the pan.</summary>
 		Keep,
@@ -164,8 +212,11 @@ public static class CraneMath
 	/// ready is taken back). The frame the day would really start, players still in build mode are
 	/// switched to the chef first and the start waits until their views are chefs again; only then
 	/// vanilla starts the day (and saves). <paramref name="held"/> = frames already held for this start.
+	/// <paramref name="cameraMoving"/>: the host's own camera is still on its way from build mode to the
+	/// chef (bounded by the caller in time): the start, whose save is a long frame, waits for it too, so
+	/// the 100 ms change is not frozen by that frame. Only for a start that took players out of build mode.
 	/// </summary>
-	public static DayStartStep DayStart(bool wouldStart, int cranes, int craneViews, int held)
+	public static DayStartStep DayStart(bool wouldStart, int cranes, int craneViews, int held, bool cameraMoving = false)
 	{
 		if (!wouldStart || held >= MaxDayStartHold)
 		{
@@ -175,8 +226,28 @@ public static class CraneMath
 		{
 			return DayStartStep.LeaveBuildMode;
 		}
-		return craneViews > 0 ? DayStartStep.WaitViews : DayStartStep.Start;
+		if (craneViews > 0)
+		{
+			return DayStartStep.WaitViews;
+		}
+		return (held > 0 && cameraMoving) ? DayStartStep.WaitViews : DayStartStep.Start;
 	}
+
+	/// <summary>How long a local Tab out of build mode counts as "left" for the camera before the host confirms it (seconds).</summary>
+	public const float LeavePredictSeconds = 0.5f;
+
+	/// <summary>
+	/// The camera treats build mode as left right at the local Tab press (the host's toggle and the view
+	/// swap take another 30-90 ms): only when the press toggles every own crane, while an own crane is
+	/// still shown, for at most <see cref="LeavePredictSeconds"/> (a refused toggle goes back to build mode).
+	/// </summary>
+	public static bool LeavePredicted(bool ownCrane, bool everyCraneToggled, float sincePress)
+	{
+		return ownCrane && everyCraneToggled && sincePress >= 0f && sincePress < LeavePredictSeconds;
+	}
+
+	/// <summary>Longest wait of a day start for the host's camera change out of build mode (seconds).</summary>
+	public const float DayStartCameraHold = 0.35f;
 
 	/// <summary>Pure checks of this file; returns the names of failed checks (offline tests and the in-game self-test).</summary>
 	public static List<string> SelfCheck()
@@ -254,7 +325,31 @@ public static class CraneMath
 		Check("day start: build mode left first", DayStart(true, 1, 1, 0) == DayStartStep.LeaveBuildMode);
 		Check("day start: waits for the chef views", DayStart(true, 0, 1, 1) == DayStartStep.WaitViews);
 		Check("day start: starts once everyone is a chef", DayStart(true, 0, 0, 2) == DayStartStep.Start);
-		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start);
+		Check("day start: never held forever", DayStart(true, 1, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 1, MaxDayStartHold) == DayStartStep.Start && DayStart(true, 0, 0, MaxDayStartHold, true) == DayStartStep.Start);
+		Check("day start: waits for the host camera after leaving build mode", DayStart(true, 0, 0, 2, true) == DayStartStep.WaitViews && DayStart(true, 0, 0, 2, false) == DayStartStep.Start);
+		Check("leave predicted: Tab toggling every own crane", LeavePredicted(true, true, 0f) && LeavePredicted(true, true, LeavePredictSeconds - 0.01f));
+		Check("leave predicted: not after the window / without a crane / with a crane left out", !LeavePredicted(true, true, LeavePredictSeconds) && !LeavePredicted(false, true, 0f) && !LeavePredicted(true, false, 0f) && !LeavePredicted(true, true, -1f));
+		Check("day start: no camera wait without players taken out of build mode", DayStart(true, 0, 0, 0, true) == DayStartStep.Start);
+		(float sx, float sy) = StickAxis(0.15f, 0.1f);
+		Check("stick: dead zone", sx == 0f && sy == 0f);
+		(sx, sy) = StickAxis(1f, 0f);
+		Check("stick: full tilt = 1", Math.Abs(sx - 1f) < 1e-4f && Math.Abs(sy) < 1e-6f);
+		(sx, sy) = StickAxis(0f, -0.6f);
+		Check("stick: half way after the dead zone", Math.Abs(sx) < 1e-6f && Math.Abs(sy + 0.5f) < 1e-4f);
+		(sx, sy) = StickAxis(0.9f, 0.9f);
+		Check("stick: diagonal never longer than 1", Math.Abs(Math.Sqrt(sx * sx + sy * sy) - 1f) < 1e-4f);
+		(sx, sy) = PanInput(1f, 0f, false, 0f, 0f);
+		Check("pan input: keys ignored for a crane not driven by the mouse", sx == 0f && sy == 0f);
+		(sx, sy) = PanInput(1f, 0f, true, 0f, 0f);
+		Check("pan input: keys for the mouse crane", sx == 1f && sy == 0f);
+		(sx, sy) = PanInput(0f, 0f, false, -0.5f, 0.25f);
+		Check("pan input: stick for any crane", sx == -0.5f && sy == 0.25f);
+		(sx, sy) = PanInput(1f, 0f, true, 1f, 0f);
+		Check("pan input: keys + stick clamped to 1", Math.Abs(sx - 1f) < 1e-4f && sy == 0f);
+		Check("crane alive: marked this frame", CraneAlive(0, true, true, false) && CraneAlive(CraneGraceFrames, false, false, false));
+		Check("crane alive: view swapped for the chef ends it at once", !CraneAlive(0, true, false, false) && !CraneAlive(1, true, false, true));
+		Check("crane alive: grace frames then over", !CraneAlive(CraneGraceFrames + 1, true, true, false) && !CraneAlive(CraneGraceFrames + 1, false, false, true));
+		Check("crane alive: paused crane view stays", CraneAlive(500, true, true, true));
 		return fails;
 	}
 }

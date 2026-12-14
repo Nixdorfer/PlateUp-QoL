@@ -77,9 +77,10 @@ public sealed class PointerCamera : MonoBehaviour
 	public Vector3 EditPan;
 
 	/// <summary>
-	/// True while an own keyboard player is in build mode (vanilla crane) and the editor is closed:
-	/// WASD pans the gameplay camera (<see cref="CranePan"/>), the wheel still zooms. With build mode
-	/// player-centred the view also follows the crane once it leaves the middle of the screen.
+	/// True while an own player is in build mode (vanilla crane) and the editor is closed: WASD (own
+	/// keyboard + mouse crane) and the gamepad right stick pan the gameplay camera (<see cref="CranePan"/>),
+	/// the wheel still zooms. Build mode is always building-centred: the view never follows the crane or
+	/// the chef (no edge scrolling).
 	/// </summary>
 	public bool CranePanning { get; private set; }
 
@@ -138,6 +139,23 @@ public sealed class PointerCamera : MonoBehaviour
 
 	public static PointerCamera Instance;
 
+	/// <summary>
+	/// The own build-mode view is not swapped for the chef yet, or the camera's change to the chef is
+	/// still running (the host's day start waits for it, bounded: <see cref="Crane.CraneMath.DayStartCameraHold"/>).
+	/// </summary>
+	public static bool SettlingFromBuildMode
+	{
+		get
+		{
+			PointerCamera cam = Instance;
+			if (cam == null || !cam.isActiveAndEnabled)
+			{
+				return false;
+			}
+			return OwnCraneActive() || (cam.FocusQuick.Active && cam.FocusTrack);
+		}
+	}
+
 	public float ZoomTarget = 1f;
 
 	public float Zoom = 1f;
@@ -147,9 +165,6 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>Accepted X presses (self-test).</summary>
 	public int XToggles { get; private set; }
-
-	/// <summary>Frames the build-mode view moved to follow a player-centred crane (self-test).</summary>
-	public int CraneFollowFrames { get; private set; }
 
 	private bool EditCentrePending;
 
@@ -197,6 +212,13 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>Shown focus minus follow point when the running change started (scaled down by the ease).</summary>
 	private Vector3 FocusOffset;
+
+	/// <summary>
+	/// The running quick change goes to the chef after a view swap / leaving build mode: its end point is
+	/// the live chef, not the smoothed follow point (the new chef view can still be nudged ~0.3 m by the
+	/// physics in its first frames; following that with the slow smoothing made the change end late).
+	/// </summary>
+	private bool FocusTrack;
 
 	private readonly QuickTween FocusQuick = new QuickTween();
 
@@ -500,11 +522,12 @@ public sealed class PointerCamera : MonoBehaviour
 
 	/// <summary>
 	/// Switches the centring of one mode between map and player (stored, so it survives mode changes,
-	/// day changes and restarts) and shows a short toast. No-op while the X option is off.
+	/// day changes and restarts) and shows a short toast. No-op while the X option is off, and in build
+	/// mode (always building-centred: nothing to switch, no toast).
 	/// </summary>
 	public bool ToggleCentred(CameraMode mode)
 	{
-		if (!PointerOptions.CentredCameraFeature)
+		if (!PointerOptions.CentredCameraFeature || !CentreMath.HasChoice(mode))
 		{
 			return false;
 		}
@@ -624,10 +647,12 @@ public sealed class PointerCamera : MonoBehaviour
 		}
 		WasEditing = editing;
 		EditOverride = editing;
-		bool buildMode = OwnCraneActive();
+		// A local Tab out of build mode moves the camera at once, not after the host's toggle + view swap.
+		bool buildMode = OwnCraneActive() && !LeavingPredicted();
 		CameraMode mode = CentreMath.Active(editing, buildMode);
 		ActiveMode = mode;
-		bool crane = !editing && CraneActive();
+		// Any own crane (keyboard + mouse: WASD pans; gamepad / speedrun mode: the right stick pans).
+		bool crane = !editing && buildMode;
 		CranePanning = crane;
 		bool uiBlocked = UiBlockers.Any();
 		bool blocked = editing || uiBlocked;
@@ -692,8 +717,8 @@ public sealed class PointerCamera : MonoBehaviour
 		switch (Crane.CraneMath.PanCarry(crane, WasCrane, editing, editing && CraneUnderEditor(), ref CraneCarry))
 		{
 		case Crane.CraneMath.PanStep.Start:
-			// Entering build mode: keep the current view (e.g. player-centred) as the pan start.
-			CranePan = new Vector3(Focus.x - vanillaFocus.x, 0f, Focus.z - vanillaFocus.z);
+			// Entering build mode: building-centred (no pan), also from a player-centred view.
+			CranePan = Vector3.zero;
 			break;
 		case Crane.CraneMath.PanStep.Reset:
 			CranePan = Vector3.zero;
@@ -703,10 +728,6 @@ public sealed class PointerCamera : MonoBehaviour
 		if (crane)
 		{
 			CraneInputTick(dt, rotation, vanillaFocus, t * Zoom);
-			if (Centred(CameraMode.Build))
-			{
-				CraneFollow(dt, rotation, vanillaFocus, t * Zoom, player);
-			}
 		}
 		CraneFocus = vanillaFocus + CranePan;
 		// Gameplay pose under the editor too: the one of the mode the editor returns to.
@@ -840,7 +861,8 @@ public sealed class PointerCamera : MonoBehaviour
 	/// When the target changes kind (X, entering / leaving build mode, the day start leaving build mode)
 	/// or the player position jumps (chef / crane view swap), the view goes from where it is to the
 	/// follow point in <see cref="QuickTween.Seconds"/>, eased out; the follow point keeps following the
-	/// live player meanwhile, so the hand-over at the end is seamless.
+	/// live player meanwhile (after a mode change into the chef: exactly, <see cref="FocusTrack"/>), so the
+	/// hand-over at the end is seamless.
 	/// </summary>
 	private void UpdateFocus(float dt, Vector3 wanted, Vector3 player, int source)
 	{
@@ -861,16 +883,27 @@ public sealed class PointerCamera : MonoBehaviour
 			{
 				FocusOffset = shown - Follow;
 				FocusQuick.Start();
+				FocusTrack = source == 1 && LastXFrame != Time.frameCount;
 				NoteQuick(LastXFrame == Time.frameCount ? "x" : (jump ? "jump" : "mode"), Time.unscaledTime - Mathf.Min(dt, QuickTween.MaxFirstStep));
 			}
 			else
 			{
 				FocusQuick.Stop();
+				FocusTrack = false;
 			}
 		}
 		FocusSource = source;
 		FocusPlayer = player;
-		Follow = Vector3.Lerp(Follow, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		if (FocusTrack && FocusQuick.Active && source == 1)
+		{
+			// Into the chef after a mode change: end exactly on the live chef (see FocusTrack).
+			Follow = wanted;
+		}
+		else
+		{
+			FocusTrack = false;
+			Follow = Vector3.Lerp(Follow, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		}
 		// Shown = follow point + what is left of the offset it started with (eased out to zero).
 		Focus = Follow + FocusOffset * (1f - FocusQuick.Step(dt));
 	}
@@ -1114,59 +1147,28 @@ public sealed class PointerCamera : MonoBehaviour
 	}
 
 	/// <summary>
-	/// Build mode: WASD / arrows move the looked-at point along the screen axes on the floor, speed
-	/// proportional to the camera distance (so it feels the same at any zoom), clamped to the lot.
-	/// The crane itself stays on the mouse (see CraneFeature.CraneMovementPrefix).
+	/// Build mode: WASD / arrows (own keyboard + mouse crane; the crane itself stays on the mouse, see
+	/// CraneFeature.CraneMovementPrefix) and the gamepad right stick (any crane: a gamepad crane has no
+	/// other way to see a lot larger than the screen) move the looked-at point along the screen axes on
+	/// the floor, speed proportional to the camera distance (so it feels the same at any zoom), clamped
+	/// to the lot.
 	/// </summary>
 	private void CraneInputTick(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance)
 	{
-		Vector2 axis = UiBlockers.OtherUiOpen() ? Vector2.zero : EditInput.PanAxis();
+		Vector2 axis = Vector2.zero;
+		if (!UiBlockers.OtherUiOpen())
+		{
+			bool keys = CraneActive();
+			Vector2 k = keys ? EditInput.PanAxis() : Vector2.zero;
+			Vector2 stick = EditInput.StickPanAxis();
+			(float ax, float ay) = Crane.CraneMath.PanInput(k.x, k.y, keys, stick.x, stick.y);
+			axis = new Vector2(ax, ay);
+		}
 		Vector3 right = rotation * Vector3.right;
 		Vector3 up = rotation * Vector3.forward;
 		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
 		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
 		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, CranePan.x, CranePan.z, axis.x, axis.y, right.x, right.z, up.x, up.z, Crane.CraneMath.PanSpeed(distance), dt, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
-		CranePan = new Vector3(x, 0f, z);
-	}
-
-	/// <summary>
-	/// Build mode, player-centred: edge scrolling. Once the crane (for a keyboard player: the mouse)
-	/// is in the outer band of the screen (<see cref="CentreMath.CraneZone"/>), the view follows it,
-	/// faster the closer it is to the edge, at most at the WASD pan speed, clamped to the lot. Measured in
-	/// screen space (viewport of the camera's last pose), so the band is the same at every zoom and pitch.
-	/// </summary>
-	private void CraneFollow(float dt, Quaternion rotation, Vector3 vanillaFocus, float distance, Vector3 crane)
-	{
-		Camera main = Camera.main;
-		if (main == null)
-		{
-			return;
-		}
-		Vector3 forward = rotation * Vector3.forward;
-		Vector3 right = rotation * Vector3.right;
-		right.y = 0f;
-		forward.y = 0f;
-		if (right.sqrMagnitude < 1e-6f || forward.sqrMagnitude < 1e-6f)
-		{
-			return;
-		}
-		right.Normalize();
-		forward.Normalize();
-		Vector3 vp = main.WorldToViewportPoint(new Vector3(crane.x, 0f, crane.z));
-		if (vp.z <= 0f)
-		{
-			return;
-		}
-		(float sx, float sz) = CentreMath.FollowShift(vp.x * 2f - 1f, vp.y * 2f - 1f, Crane.CraneMath.PanSpeed(distance) * dt);
-		if (sx == 0f && sz == 0f)
-		{
-			return;
-		}
-		CraneFollowFrames++;
-		Vector3 pan = CranePan + right * sx + forward * sz;
-		Bounds lot = BuildingInfo.Valid ? BuildingInfo.LotWorldBounds : GameInfo.GetCurrentPlayableBounds();
-		bool bounded = lot.size.x > 0.01f && lot.size.z > 0.01f;
-		(float x, float z) = Crane.CraneMath.Pan(vanillaFocus.x, vanillaFocus.z, pan.x, pan.z, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, bounded ? lot.min.x : 1f, bounded ? lot.max.x : 0f, bounded ? lot.min.z : 1f, bounded ? lot.max.z : 0f);
 		CranePan = new Vector3(x, 0f, z);
 	}
 
@@ -1176,6 +1178,18 @@ public sealed class PointerCamera : MonoBehaviour
 		try
 		{
 			return Crane.CraneClient.OwnCrane;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	private static bool LeavingPredicted()
+	{
+		try
+		{
+			return Crane.CraneClient.LeavingPredicted;
 		}
 		catch
 		{
