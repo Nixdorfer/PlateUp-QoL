@@ -427,7 +427,9 @@ public static class QolSettings
 	{
 		// 2026-12-14: the shared "walls & appliances collide" toggle overlapped with walk through walls and was removed;
 		// someone who had switched building collision off walks through walls now.
-		["builder.collision.building"] = ("builder.pointer.walkThroughWalls", old => old is bool b && !b ? (object)true : null)
+		["builder.collision.building"] = ("builder.pointer.walkThroughWalls", old => old is bool b && !b ? (object)true : null),
+		// 2026-12-14 (batch 3 WP07): the softcore Bool became the game mode choice; on = softcore, off = default (vanilla).
+		["builder.softcore.enabled"] = ("builder.gameMode", old => old is bool b && b ? "softcore" : null)
 	};
 
 	/// <summary>Replaces the local table with a file's "values" object. Known keys are coerced (bad ones dropped), unknown ones kept.</summary>

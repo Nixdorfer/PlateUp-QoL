@@ -117,7 +117,7 @@ internal static class F1LayoutSelfTest
 		List<string> twice = where.Where(kv => kv.Value.Count != (SettingsLayout.KeyMirrors.ContainsKey(kv.Key) ? 2 : 1)).Select(kv => kv.Key + "@" + string.Join("+", kv.Value)).ToList();
 		Check(scene + ".every-setting-exactly-once", missing.Count == 0 && twice.Count == 0 && where.Count == visible.Count, visible.Count + " settings, shown " + where.Count + (missing.Count > 0 ? ", missing " + string.Join(",", missing) : "") + (twice.Count > 0 ? ", more than once " + string.Join(",", twice) : ""));
 		Check(scene + ".placement", Page(where, "builder.pointer.walkThroughWalls") == "character/collision" && Page(where, "builder.itemSwap.enabled") == "character/pointer"
-			&& Page(where, "builder.softcore.enabled") == "gameplay/general" && Page(where, "builder.dayEnd.manual") == "gameplay/general"
+			&& Page(where, "builder.gameMode") == "gameplay/general" && Page(where, "builder.gameMode.longRunPenalty") == "gameplay/general" && Page(where, "builder.dayEnd.manual") == "gameplay/general"
 			&& Page(where, "picker.loadout.originalFurniture") == "gameplay/loadout" && Page(where, "picker.loadout.paidBlueprints") == "gameplay/loadout" && Page(where, "picker.spawn.originalPrice") == "build/picker"
 			&& Page(where, "picker.nightShop.mode") == "gameplay/nightShop" && Page(where, "general.module.picker") == "system/modules" && Page(where, "builder.buildMode.autoEnter") == "build/buildMode"
 			&& !where.ContainsKey("builder.collision.building"), "walk=" + Page(where, "builder.pointer.walkThroughWalls") + " swap=" + Page(where, "builder.itemSwap.enabled") + " originalFurniture=" + Page(where, "picker.loadout.originalFurniture"));

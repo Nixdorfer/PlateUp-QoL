@@ -16,7 +16,6 @@
     <Compile Include="..\..\..\src\Modules\Builder\Collision\CollisionSession.cs" Link="CollisionSession.cs" />
     <Compile Include="..\..\..\src\Modules\Builder\Collision\CollisionTests.cs" Link="CollisionTests.cs" />
     <Compile Include="..\..\..\src\Modules\Builder\Crane\CraneMath.cs" Link="CraneMath.cs" />
-    <Compile Include="..\..\..\src\Modules\Builder\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
     <Compile Include="..\..\..\src\Modules\Builder\Options\OptionLayout.cs" Link="OptionLayout.cs" />
     <Compile Include="..\..\..\src\Modules\Builder\DayEnd\DayEndRules.cs" Link="DayEndRules.cs" />
     <Compile Include="..\..\..\src\Modules\Builder\DragButtons.cs" Link="DragButtons.cs" />
