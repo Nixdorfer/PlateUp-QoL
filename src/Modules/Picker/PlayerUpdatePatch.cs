@@ -40,6 +40,13 @@ internal class PlayerUpdatePatch
 		return _isMyPlayer != null && _isMyPlayer(view);
 	}
 
+	/// <summary>Deleter key pressed this frame and not typed into a focused text field.</summary>
+	private static bool DeleterKey(global::PlateUpQoL.Core.Input.QolAction action)
+	{
+		KeyCode code = global::PlateUpQoL.Core.Input.QolKeys.CodeOf(action);
+		return code != KeyCode.None && global::PlateUpQoL.Core.Input.QolKeys.KeyDown(code) && !global::PlateUpQoL.Core.Input.QolKeys.TextBlocks(code);
+	}
+
 	[HarmonyPrefix]
 	public static void Prefix(PlayerView __instance)
 	{
@@ -61,11 +68,13 @@ internal class PlayerUpdatePatch
 		{
 			NativeMenu.Build();
 		}
-		if (InputBlocker.IsBlocking)
+		// QoL windows too (F1 settings, F5 desks): Home / Delete typed into their text fields or pressed while they
+		// are open must never move the trash zone or clear it.
+		if (InputBlocker.IsBlocking || global::PlateUpQoL.Core.UI.QolInputBlocker.IsBlocking)
 		{
 			return;
 		}
-		if (global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.DeleterZone)))
+		if (DeleterKey(global::PlateUpQoL.Core.Input.QolAction.DeleterZone))
 		{
 			if (!NativeMenu.IsDeleterEnabled)
 			{
@@ -76,13 +85,13 @@ internal class PlayerUpdatePatch
 				TrashZone.SetAtPosition(__instance.transform.position);
 			}
 		}
-		if (!global::PlateUpQoL.Core.Input.QolKeys.KeyDown(global::PlateUpQoL.Core.Input.QolKeys.CodeOf(global::PlateUpQoL.Core.Input.QolAction.DeleterDelete)))
+		if (!DeleterKey(global::PlateUpQoL.Core.Input.QolAction.DeleterDelete))
 		{
 			return;
 		}
 		if (!NativeMenu.IsDeleterEnabled)
 		{
-			Debug.Log("[Dory's Appliance Picker] Appliance Deleter is off — enable it in the pause menu under Dev Options first.");
+			Debug.Log("[Dory's Appliance Picker] Appliance Deleter is off: enable it in F1 → Appliances → Deleter.");
 		}
 		else if (!TrashZone.IsSet)
 		{

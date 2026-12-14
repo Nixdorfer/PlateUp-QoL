@@ -12,8 +12,8 @@ namespace PlateUpQoL.Core.Input;
 /// <summary>
 /// QoL hotkeys (merge-plan §3.2): the binding of each <see cref="QolAction"/> comes from its
 /// general.hotkeys.* setting (KeyCode name, hot), read with the old Input API AND the new InputSystem
-/// (self-tests inject keys with QueueStateEvent, which the old API never sees: HOWTO §13). Every check
-/// is false while a text field has focus. Note: inside PlateUpQoL.Core.* "Input" is this namespace, so
+/// (self-tests inject keys with QueueStateEvent, which the old API never sees: HOWTO §13). While a text
+/// field has focus every check is false except for the function keys F1-F15 (they type nothing: TextBlocks). Note: inside PlateUpQoL.Core.* "Input" is this namespace, so
 /// Unity's class is always written UnityEngine.Input.
 /// </summary>
 public static class QolKeys
@@ -29,18 +29,24 @@ public static class QolKeys
 
 	public static string NameOf(QolAction action) => CodeOf(action).ToString();
 
-	/// <summary>Pressed this frame (and no text field focused).</summary>
+	/// <summary>Pressed this frame (and no text field focused, unless it is a function key).</summary>
 	public static bool Down(QolAction action)
 	{
 		KeyCode code = CodeOf(action);
-		return code != KeyCode.None && !TextFieldFocused() && KeyDown(code);
+		return code != KeyCode.None && KeyDown(code) && !TextBlocks(code);
 	}
 
 	public static bool Held(QolAction action)
 	{
 		KeyCode code = CodeOf(action);
-		return code != KeyCode.None && !TextFieldFocused() && KeyHeld(code);
+		return code != KeyCode.None && KeyHeld(code) && !TextBlocks(code);
 	}
+
+	/// <summary>F1..F15 type nothing into a text field, so a focused field never blocks them (F1 over the F6 picker's search box).</summary>
+	public static bool IsFunctionKey(KeyCode code) => code >= KeyCode.F1 && code <= KeyCode.F15;
+
+	/// <summary>A focused text field takes <paramref name="code"/> as typing (every key except the function keys).</summary>
+	public static bool TextBlocks(KeyCode code) => !IsFunctionKey(code) && TextFieldFocused();
 
 	/// <summary>Rebinds <paramref name="action"/> (refused when reserved or used by another action).</summary>
 	public static BindResult Bind(QolAction action, KeyCode code, out QolAction conflict)
