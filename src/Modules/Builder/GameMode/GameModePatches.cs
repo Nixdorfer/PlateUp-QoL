@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Kitchen;
+using PlateUpQoL.Builder.Options;
 using PlateUpQoL.Core;
 using PlateUpQoL.Core.Settings.Registry;
 using TMPro;
@@ -105,6 +106,9 @@ public static class GameModeRuntime
 	{
 		try
 		{
+			// Options are built on the first frame, after every mod (PreferenceSystem included) has activated (idempotent; LocalPointer
+			// also calls it, but only exists when the pointer feature initialised: day-end, item swap, collision and camera options need it anyway).
+			PointerOptions.Register();
 			RetryPopupText.Update(GameModeRules.ModPopupText(GameModeRules.Current));
 		}
 		catch (Exception ex)

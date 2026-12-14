@@ -25,8 +25,9 @@ namespace PlateUpQoL.Builder.GameMode;
 /// 1) vanilla, real early day: a loss offers vanilla's retry (vanilla text); accepting reloads the night.
 /// 2) softcore, day 5: a loss offers the same retry with the mod's text (zh-Hans, glyphs); accepting reloads the night of day 4.
 /// 3) long run, day 5: life events are swallowed, 0 lives are refilled (no game over, no retry), a real group whose patience runs out
-///    leaves and pays ceil(meal × 1.5) (money popup "-N"), <see cref="LongRunPenalty.Charge"/> floors at 0 coins and is 0 for k = 0,
-///    the queue's front group leaves when the queue runs out (only when a queue forms by itself; otherwise INFO skip).
+///    leaves and pays ceil(meal × 1.5) (money popup "-N"), is charged once, a not-ordered group charged on the queue path pays
+///    ceil(members × average main × 1.5), <see cref="LongRunPenalty.Charge"/> floors at 0 coins and is 0 for k = 0,
+///    the queue's front group leaves and is charged when the queue runs out (only when a queue forms by itself; otherwise INFO skip).
 /// 4) switched to vanilla in the middle of that day: a loss is a normal game over (hot switch; ends the run).
 /// </summary>
 public sealed class GameModeSelfTest
@@ -178,6 +179,7 @@ public sealed class GameModeSelfTest
 			}
 			yield return LongRunLifeChecks();
 			yield return LongRunPenaltyChecks();
+			yield return LongRunUnorderedQueueCharge();
 			yield return LongRunApiChecks();
 			yield return LongRunQueueCheck();
 			// 4) hot switch back to vanilla during the same day: a loss on day 5 ends the run.
@@ -263,16 +265,25 @@ public sealed class GameModeSelfTest
 		em.SetComponentData(group, p);
 		SelfTest.Line("INFO long run: group " + group + " patience set to -1 (" + how + ", expected base " + expectedBase + ", penalty " + expectedPenalty + ")");
 		until = Time.realtimeSinceStartup + 5f;
-		while (!(LongRunPenaltySystem.Last.HasValue && LongRunPenaltySystem.Last.Value.Group == group) && Time.realtimeSinceStartup < until)
+		while (!LongRunPenaltySystem.ByGroup.ContainsKey(group) && Time.realtimeSinceStartup < until)
 		{
 			yield return null;
 		}
-		bool charged = LongRunPenaltySystem.Last.HasValue && LongRunPenaltySystem.Last.Value.Group == group;
-		LongRunCharge last = LongRunPenaltySystem.Last ?? default;
+		// Per-group record: another group running out of patience in the same window never hides or changes this one.
+		bool charged = LongRunPenaltySystem.ByGroup.TryGetValue(group, out LongRunCharge last);
+		int money = Get<SMoney>().Amount;
+		int groupCharged = LongRunPenaltySystem.GroupCharged;
+		if (charged)
+		{
+			// Duplicate triggers for the same group (the next frame's system run must ignore them: charged once).
+			LongRunPenaltySystem.Enqueue(group, LeaveReason.Impatient);
+			LongRunPenaltySystem.Enqueue(group, LeaveReason.Queue);
+		}
 		Check("longrun.impatient-group-charged", charged && last.Reason == LeaveReason.Impatient && last.Ordered == ordered && last.Base == expectedBase && last.Penalty == expectedPenalty,
 			"charged=" + charged + " ordered=" + last.Ordered + "/" + ordered + " base=" + last.Base + "/" + expectedBase + " penalty=" + last.Penalty + "/" + expectedPenalty);
-		int money = Get<SMoney>().Amount;
-		Check("longrun.money-reduced", money == startMoney - Math.Min(startMoney, expectedPenalty) && last.Charged == startMoney - money, "money " + startMoney + " -> " + money + " charged=" + last.Charged);
+		// Money: every group charge since the reset is accounted for (others may leave too); this group's own charge is exact.
+		Check("longrun.money-reduced", charged && money == startMoney - groupCharged && last.Charged == Math.Min(last.MoneyBefore, expectedPenalty) && last.MoneyBefore - last.MoneyAfter == last.Charged && last.Charged > 0,
+			"money " + startMoney + " -> " + money + " all groups charged=" + groupCharged + " this=" + last.Charged + " (" + last.MoneyBefore + " -> " + last.MoneyAfter + ")");
 		Check("longrun.group-leaves", !em.Exists(group) || em.HasComponent<CGroupLeaving>(group) || em.HasComponent<CGroupStartLeaving>(group), "exists=" + em.Exists(group));
 		yield return new WaitForSecondsRealtime(0.25f);
 		Check("longrun.no-life-lost", Lives() == lives && !Has<SGameOver>() && !RetryOffered(), "lives " + lives + " -> " + Lives());
@@ -289,44 +300,115 @@ public sealed class GameModeSelfTest
 				}
 			}
 			yield return SelfTest.Shot("gamemode-03-longrun-penalty");
-			Check("longrun.popup-minus", text == "-" + last.Charged, "popup=" + (text ?? "<none>") + " fixed=" + LongRunPatches.PopupsFixed);
+			// Any group's popup may be the one found: the check is the "-N" format (vanilla shows "--N") for an amount really charged.
+			Check("longrun.popup-minus", text != null && LongRunPenaltySystem.ByGroup.Values.Any(c => c.Charged > 0 && text == "-" + c.Charged), "popup=" + (text ?? "<none>") + " this=-" + last.Charged + " fixed=" + LongRunPatches.PopupsFixed);
 		}
 		else
 		{
 			SelfTest.Line("INFO long run: expected penalty 0 (base " + expectedBase + "): no popup check");
 		}
-		// Charged once: setting the group's patience again does not charge twice.
-		int charges = LongRunPenaltySystem.Charges;
-		if (em.Exists(group) && em.HasComponent<CPatience>(group))
+		// Charged once: the two duplicate triggers queued right after the charge reached the system (Pending drained) and were ignored.
+		// (Re-arming the group's patience would not test this: vanilla's impatience query skips leaving groups.)
+		int times = LongRunPenaltySystem.CountByGroup.TryGetValue(group, out int n) ? n : 0;
+		Check("longrun.charged-once", charged && times == 1 && LongRunPenaltySystem.Pending == 0, "times=" + times + " pending=" + LongRunPenaltySystem.Pending);
+	}
+
+	/// <summary>
+	/// Not-ordered estimate (members × average main Reward, design Q3/Q4) on the queue path: the menu's main dishes are found in-game,
+	/// and a group that has not ordered, charged with <see cref="LeaveReason.Queue"/>, pays ceil(estimate × k). Deterministic (does not
+	/// wait for a natural queue): the trigger is queued directly, as the queue patch does.
+	/// </summary>
+	private static IEnumerator LongRunUnorderedQueueCharge()
+	{
+		EntityManager em = GameWorld.EntityManager;
+		List<int> mains = LongRunPenaltySystem.Current?.MainRewards() ?? new List<int>();
+		Check("longrun.menu-mains-found", mains.Count > 0 && GameModeRules.UnorderedBase(2, mains) > 0, "mains=" + string.Join("/", mains));
+		Entity group = Entity.Null;
+		float until = Time.realtimeSinceStartup + 120f;
+		while (group == Entity.Null && Time.realtimeSinceStartup < until)
 		{
-			CPatience again = em.GetComponentData<CPatience>(group);
-			again.Active = true;
-			again.RemainingTime = -1f;
-			em.SetComponentData(group, again);
+			yield return ClosePopups();
+			group = FindUnorderedGroup();
+			if (group == Entity.Null)
+			{
+				yield return new WaitForSecondsRealtime(1f);
+			}
 		}
-		yield return new WaitForSecondsRealtime(0.5f);
-		Check("longrun.charged-once", LongRunPenaltySystem.Charges == charges && Get<SMoney>().Amount == money, "charges " + charges + " -> " + LongRunPenaltySystem.Charges);
+		if (group == Entity.Null)
+		{
+			Check("longrun.queue-reason-charged", ok: false, "no group that has not ordered within 120 s (groups=" + Count<CCustomerGroup>() + ")");
+			yield break;
+		}
+		int expectedBase = ExpectedBase(em, group, out bool ordered, out string how);
+		int expectedPenalty = GameModeRules.Penalty(expectedBase, TestFactor);
+		Put((SMoney)1000);
+		LongRunPenaltySystem.Enqueue(group, LeaveReason.Queue);
+		until = Time.realtimeSinceStartup + 5f;
+		while (!LongRunPenaltySystem.ByGroup.ContainsKey(group) && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		bool charged = LongRunPenaltySystem.ByGroup.TryGetValue(group, out LongRunCharge c);
+		Check("longrun.queue-reason-charged", charged && !ordered && c.Reason == LeaveReason.Queue && !c.Ordered && expectedBase > 0 && c.Base == expectedBase && c.Penalty == expectedPenalty && c.Charged == expectedPenalty,
+			"charged=" + charged + " (" + how + ") reason=" + c.Reason + " base=" + c.Base + "/" + expectedBase + " penalty=" + c.Penalty + "/" + expectedPenalty + " charged=" + c.Charged);
+	}
+
+	/// <summary>A group that is not leaving, has not ordered and was not charged yet (queued groups first).</summary>
+	private static Entity FindUnorderedGroup()
+	{
+		try
+		{
+			EntityManager em = GameWorld.EntityManager;
+			using EntityQuery q = em.CreateEntityQuery(new EntityQueryDesc
+			{
+				All = new ComponentType[1] { ComponentType.ReadOnly<CCustomerGroup>() },
+				None = new ComponentType[2] { ComponentType.ReadOnly<CGroupLeaving>(), ComponentType.ReadOnly<CGroupStartLeaving>() }
+			});
+			using NativeArray<Entity> groups = q.ToEntityArray(Allocator.Temp);
+			Entity fallback = Entity.Null;
+			foreach (Entity g in groups)
+			{
+				if (LongRunPenaltySystem.ByGroup.ContainsKey(g) || (em.HasComponent<CWaitingForItem>(g) && em.GetBuffer<CWaitingForItem>(g).Length > 0))
+				{
+					continue;
+				}
+				if (em.HasComponent<CQueuePosition>(g))
+				{
+					return g;
+				}
+				fallback = g;
+			}
+			return fallback;
+		}
+		catch
+		{
+			return Entity.Null;
+		}
 	}
 
 	private static IEnumerator LongRunApiChecks()
 	{
+		// Each call is synchronous: money is read in the same frame, so a group leaving meanwhile cannot change it.
 		Put((SMoney)3);
 		int taken = LongRunPenalty.Charge(100, new Unity.Mathematics.float3(0f, 0f, 0f));
+		int money = Get<SMoney>().Amount;
+		Check("longrun.api-floor-0", taken == 3 && money == 0, "taken=" + taken + " money=" + money);
 		yield return null;
-		Check("longrun.api-floor-0", taken == 3 && Get<SMoney>().Amount == 0, "taken=" + taken + " money=" + Get<SMoney>().Amount);
 		Put((SMoney)50);
 		GameModeRuntime.TestPenalty = 0f;
 		taken = LongRunPenalty.Charge(100, Vector3.zero);
-		yield return null;
-		Check("longrun.api-k0-free", taken == 0 && Get<SMoney>().Amount == 50, "taken=" + taken + " money=" + Get<SMoney>().Amount);
+		money = Get<SMoney>().Amount;
+		Check("longrun.api-k0-free", taken == 0 && money == 50, "taken=" + taken + " money=" + money);
 		GameModeRuntime.TestPenalty = TestFactor;
 		GameModeRuntime.TestOverride = GameModeKind.Softcore;
 		taken = LongRunPenalty.Charge(100, Vector3.zero);
 		GameModeRuntime.TestOverride = GameModeKind.LongRun;
-		Check("longrun.api-other-mode-free", taken == 0 && Get<SMoney>().Amount == 50, "taken=" + taken);
+		money = Get<SMoney>().Amount;
+		Check("longrun.api-other-mode-free", taken == 0 && money == 50, "taken=" + taken + " money=" + money);
 		taken = LongRunPenalty.Charge(10, Vector3.zero);
+		money = Get<SMoney>().Amount;
+		Check("longrun.api-charges", taken == 15 && money == 35, "taken=" + taken + " money=" + money);
 		yield return null;
-		Check("longrun.api-charges", taken == 15 && Get<SMoney>().Amount == 35, "taken=" + taken + " money=" + Get<SMoney>().Amount);
 	}
 
 	/// <summary>Only when a queue forms by itself (the test does not block tables): the queue's patience runs out → front group leaves, no life lost.</summary>
@@ -363,8 +445,9 @@ public sealed class GameModeSelfTest
 			em.SetComponentData(marker, p);
 		}
 		yield return new WaitForSecondsRealtime(1f);
-		Check("longrun.queue-front-leaves", LongRunPatches.QueueLeaves > leaves && (!em.Exists(front) || em.HasComponent<CGroupLeaving>(front) || em.HasComponent<CGroupStartLeaving>(front)) && Lives() == lives && !Has<SGameOver>(),
-			"leaves +" + (LongRunPatches.QueueLeaves - leaves) + " lives " + lives + " -> " + Lives());
+		bool frontCharged = LongRunPenaltySystem.ByGroup.TryGetValue(front, out LongRunCharge c) && c.Reason == LeaveReason.Queue && !c.Ordered;
+		Check("longrun.queue-front-leaves", LongRunPatches.QueueLeaves > leaves && (!em.Exists(front) || em.HasComponent<CGroupLeaving>(front) || em.HasComponent<CGroupStartLeaving>(front)) && Lives() == lives && !Has<SGameOver>() && frontCharged,
+			"leaves +" + (LongRunPatches.QueueLeaves - leaves) + " lives " + lives + " -> " + Lives() + " charged=" + frontCharged + " base=" + c.Base);
 	}
 
 	private static Entity FindPatientGroup()

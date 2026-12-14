@@ -71,6 +71,15 @@ public class LongRunPenaltySystem : RestaurantSystem, IModSystem
 
 	public static int TotalCharged;
 
+	/// <summary>Self-test: coins taken from groups (not from <see cref="LongRunPenalty.Charge(int, Vector3)"/>) since the last reset.</summary>
+	public static int GroupCharged;
+
+	/// <summary>Self-test: every group charge since the last reset, by group (another group's charge never hides this one).</summary>
+	public static readonly Dictionary<Entity, LongRunCharge> ByGroup = new Dictionary<Entity, LongRunCharge>();
+
+	/// <summary>Self-test: how many times each group was charged since the last reset (must stay 1).</summary>
+	public static readonly Dictionary<Entity, int> CountByGroup = new Dictionary<Entity, int>();
+
 	/// <summary>Groups waiting for this system (self-test).</summary>
 	public static int Pending => PendingList.Count;
 
@@ -190,6 +199,9 @@ public class LongRunPenaltySystem : RestaurantSystem, IModSystem
 		c.Factor = k;
 		Last = c;
 		Charges++;
+		GroupCharged += c.Charged;
+		ByGroup[group] = c;
+		CountByGroup[group] = (CountByGroup.TryGetValue(group, out int n) ? n : 0) + 1;
 		Debug.Log("[QoL/GameMode] long run: group left unserved (" + reason + (ordered ? ", meal " : ", not ordered, estimate ") + baseReward + " × " + k + ") → charged " + c.Charged + " (money " + c.MoneyBefore + " → " + c.MoneyAfter + ").");
 	}
 
@@ -233,7 +245,7 @@ public class LongRunPenaltySystem : RestaurantSystem, IModSystem
 	}
 
 	/// <summary>Reward of every enabled main dish on today's menu (for groups that left before ordering).</summary>
-	private List<int> MainRewards()
+	internal List<int> MainRewards()
 	{
 		List<int> rewards = new List<int>();
 		using NativeArray<CMenuItem> items = MenuItems.ToComponentDataArray<CMenuItem>(Allocator.Temp);
@@ -253,6 +265,9 @@ public class LongRunPenaltySystem : RestaurantSystem, IModSystem
 		Last = null;
 		Charges = 0;
 		TotalCharged = 0;
+		GroupCharged = 0;
+		ByGroup.Clear();
+		CountByGroup.Clear();
 	}
 }
 
