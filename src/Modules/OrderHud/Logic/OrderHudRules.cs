@@ -14,8 +14,21 @@ public struct OrderHudRequest
 	/// <summary>Requested item id (the ordered dish).</summary>
 	public int ItemId;
 
-	/// <summary>Components of the requested item (multiset; order does not matter).</summary>
+	/// <summary>Components of the requested item (multiset; order does not matter). Current state: the icon variant.</summary>
 	public int[] Components;
+
+	/// <summary>
+	/// Sharing key when it differs from the current item: the original order of a piecemeal dish that was partly served
+	/// (vanilla COriginalOrderBeforePiecemeal, which SatisfySimilarOrders compares instead of the shrunk CItem.Items).
+	/// 0 / null = use <see cref="ItemId"/> / <see cref="Components"/>.
+	/// </summary>
+	public int OriginalItemId;
+
+	public int[] OriginalComponents;
+
+	public int KeyItemId => OriginalItemId != 0 ? OriginalItemId : ItemId;
+
+	public int[] KeyComponents => OriginalItemId != 0 ? OriginalComponents ?? OrderHudEntry.NoComponents : Components;
 
 	public bool Satisfied;
 
@@ -93,7 +106,8 @@ public static class OrderHudRules
 		return true;
 	}
 
-	public static bool Equivalent(OrderHudRequest a, OrderHudRequest b) => a.ItemId == b.ItemId && SameComponents(a.Components, b.Components);
+	/// <summary>Vanilla sharing equivalence: same id and component multiset, on the original order when a piecemeal dish was partly served.</summary>
+	public static bool Equivalent(OrderHudRequest a, OrderHudRequest b) => a.KeyItemId == b.KeyItemId && SameComponents(a.KeyComponents, b.KeyComponents);
 
 	/// <summary>
 	/// The cells of one dine-in group. <paramref name="sharersOf"/> = S of an item id (see the class remarks). Every cell gets the group's

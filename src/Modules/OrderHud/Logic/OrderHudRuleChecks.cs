@@ -53,6 +53,16 @@ public static class OrderHudRuleChecks
 		List<OrderHudEntry> partlyCells = OrderHudRules.BuildDineIn("g", partly, _ => 0, 50f, 100f, 1f);
 		Check("share.satisfied requests are not cells", partlyCells.Count == 2 && partlyCells[0].Id == "dg.b", Describe(partlyCells));
 		Check("share.MinimumShare applies like vanilla (sharers from the callback)", OrderHudRules.BuildDineIn("g", four, _ => 1, 50f, 100f, 1f).Count == 2);
+		// Piecemeal: A was partly served (current components shrank, original kept), B is whole; vanilla compares the originals.
+		List<OrderHudRequest> piece = new List<OrderHudRequest> { Req("a", 0, 10, 2), Req("b", 1, 10, 1, 2) };
+		OrderHudRequest partA = piece[0];
+		partA.OriginalItemId = 10;
+		partA.OriginalComponents = new[] { 2, 1 };
+		piece[0] = partA;
+		List<OrderHudEntry> pieceCells = OrderHudRules.BuildDineIn("g", piece, _ => 1, 50f, 100f, 1f);
+		Check("share.piecemeal compares the original order", pieceCells.Count == 1 && pieceCells[0].ShareCount == 2 && OrderHudRules.SameComponents(pieceCells[0].Components, new[] { 2 }), Describe(pieceCells));
+		List<OrderHudRequest> pieceOther = new List<OrderHudRequest> { partA, Req("b", 1, 10, 2) };
+		Check("share.piecemeal shrunk components alone do not match the original", OrderHudRules.BuildDineIn("g", pieceOther, _ => 1, 50f, 100f, 1f).Count == 2);
 		List<OrderHudRequest> extra = new List<OrderHudRequest> { Req("a", 0, 10), Req("b", 1, 30) };
 		OrderHudRequest withExtra = extra[1];
 		withExtra.Satisfied = true;

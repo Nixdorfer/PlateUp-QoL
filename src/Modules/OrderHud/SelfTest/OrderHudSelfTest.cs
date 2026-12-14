@@ -480,13 +480,32 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		float total = p.Active ? p.StartTime * per : per;
 		Check("collect.patience-seconds", mine.Count > 0 && mine.All(e => Math.Abs(e.RemainSec - remain) < 2.5f && Math.Abs(e.TotalSec - total) < 0.05f),
 			"vanilla remain " + remain.ToString("0.0", CultureInfo.InvariantCulture) + " / " + total.ToString("0.0", CultureInfo.InvariantCulture) + " (" + p.Reason + ", active " + p.Active + ") cells " + string.Join(" ", mine));
+		// Independent of OrderHudRules.Compare: the host order must be non-decreasing in seconds left, and each dine-in cell's seconds
+		// must match its own group's vanilla RemainingSeconds (so the order is the vanilla urgency order, not just self-consistent).
 		List<OrderHudEntry> all = OrderHudCollector.LastEntries;
-		bool sorted = true;
+		List<string> badOrder = new List<string>();
 		for (int i = 1; i < all.Count; i++)
 		{
-			sorted &= OrderHudRules.Compare(all[i - 1], all[i]) <= 0;
+			if (all[i - 1].RemainSec > all[i].RemainSec + 0.001f)
+			{
+				badOrder.Add(all[i - 1].Id + ">" + all[i].Id);
+			}
 		}
-		Check("collect.sorted-by-urgency", sorted && all.Count > 0, string.Join(" ", all));
+		int vanillaChecked = 0;
+		foreach (OrderHudEntry e in all.Where(e => e.Kind == OrderHudKind.DineIn))
+		{
+			float? v = VanillaRemain(e.Id);
+			if (!v.HasValue)
+			{
+				continue;
+			}
+			vanillaChecked++;
+			if (Math.Abs(v.Value - e.RemainSec) > 2.5f)
+			{
+				badOrder.Add(e.Id + " " + e.RemainSec.ToString("0.0", CultureInfo.InvariantCulture) + "≠vanilla " + v.Value.ToString("0.0", CultureInfo.InvariantCulture));
+			}
+		}
+		Check("collect.sorted-by-urgency", all.Count > 0 && vanillaChecked > 0 && badOrder.Count == 0, "vanilla-checked " + vanillaChecked + " bad [" + string.Join(" ", badOrder) + "] " + string.Join(" ", all));
 		yield return null;
 		OrderHudSnapshot last = OrderHudView.State.Last;
 		List<string> pushedIds = last?.Entries.Select(e => e.Id).ToList() ?? new List<string>();
@@ -507,15 +526,21 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		List<string> missing = visible.Where(e => !OrderHudView.IconReady(OrderHudRules.IconKey(e.ItemId, e.Components))).Select(e => e.ItemId + "[" + string.Join(",", e.Components) + "]").ToList();
 		Check("view.icons-rendered", visible.Count > 0 && missing.Count == 0, "missing " + string.Join(" ", missing));
 		yield return DayShot();
+		// Differential checks on the gate itself (Allowed(), independent of the order count): on before, off after the switch/window,
+		// on again after. Orders must still be open while hidden (Total > 0), else the hide proves nothing.
+		bool allowedBefore = OrderHudView.Allowed();
 		GeneralSettings.OrderHud?.Set(false);
 		yield return null;
 		yield return null;
 		drawn = OrderHudView.DrawnFrames;
 		yield return new WaitForSecondsRealtime(0.3f);
-		Check("switch.off-hides", !OrderHudView.ShouldShow() && OrderHudView.DrawnFrames == drawn, "drawn +" + (OrderHudView.DrawnFrames - drawn));
+		int openWhileOff = OrderHudView.State.Total(Time.realtimeSinceStartup);
+		bool allowedOff = OrderHudView.Allowed();
+		int drawnOff = OrderHudView.DrawnFrames - drawn;
+		Check("switch.off-hides", allowedBefore && !allowedOff && openWhileOff > 0 && drawnOff == 0, "allowed before=" + allowedBefore + " off=" + allowedOff + " open orders=" + openWhileOff + " drawn +" + drawnOff);
 		GeneralSettings.OrderHud?.Set(true);
 		yield return null;
-		bool back = OrderHudView.ShouldShow() || OrderHudView.State.Total(Time.realtimeSinceStartup) == 0;
+		bool back = OrderHudView.Allowed();
 		bool opened = false;
 		try
 		{
@@ -527,7 +552,8 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 			Info("F1 open failed: " + ex.Message);
 		}
 		yield return null;
-		bool hiddenByWindow = !OrderHudView.ShouldShow();
+		int openWhileWindow = OrderHudView.State.Total(Time.realtimeSinceStartup);
+		bool hiddenByWindow = !OrderHudView.Allowed() && OrderHudView.Enabled;
 		try
 		{
 			QolUiHost.Settings?.Close();
@@ -536,7 +562,9 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		{
 		}
 		yield return null;
-		Check("window.open-hides", back && opened && hiddenByWindow && !QolWindowStack.AnyOpen, "back=" + back + " opened=" + opened + " hidden=" + hiddenByWindow);
+		bool allowedAfter = OrderHudView.Allowed();
+		Check("window.open-hides", back && opened && hiddenByWindow && openWhileWindow > 0 && !QolWindowStack.AnyOpen && allowedAfter,
+			"back=" + back + " opened=" + opened + " hidden=" + hiddenByWindow + " open orders=" + openWhileWindow + " allowed after close=" + allowedAfter);
 	}
 
 	private IEnumerator CountdownCheck()
@@ -669,7 +697,7 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 			int taken = 0;
 			for (int j = i + 1; j < rows.Count && taken < sharers; j++)
 			{
-				if (used[j] || rows[j].Satisfied || rows[j].MemberIndex == rows[i].MemberIndex || !OrderingHelpers.IsEquivalentRequest(ctx, rows[i], rows[j]))
+				if (used[j] || rows[j].Satisfied || rows[j].MemberIndex == rows[i].MemberIndex || !OrderingHelpers.IsEquivalentRequest(ctx, ShareKey(rows[i]), ShareKey(rows[j])))
 				{
 					continue;
 				}
@@ -682,6 +710,49 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		}
 		how = rows.Count + " requests: " + string.Join("; ", notes);
 		return cells;
+	}
+
+	/// <summary>What vanilla SatisfySimilarOrders compares: the original order of a partly served piecemeal dish, else the request item.</summary>
+	private CItem ShareKey(CWaitingForItem w)
+	{
+		if (w.Item != Entity.Null && _em.Exists(w.Item))
+		{
+			if (_em.HasComponent<COriginalOrderBeforePiecemeal>(w.Item))
+			{
+				COriginalOrderBeforePiecemeal o = _em.GetComponentData<COriginalOrderBeforePiecemeal>(w.Item);
+				return new CItem { ID = o.ItemID, Items = o.OriginalItems };
+			}
+			if (_em.HasComponent<CItem>(w.Item))
+			{
+				return _em.GetComponentData<CItem>(w.Item);
+			}
+		}
+		return new CItem { ID = -1 - w.MemberIndex };
+	}
+
+	/// <summary>Vanilla RemainingSeconds of the group a dine-in cell id ("d&lt;index&gt;v&lt;version&gt;.…") belongs to, null if gone.</summary>
+	private float? VanillaRemain(string id)
+	{
+		if (id == null || id.Length < 2 || id[0] != 'd')
+		{
+			return null;
+		}
+		int dot = id.IndexOf('.');
+		int v = id.IndexOf('v');
+		if (dot < 0 || v < 0 || v > dot
+			|| !int.TryParse(id.Substring(1, v - 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)
+			|| !int.TryParse(id.Substring(v + 1, dot - v - 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version))
+		{
+			return null;
+		}
+		Entity g = new Entity { Index = index, Version = version };
+		if (!_em.Exists(g) || !_em.HasComponent<CPatience>(g) || !_em.HasComponent<CCustomerSettings>(g))
+		{
+			return null;
+		}
+		CPatience p = _em.GetComponentData<CPatience>(g);
+		CCustomerSettings s = _em.GetComponentData<CCustomerSettings>(g);
+		return p.Active ? s.RemainingSeconds(p) : s.Patience[p.Reason];
 	}
 
 	private int MenuDish()

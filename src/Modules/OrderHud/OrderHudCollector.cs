@@ -186,6 +186,8 @@ public class OrderHudCollector : RestaurantSystem, IModSystem
 			CWaitingForItem w = buffer[i];
 			int id = w.ItemID;
 			int[] comps = OrderHudEntry.NoComponents;
+			int originalId = 0;
+			int[] originalComps = null;
 			if (w.Item != Entity.Null && em.Exists(w.Item) && em.HasComponent<CItem>(w.Item))
 			{
 				CItem item = em.GetComponentData<CItem>(w.Item);
@@ -194,6 +196,13 @@ public class OrderHudCollector : RestaurantSystem, IModSystem
 					id = item.ID;
 				}
 				comps = Components(item.Items);
+				if (em.HasComponent<COriginalOrderBeforePiecemeal>(w.Item))
+				{
+					// Partly served piecemeal dish: vanilla SatisfySimilarOrders shares on the original order (the icon keeps the current state).
+					COriginalOrderBeforePiecemeal original = em.GetComponentData<COriginalOrderBeforePiecemeal>(w.Item);
+					originalId = original.ItemID != 0 ? original.ItemID : id;
+					originalComps = Components(original.OriginalItems);
+				}
 			}
 			into.Add(new OrderHudRequest
 			{
@@ -201,6 +210,8 @@ public class OrderHudCollector : RestaurantSystem, IModSystem
 				Member = w.MemberIndex,
 				ItemId = id,
 				Components = comps,
+				OriginalItemId = originalId,
+				OriginalComponents = originalComps,
 				Satisfied = w.Satisfied,
 				Extra = w.Extra,
 				ExtraRequested = w.ExtraRequested,
@@ -209,7 +220,7 @@ public class OrderHudCollector : RestaurantSystem, IModSystem
 		}
 	}
 
-	/// <summary>The component ids of an item as vanilla keeps them (CItem.Items: the icon variant and the equivalence key).</summary>
+	/// <summary>The component ids of an item as vanilla keeps them (CItem.Items: the icon variant and, unless partly served, the equivalence key).</summary>
 	internal static int[] Components(ItemList items)
 	{
 		if (items.Count == 0)
