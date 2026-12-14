@@ -522,6 +522,50 @@ internal sealed class TablesSelfTest : MonoBehaviour
 		bool gateOff = !TablesGame.SpawnWithIdentity(_kind);
 		QolGate.Tables = true;
 		Check("spawn.loadout-identity-facing", on && off && gateOff, "joinable on=" + on + " rule off vanilla=" + off + " module off vanilla=" + gateOff);
+		PlanRoomCheck();
+	}
+
+	/// <summary>
+	/// The real F6 room planner (SpawnPlacer.PlanRoom, the shared Room.cs line): many joinable tables fill the open floor, the
+	/// rest go against walls. Module off: some spots are turned to a wall (vanilla); rule on: every spot keeps identity.
+	/// </summary>
+	private void PlanRoomCheck()
+	{
+		string info;
+		bool ok = false;
+		try
+		{
+			global::PlateUpQoL.Picker.Net.SpawnPlacer placer = global::PlateUpQoL.Picker.Net.SpawnPlacer.For(_world);
+			if (placer == null || !placer.HasDoor)
+			{
+				info = "no host SpawnPlacer / front door (placer " + (placer != null) + ")";
+			}
+			else
+			{
+				int[] ids = Enumerable.Repeat(_kind, 48).ToArray();
+				QolGate.Tables = false;
+				List<global::PlateUpQoL.Picker.Net.SpawnPlacer.RoomSpot?> vanilla;
+				try
+				{
+					vanilla = placer.PlanRoom(ids);
+				}
+				finally
+				{
+					QolGate.Tables = true;
+				}
+				List<global::PlateUpQoL.Picker.Net.SpawnPlacer.RoomSpot?> ruled = placer.PlanRoom(ids);
+				int vanillaTurned = vanilla.Count(s => s.HasValue && Quaternion.Angle(s.Value.Rotation, Quaternion.identity) > 1f);
+				int ruledPlaced = ruled.Count(s => s.HasValue);
+				int ruledTurned = ruled.Count(s => s.HasValue && Quaternion.Angle(s.Value.Rotation, Quaternion.identity) > 1f);
+				ok = vanillaTurned > 0 && ruledPlaced > 0 && ruledTurned == 0;
+				info = "module off: " + vanilla.Count(s => s.HasValue) + " placed, " + vanillaTurned + " turned to a wall; rule on: " + ruledPlaced + " placed, " + ruledTurned + " turned" + (vanillaTurned == 0 ? " (no wall spot on this map: rerun)" : "");
+			}
+		}
+		catch (Exception ex)
+		{
+			info = ex.GetType().Name + ": " + ex.Message;
+		}
+		Check("spawn.planroom-identity-facing", ok, info);
 	}
 
 	private IEnumerator CleanupChecks()

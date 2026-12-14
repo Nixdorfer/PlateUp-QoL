@@ -66,8 +66,16 @@ public static class TablesGame
 		{
 			return null;
 		}
-		return AxisOf(em.GetComponentData<CPosition>(table).Rotation);
+		CPosition position = em.GetComponentData<CPosition>(table);
+		if (IsHidden(position))
+		{
+			return null;
+		}
+		return AxisOf(position.Rotation);
 	}
+
+	/// <summary>An appliance held by a player: the game parks it at CPosition.Hidden (-1000, identity rotation).</summary>
+	public static bool IsHidden(CPosition position) => position.Position.y < -100f;
 
 	/// <summary>A table kind whose tables join others (CApplianceTable, not individual). Cached per appliance id.</summary>
 	public static bool IsJoinableKind(int applianceId) => Kind(applianceId).Joinable;

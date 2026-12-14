@@ -17,8 +17,10 @@ namespace PlateUpQoL.Tables.Ecs;
 /// (<see cref="TablesJoinPatch"/>).
 /// <para>
 /// When the rule is switched off (module gate or F1), every set is dissolved once at the next table update so the game
-/// regroups all touching tables like vanilla (vanilla never re-merges sets that already exist). Table updates run at night
-/// (every frame) and when a day starts, never while customers sit.
+/// regroups all touching tables like vanilla (vanilla never re-merges sets that already exist). Table sets are saved, so this
+/// also happens at the first table update of a world loaded with the rule off (a save split while the rule was on). Table
+/// updates run at night (every frame) and when a day starts, never while customers sit. Tables held by a player (hidden at
+/// CPosition.Hidden, identity rotation) are skipped: their axis is not recorded and they do not make a set mixed.
 /// </para>
 /// </summary>
 [UpdateInGroup(typeof(TableUpdatesGroup))]
@@ -32,8 +34,11 @@ public class TablesAxisSplit : TableUpdateSystem, IModSystem
 	/// <summary>Axis of every grouped table at the previous table update (this world; cleared while the rule is off).</summary>
 	private readonly Dictionary<Entity, TableAxis> _lastAxis = new Dictionary<Entity, TableAxis>();
 
-	/// <summary>The rule was on at the previous table update (start: off, so nothing is dissolved on load with the rule off).</summary>
-	private bool _wasOn;
+	/// <summary>
+	/// The rule was on at the previous table update. Starts true: the sets of a loaded save may have been split by the rule,
+	/// so a world that starts with the rule off dissolves every set once and the game regroups them like vanilla (decision 7).
+	/// </summary>
+	private bool _wasOn = true;
 
 	/// <summary>Sets split / dissolved since start (self-test, diagnostics).</summary>
 	public static int SplitCount { get; private set; }
@@ -86,6 +91,10 @@ public class TablesAxisSplit : TableUpdateSystem, IModSystem
 			if (kinds[i].IsIndividualTable)
 			{
 				continue; // never joins: its set stays as vanilla made it
+			}
+			if (TablesGame.IsHidden(positions[i]))
+			{
+				continue; // held: hidden with identity rotation; keep the axis it had before it was picked up
 			}
 			TableAxis axis = TablesGame.AxisOf(positions[i].Rotation);
 			if (_lastAxis.TryGetValue(tables[i], out TableAxis last) && last != axis && !dissolve.Contains(sets[i].TableSet))

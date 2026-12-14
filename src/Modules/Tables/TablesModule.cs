@@ -10,8 +10,10 @@ namespace PlateUpQoL.Tables;
 /// <summary>
 /// Entry of the dining tables module (WP06, design §2 D1): tables join only with the same facing axis. Everything is host ECS
 /// (Harmony on AssembleTableSets.JoinTableSets and PickUpAndDropAppliance.PerformDrop, two systems) plus a client-side axis
-/// overlay. Nothing is written into a save: the facing is the vanilla CPosition.Rotation, so without QoL the game simply joins
-/// every touching table again. Hot (decision 7): with the gate or the rule off, every patch and system is vanilla.
+/// overlay. No new save component: the facing is the vanilla CPosition.Rotation. The vanilla table sets are saved, though, and
+/// vanilla never re-merges existing sets: with QoL loaded and the rule off, TablesAxisSplit dissolves every set once (also right
+/// after loading) so the game regroups them like vanilla; after uninstalling QoL a set split by the rule stays split until one of
+/// its tables is moved. Hot (decision 7): with the gate or the rule off, every patch and system is vanilla.
 /// The [HarmonyPatch] classes of this namespace are applied by <see cref="ModuleRegistry"/>.
 /// </summary>
 public sealed class TablesModule : IQolModule
