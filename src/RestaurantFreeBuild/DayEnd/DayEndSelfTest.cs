@@ -467,7 +467,25 @@ public static class DayEndSelfTest
 			yield break;
 		}
 		Vector3 start = LocalPlayers.Position(view);
-		float best = 0f;
+		float[] best = new float[1];
+		yield return WalkAround(view, best);
+		string again = "";
+		// Random layouts can box the chef in between appliances and walls (moved 0.30 in a ship run):
+		// walk again from the nearest open floor tile, then put the chef back for the later phases.
+		if (best[0] <= 0.5f && OpenTile(start, out Vector2Int open))
+		{
+			again = " boxed in (" + best[0].ToString("0.00") + "), again from open tile " + open;
+			yield return PointerSelfTest.Teleport(view, open);
+			yield return WalkAround(view, best);
+			yield return PointerSelfTest.Teleport(view, PointerSelfTest.Tile(start));
+		}
+		Check("on.player-moves-while-closed", best[0] > 0.5f, "moved " + best[0].ToString("0.00") + " from " + start + " player=" + id + again);
+	}
+
+	/// <summary>Real WASD presses (D, A, W, S) until the chef moved more than half a tile; best[0] = farthest move.</summary>
+	private static IEnumerator WalkAround(PlayerView view, float[] best)
+	{
+		best[0] = 0f;
 		foreach (Key k in new Key[4] { Key.D, Key.A, Key.W, Key.S })
 		{
 			Vector3 from = LocalPlayers.Position(view);
@@ -475,13 +493,51 @@ public static class DayEndSelfTest
 			yield return Wait(0.6f);
 			InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
 			yield return Wait(0.3f);
-			best = Mathf.Max(best, Vector3.Distance(from, LocalPlayers.Position(view)));
-			if (best > 0.5f)
+			best[0] = Mathf.Max(best[0], Vector3.Distance(from, LocalPlayers.Position(view)));
+			if (best[0] > 0.5f)
 			{
-				break;
+				yield break;
 			}
 		}
-		Check("on.player-moves-while-closed", best > 0.5f, "moved " + best.ToString("0.00") + " from " + start + " player=" + id);
+	}
+
+	/// <summary>Nearest floor tile inside the restaurant with open, reachable floor on both sides along x.</summary>
+	private static bool OpenTile(Vector3 near, out Vector2Int tile)
+	{
+		tile = default(Vector2Int);
+		TileManager tiles = GameWorld?.GetExistingSystem<TileManager>();
+		if (tiles == null)
+		{
+			return false;
+		}
+		Vector2Int c = PointerSelfTest.Tile(near);
+		for (int r = 0; r <= 16; r++)
+		{
+			for (int dx = -r; dx <= r; dx++)
+			{
+				for (int dz = -r; dz <= r; dz++)
+				{
+					if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r)
+					{
+						continue;
+					}
+					Vector2Int a = new Vector2Int(c.x + dx, c.y + dz);
+					Vector2Int left = new Vector2Int(a.x - 1, a.y);
+					Vector2Int right = new Vector2Int(a.x + 1, a.y);
+					if (OpenFloor(tiles, a) && OpenFloor(tiles, left) && OpenFloor(tiles, right) && PointerReach.VanillaCanReach(tiles, a.x, a.y, left.x, left.y) && PointerReach.VanillaCanReach(tiles, a.x, a.y, right.x, right.y))
+					{
+						tile = a;
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private static bool OpenFloor(TileManager tiles, Vector2Int t)
+	{
+		return PointerSelfTest.Free(tiles, t) && tiles.IsSuitableEmptyTile(new IntVector3(t.x, 0, t.y), allow_oob: false, allow_outside: false, allow_features: true);
 	}
 
 	private static IEnumerator LanguageShot(StartDayWarningView view)
