@@ -27,7 +27,7 @@ namespace PlateUpQoL.Desks.SelfTest;
 /// QoL rules, live toggles, kind / targeting / module off = vanilla, desks removed / placed, and that the cabinets'
 /// components stay vanilla. Writes PASS / FAIL lines and "SELFTEST DONE" to result.txt plus offscreen screenshots.
 /// </summary>
-internal sealed class DeskSelfTest : MonoBehaviour
+internal sealed partial class DeskSelfTest : MonoBehaviour
 {
 	internal const string Argument = "--qol-desks-selftest";
 
@@ -201,7 +201,13 @@ internal sealed class DeskSelfTest : MonoBehaviour
 		bool[] savedKinds = (bool[])DesksSettings.KindEnabled.Clone();
 		bool savedGate = QolGate.Desks;
 		NewCabinetPolicy savedPolicy = DesksSettings.NewCabinets;
-		yield return Run();
+		bool savedChoice = DesksSettings.UpgradeChoice;
+		bool savedPriority = DesksSettings.UsePriority;
+		bool savedAvoid = DesksSettings.AvoidSameCabinet;
+		yield return HasArgument(UpgradesArgument) ? RunUpgrades() : Run();
+		DesksSettings.UpgradeChoice = savedChoice;
+		DesksSettings.UsePriority = savedPriority;
+		DesksSettings.AvoidSameCabinet = savedAvoid;
 		DesksSettings.Targeting = savedTargeting;
 		DesksSettings.Scope = savedScope;
 		Array.Copy(savedKinds, DesksSettings.KindEnabled, savedKinds.Length);

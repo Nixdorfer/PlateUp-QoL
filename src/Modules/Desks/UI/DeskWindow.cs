@@ -152,11 +152,19 @@ public sealed class DeskWindow : MonoBehaviour
 			_instance = this;
 		}
 		DeskNet.Changed += OnChanged;
+		DeskNet.EditLost += OnEditLost;
+	}
+
+	private void OnEditLost()
+	{
+		ShowMessage(DeskText.T("The host did not confirm the change; it was undone"));
+		_dirty = true;
 	}
 
 	private void OnDestroy()
 	{
 		DeskNet.Changed -= OnChanged;
+		DeskNet.EditLost -= OnEditLost;
 		// The canvas is its own DontDestroyOnLoad root and IsOpen is static: when the keeper replaces a lost host
 		// while the window is open, close it here (cursor, input blocker) and drop the canvas, or it would stay on
 		// screen blocking input with nothing left to close it.
@@ -811,6 +819,12 @@ public sealed class DeskWindow : MonoBehaviour
 		if (current.HasEnchantments)
 		{
 			PickerSection(panel.transform, y, cab, current.Enchantments, enchant: true, DeskText.T("Enchantments"));
+		}
+		if (current.HasUpgrades && current.HasEnchantments)
+		{
+			// The rule of UpgradeChoicePatch / DeskRules.LeftForOtherDesk, so the result is never a surprise.
+			Text note = MakeText(panel.transform, "Rule", 20f, 404f, 680f, 50f, 12, TextAnchor.MiddleLeft);
+			note.text = DeskText.T("One improvement per night: with only the upgrade chosen, enchanting desks skip this cabinet (and the other way round).");
 		}
 	}
 

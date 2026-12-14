@@ -249,6 +249,7 @@ internal static class DeskTargetingPatch
 		{
 			return false;
 		}
-		return true;
+		// What UpgradeChoicePatch's MeetsConditions postfix adds to vanilla's rules.
+		return !(DesksSettings.UpgradeChoice && UpgradeChoicePatch.Reserved(cab, conditions, needsEnchant));
 	}
 }

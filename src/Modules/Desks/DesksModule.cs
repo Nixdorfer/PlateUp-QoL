@@ -54,6 +54,7 @@ public static class DesksModule
 		}
 		Ecs.DeskTargetingPatch.Apply(harmony);
 		Ecs.UpgradeChoicePatch.Apply(harmony);
+		Logic.CabinetIcons.ReserveApplies = () => DesksSettings.UpgradeChoice && Ecs.UpgradeChoicePatch.ReserveRule;
 		Ecs.CabinetIconPatch.Apply(harmony);
 		Net.CoreDeskTransport.Install();
 		DeskWindow.Keep();
