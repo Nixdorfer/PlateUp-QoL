@@ -18,7 +18,7 @@ The geometry was authored by gpt-6.3-astra (Blender scripts in `src/`), built, p
 |---|---|
 | Units | 1 tile = 1.0; origin = tile centre on the floor (exceptions below); +Y up |
 | OBJ | exported with forward -Z / up Y, triangulated, `v` / `vn` / `f v//vn` / `usemtl` / `o` / `s` only, no UV, no `mtllib` |
-| To Unity | negate X of every position and normal and flip each triangle (a,b,c) -> (a,c,b) (right-handed -> left-handed). Verified offline (`tests/Models/ModelAssetTests`, probe) and in game (`--qol-models-selftest`: Unity +X shows on the viewer's left in a front view) |
+| To Unity | negate X of every position and normal and flip each triangle (a,b,c) -> (a,c,b) (right-handed -> left-handed). Verified in game only (`--qol-models-selftest`: Unity +X shows on the viewer's left in a front view). The offline probe in `tests/Models/ModelAssetTests` only checks the fixture file and OBJ winding vs normals; it does not exercise QolObjLoader, so a loader that negates X but forgets the winding flip (or the reverse) still passes offline |
 | Materials | every `usemtl` is an exact vanilla material name from `tools/palette.json` (all use the `Simple Flat` shader, colour `_Color0`). Not in the game: `Belt`, `BeltRotating`, `Rubber`, `Glass` (removed from the whitelist) |
 | Anchors | JSON object `name -> [x, y, z]` or `[x, y, z, yawDeg]`, Unity coordinates in the model's own space unless stated; yaw = Unity rotation about +Y |
 | Normals | authored (smooth by angle 35 deg); use them, do not recalculate |

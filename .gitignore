@@ -3,3 +3,6 @@ obj/
 .vs/
 *.user
 out/
+!models/out/
+__pycache__/
+*.pyc

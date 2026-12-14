@@ -37,7 +37,7 @@ internal sealed class QolModelAssetsSelfTest : MonoBehaviour
 
 	private static readonly string OutDir = ArgValue("--qol-models-selftest-out") ?? "D:/Proj/PlateUp/_test/QoL-models/result";
 
-	private static readonly string ModelsDir = ArgValue("--qol-models-selftest-dir") ?? "D:/Proj/PlateUp/_wt/qol-b3-wp04/models";
+	private static readonly string ModelsDir = ArgValue("--qol-models-selftest-dir") ?? FindModelsDir();
 
 	private const int GrabberRotatable = -331651461;
 
@@ -81,6 +81,31 @@ internal sealed class QolModelAssetsSelfTest : MonoBehaviour
 		{
 			return false;
 		}
+	}
+
+	/// <summary>Default models folder when no -dir argument is given: first candidate that has tools/specs.json.</summary>
+	private static string FindModelsDir()
+	{
+		string[] candidates =
+		{
+			Environment.GetEnvironmentVariable("QOL_MODELS_DIR"),
+			"D:/Proj/PlateUp/_wt/qol-b3-merge/models",
+			"D:/Proj/PlateUp/PlateUp-QoL/models"
+		};
+		foreach (string dir in candidates)
+		{
+			try
+			{
+				if (!string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, "tools", "specs.json")))
+				{
+					return dir;
+				}
+			}
+			catch (Exception)
+			{
+			}
+		}
+		return "D:/Proj/PlateUp/PlateUp-QoL/models";
 	}
 
 	private static string ArgValue(string prefix)
