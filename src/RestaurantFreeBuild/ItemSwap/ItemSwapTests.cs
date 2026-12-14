@@ -45,6 +45,17 @@ public static class ItemSwapTests
 		check("swap rules: non-slot acceptors listed", Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoBin") >= 0 && Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoOrderSatisfaction") >= 0 && Array.IndexOf(ItemSwapRules.NonSlotAcceptors, "AcceptIntoProvider") >= 0);
 		check("swap rules: buffet late-prune systems skipped", ItemSwapRules.SkipInSwapPass("HandleBuffetUsers") && ItemSwapRules.SkipInSwapPass("MarkBuffetUsersAsUnconfirmed") && !ItemSwapRules.SkipInSwapPass("PruneByInteraction"));
 		check("swap rules: option on by default", ItemSwapRules.DefaultOn && ItemSwapRules.OptionKey == "itemSwap");
+		check("swap rules: same-frame conflict loser never swaps", Reason(x => x.LostConflict = true) == "lost to another chef" && Reason(x => x.TouchedThisFrame = true) == "target changed this frame");
+		check("swap rules: performed beats the conflict checks", Reason(x =>
+		{
+			x.VanillaPerformed = true;
+			x.LostConflict = true;
+		}) == "game handled it");
+		bool parsed = ItemSwapRules.TryParsePref(ItemSwapRules.FormatPref(3, on: false), out int id, out bool on) && id == 3 && !on;
+		bool parsedOn = ItemSwapRules.TryParsePref(ItemSwapRules.FormatPref(-7, on: true), out int id2, out bool on2) && id2 == -7 && on2;
+		bool rejects = !ItemSwapRules.TryParsePref(null, out _, out _) && !ItemSwapRules.TryParsePref("FBS1|3", out _, out _) && !ItemSwapRules.TryParsePref("FBS1|x|1", out _, out _) && !ItemSwapRules.TryParsePref("FBS1|3|2", out _, out _) && !ItemSwapRules.TryParsePref("FBP1|3|1", out _, out _);
+		check("swap rules: per-player option wire format", parsed && parsedOn && rejects);
+		check("swap rules: unknown player gets the default, known player its own value", ItemSwapRules.EffectivePref(known: false, sent: false) == ItemSwapRules.DefaultOn && !ItemSwapRules.EffectivePref(known: true, sent: false) && ItemSwapRules.EffectivePref(known: true, sent: true));
 	}
 
 	private static string Reason(Action<Box> change)
@@ -99,5 +110,9 @@ public static class ItemSwapTests
 		public bool TargetBlocked { set => F.TargetBlocked = value; }
 
 		public bool Paused { set => F.Paused = value; }
+
+		public bool LostConflict { set => F.LostConflict = value; }
+
+		public bool TouchedThisFrame { set => F.TouchedThisFrame = value; }
 	}
 }

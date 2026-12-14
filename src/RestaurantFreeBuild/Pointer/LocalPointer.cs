@@ -351,6 +351,14 @@ public sealed class LocalPointer : MonoBehaviour
 			{
 				Debug.LogWarning("[FreeBuild] Pointer publish failed: " + ex.Message);
 			}
+			try
+			{
+				ItemSwap.ItemSwapSettings.PublishLocal(LocalPlayers.PlayerId(view));
+			}
+			catch (System.Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Item swap option publish failed: " + ex.Message);
+			}
 		}
 	}
 

@@ -114,27 +114,36 @@ public class ItemSwapSystem : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
-		if (Chefs.IsEmpty)
+		try
 		{
-			return;
-		}
-		bool on = ItemSwapSettings.Enabled;
-		bool paused = HasSingleton<SGameTime>() && base.Time.IsPaused;
-		using NativeArray<Entity> chefs = Chefs.ToEntityArray(Allocator.Temp);
-		foreach (Entity chef in chefs)
-		{
-			try
+			if (Chefs.IsEmpty)
 			{
-				Evaluate(chef, on, paused);
+				return;
 			}
-			catch (Exception ex)
+			bool paused = HasSingleton<SGameTime>() && base.Time.IsPaused;
+			using NativeArray<Entity> chefs = Chefs.ToEntityArray(Allocator.Temp);
+			foreach (Entity chef in chefs)
 			{
-				if (!LoggedError)
+				try
 				{
-					LoggedError = true;
-					Debug.LogError("[FreeBuild] Item swap failed: " + ex);
+					// Each player's own option (clients send theirs, see ItemSwapSettings).
+					bool on = ItemSwapSettings.EnabledFor(base.EntityManager.GetComponentData<CPlayer>(chef).ID);
+					Evaluate(chef, on, paused);
+				}
+				catch (Exception ex)
+				{
+					if (!LoggedError)
+					{
+						LoggedError = true;
+						Debug.LogError("[FreeBuild] Item swap failed: " + ex);
+					}
 				}
 			}
+		}
+		finally
+		{
+			// What the transfer pipeline did this frame (incl. this update's swaps) is only for this frame.
+			ItemSwapTransferWatch.Clear();
 		}
 	}
 
@@ -165,6 +174,8 @@ public class ItemSwapSystem : GenericSystemBase, IModSystem
 			TransferOnly = attempt.TransferOnly,
 			VanillaPerformed = attempt.Result == InteractionResult.Performed,
 			IsPlayer = !Has<CAutomatedInteractor>(chef),
+			LostConflict = ItemSwapTransferWatch.Conflicted.Contains(chef),
+			TouchedThisFrame = (target != Entity.Null && ItemSwapTransferWatch.Touched.Contains(target)) || ItemSwapTransferWatch.Touched.Contains(chef),
 			HoldsItem = held != Entity.Null && em.Exists(held) && Has<CItem>(held),
 			HasTarget = target != Entity.Null && em.Exists(target)
 		};

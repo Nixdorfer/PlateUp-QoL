@@ -85,7 +85,7 @@ Module overview: [ARCHITECTURE.md](ARCHITECTURE.md) / 模块说明见 ARCHITECTU
 | Doors / 房门碰撞 | Collisions (shared) / 碰撞（全员共享） | On / 开 | Shared; off = doors swing out of the way / 全员共享；关 = 房门自动让开 |
 | Walls & appliances / 建筑碰撞 | Collisions (shared) / 碰撞（全员共享） | On / 开 | Shared; walls, hatches and appliances / furniture (not door panels), chef kept on the map / 全员共享；墙壁、传菜口和家具设备（不含门板），厨师不会走出地图 |
 | Softcore mode / 软核模式 | Softcore mode / 软核模式 | Off / 关 | Host's value applies to everyone / 以房主的设置为准 |
-| Swap items / 交换物品 | Pointer & reach / 指针与交互 | On / 开 | Host's value applies to everyone (the swap runs on the host) / 以房主的设置为准（交换在房主端执行） |
+| Swap items / 交换物品 | Pointer & reach / 指针与交互 | On / 开 | Own chef, sent to the host / 自己的厨师，发送给房主 |
 
 In multiplayer every player needs this mod version; each client sends its pointer and reach settings to the host, which picks the interaction target.
 X is not bound by the vanilla keyboard layout; if you rebound an action to X, X does both.
@@ -117,7 +117,7 @@ Holding an item and pressing grab at a target that also holds an item used to do
 | Never swapped / 不参与交换 | Tray in hand; tools; buffets; customer tables, chairs and table places; other chefs; burning, broken or locked appliances; a put down the game would turn into something else (back into a dispenser, into a bin, onto an order, into storage); appliances carried at night (night = appliance mode); hold-to-act (Act button); the layout editor and build mode / 手持托盘；工具；自助餐台；顾客的桌子、椅子与餐位；其他厨师；着火、损坏或锁定的设备；游戏会把放下变成别的动作时（放回供给设备、扔进垃圾桶、交给订单、放进储物）；夜间搬运设备（夜间为设备模式）；长按操作（操作键）；布局编辑器与建造模式 |
 | Atomic / 原子性 | Both moves happen in one host update with the game's own resolver; nothing is created or destroyed, a refused swap leaves everything as it was / 两次移动在房主的同一次更新内由游戏自身的转移流程完成；不会生成或销毁物品，被拒绝时一切保持原样 |
 | Input / 输入 | Mouse click with pointer targeting and the vanilla grab button (keyboard / gamepad) alike; a possible swap also keeps the pointer's target highlighted / 鼠标点击（指针选目标）与原版抓取键（键盘 / 手柄）同样有效；可交换时指针目标会保持高亮 |
-| Multiplayer / 联机 | Runs on the host like every vanilla interaction (clients just press grab); the host's option applies to everyone / 与所有原版交互一样在房主端执行（客户端照常按抓取键）；以房主的选项为准 |
+| Multiplayer / 联机 | Runs on the host like every vanilla interaction (clients just press grab). The option is per player: each player's own value is sent to the host and applies to that player's chef only (a player the host has not heard from yet gets the default, on). Two chefs grabbing the same target in the same frame: whoever the game lets act wins, the other chef never swaps against the item that just arrived / 与所有原版交互一样在房主端执行（客户端照常按抓取键）。选项按玩家区分：每位玩家自己的设置发送给房主，只作用于自己的厨师（房主尚未收到设置的玩家按默认值“开”）。两名厨师同一帧对同一目标按抓取：游戏判定成功的一方生效，另一方不会与刚放上去的物品交换 |
 
 Code: `src/RestaurantFreeBuild/ItemSwap/` (self-contained; one enable flag in `ItemSwapSettings`). Self-test: `--freebuild-swap-selftest --freebuild-selftest-startrun` (also part of `--freebuild-selftest`).
 

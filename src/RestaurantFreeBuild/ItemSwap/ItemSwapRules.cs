@@ -3,7 +3,7 @@ namespace RestaurantFreeBuild.ItemSwap;
 /// <summary>What the host knows about one grab / look attempt before it tries a swap (pure data).</summary>
 public struct SwapFacts
 {
-	/// <summary>The option is on (host's value: the swap runs where the interaction runs).</summary>
+	/// <summary>The option is on for this chef's player (each player's own value, sent to the host).</summary>
 	public bool FeatureOn;
 
 	/// <summary>Grab button pressed this frame (not held).</summary>
@@ -20,6 +20,15 @@ public struct SwapFacts
 
 	/// <summary>Something already handled this attempt (pick up, put down, merge, any vanilla interaction).</summary>
 	public bool VanillaPerformed;
+
+	/// <summary>
+	/// This chef's put down / pick up lost a same-frame conflict with another chef (vanilla reports that as
+	/// "possible", not "performed"): something did happen at the target this frame, so no swap.
+	/// </summary>
+	public bool LostConflict;
+
+	/// <summary>The target or the hand already took part in a transfer this frame (another chef, an earlier swap).</summary>
+	public bool TouchedThisFrame;
 
 	/// <summary>The game is paused.</summary>
 	public bool Paused;
@@ -81,6 +90,44 @@ public static class ItemSwapRules
 
 	public const bool DefaultOn = true;
 
+	/// <summary>Request-channel op: a client tells the host its own players' option value (no reply).</summary>
+	public const string PrefOp = "swap.pref";
+
+	public const string PrefTag = "FBS1";
+
+	/// <summary>Seconds between repeats of an unchanged value (so a host still learns it after a lost message).</summary>
+	public const float PrefRepeatSeconds = 1f;
+
+	/// <summary>"FBS1|3|0" = player 3 has the swap off.</summary>
+	public static string FormatPref(int playerId, bool on)
+	{
+		return PrefTag + "|" + playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + (on ? "1" : "0");
+	}
+
+	public static bool TryParsePref(string text, out int playerId, out bool on)
+	{
+		playerId = 0;
+		on = DefaultOn;
+		if (string.IsNullOrEmpty(text) || text.Length > 40)
+		{
+			return false;
+		}
+		string[] p = text.Split('|');
+		if (p.Length != 3 || p[0] != PrefTag || (p[2] != "0" && p[2] != "1") || !int.TryParse(p[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out playerId))
+		{
+			playerId = 0;
+			return false;
+		}
+		on = p[2] == "1";
+		return true;
+	}
+
+	/// <summary>The value that applies to a player: what that player sent, otherwise the default (on).</summary>
+	public static bool EffectivePref(bool known, bool sent)
+	{
+		return known ? sent : DefaultOn;
+	}
+
 	/// <summary>A look frame re-checks a feasible / infeasible swap at most this often (frames).</summary>
 	public const int LookRecheckFrames = 10;
 
@@ -109,6 +156,14 @@ public static class ItemSwapRules
 		if (f.VanillaPerformed)
 		{
 			return "game handled it";
+		}
+		if (f.LostConflict)
+		{
+			return "lost to another chef";
+		}
+		if (f.TouchedThisFrame)
+		{
+			return "target changed this frame";
 		}
 		if (f.TrayEquipped)
 		{

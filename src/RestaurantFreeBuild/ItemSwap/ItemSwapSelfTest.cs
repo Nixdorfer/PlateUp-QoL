@@ -134,7 +134,7 @@ internal sealed class ItemSwapSelfTest
 		ItemQuery = Em.CreateEntityQuery(typeof(CItem));
 		Dump();
 		Check("system-registered", W.GetExistingSystem<ItemSwapSystem>() != null);
-		Check("option-default-on", ItemSwapRules.DefaultOn && PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey), "registered default=" + PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey) + " current=" + ItemSwapSettings.Enabled);
+		Check("option-default-on", ItemSwapRules.DefaultOn && PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey), "registered default=" + PointerOptions.RegisteredDefault(ItemSwapRules.OptionKey) + " current=" + ItemSwapSettings.LocalEnabled);
 		ForceItemsMode = true;
 		// Night destroys every loose item each frame (DestroyItemsOvernight); paused for the test items, the
 		// re-enabled system clears them again afterwards.
@@ -194,10 +194,8 @@ internal sealed class ItemSwapSelfTest
 		}
 		// 1. Counter with a dirty plate, chef holds a raw ingredient: swap.
 		yield return Basic("counter.swap", Counter, dirty.ID, raw.ID, expectSwap: true, null);
-		// 2. Same with the option off: nothing happens.
-		ItemSwapSettings.TestEnabled = false;
-		yield return Basic("counter.option-off", Counter, dirty.ID, raw.ID, expectSwap: false, "off");
-		ItemSwapSettings.TestEnabled = true;
+		// 2. Same with this player's own option off (through the per-player publish path): nothing happens.
+		yield return OptionOff(dirty.ID, raw.ID);
 		// 3. Look frames: a feasible swap marks the attempt possible, so pointer targeting keeps the target.
 		yield return LookKeepsTarget(dirty.ID, raw.ID);
 		// 4. Vanilla facing (pointer facing off): the plain grab button swaps too.
@@ -208,6 +206,78 @@ internal sealed class ItemSwapSelfTest
 		yield return Table(dirty.ID, raw.ID);
 		// 7. Specific appliances (coffee machine, dish washer, prep station, tray, filters).
 		yield return Specifics(plate, dirty, raw);
+		// 8. The game's own acceptance decides the put down (holders that only take one item / no direct insertion).
+		yield return Acceptance(dirty, raw);
+	}
+
+	/// <summary>
+	/// The option is per player: this instance's own value goes to the host's table via
+	/// <see cref="ItemSwapSettings.PublishLocal"/> (the same path a client's value takes, minus the network).
+	/// </summary>
+	private IEnumerator OptionOff(int targetItem, int heldItem)
+	{
+		ItemSwapSettings.TestEnabled = null;
+		ItemSwapSettings.TestLocal = false;
+		try
+		{
+			float until = Time.realtimeSinceStartup + 2f;
+			while (Time.realtimeSinceStartup < until && ItemSwapSettings.Known(PlayerId) != false)
+			{
+				yield return null;
+			}
+			int other = PlayerId + 100000;
+			Check("option.per-player", ItemSwapSettings.Known(PlayerId) == false && !ItemSwapSettings.EnabledFor(PlayerId) && ItemSwapSettings.EnabledFor(other) == ItemSwapRules.DefaultOn, "own=" + ItemSwapSettings.Known(PlayerId) + " other player=" + ItemSwapSettings.EnabledFor(other));
+			yield return Basic("counter.option-off", Counter, targetItem, heldItem, expectSwap: false, "off");
+		}
+		finally
+		{
+			ItemSwapSettings.TestLocal = null;
+			ItemSwapSettings.TestEnabled = true;
+		}
+	}
+
+	/// <summary>
+	/// Cases that pass every precheck and are decided by the game's own accept systems (AcceptIntoHolder): a counter
+	/// that only takes the plate (like a dish-specific holder) refuses the hand item, an Auto Plater style holder
+	/// (no direct insertion) refuses everything, and the same counter that only takes the hand item swaps.
+	/// </summary>
+	private IEnumerator Acceptance(Item onCounter, Item inHand)
+	{
+		Setup s = new Setup();
+		yield return Prepare(s, Counter, onCounter.ID, inHand.ID);
+		if (s.Appliance != Entity.Null && Em.Exists(s.Appliance))
+		{
+			Em.AddComponentData(s.Appliance, new CItemHolderOnlySpecificItem
+			{
+				ItemID = onCounter.ID
+			});
+		}
+		yield return null;
+		yield return PressAndCheck("accept.only-specific-item-refused", s, expectSwap: false, "put down refused");
+		s = new Setup();
+		yield return Prepare(s, Counter, onCounter.ID, inHand.ID);
+		if (s.Appliance != Entity.Null && Em.Exists(s.Appliance))
+		{
+			Em.AddComponentData(s.Appliance, new CItemHolderFilter
+			{
+				Category = ItemCategory.Generic,
+				AllowAny = true,
+				NoDirectInsertion = true
+			});
+		}
+		yield return null;
+		yield return PressAndCheck("accept.no-direct-insertion-refused", s, expectSwap: false, "put down refused");
+		s = new Setup();
+		yield return Prepare(s, Counter, onCounter.ID, inHand.ID);
+		if (s.Appliance != Entity.Null && Em.Exists(s.Appliance))
+		{
+			Em.AddComponentData(s.Appliance, new CItemHolderOnlySpecificItem
+			{
+				ItemID = inHand.ID
+			});
+		}
+		yield return null;
+		yield return PressAndCheck("accept.only-hand-item-swaps", s, expectSwap: true, null);
 	}
 
 	private class Setup
@@ -247,6 +317,18 @@ internal sealed class ItemSwapSelfTest
 		EntityContext ctx = new EntityContext(Em);
 		if (targetItem != 0 && Em.Exists(s.Appliance) && Em.HasComponent<CItemHolder>(s.Appliance))
 		{
+			// Some appliances fill their own slot first (the coffee machine places a cup from its stock): take
+			// that item out cleanly so exactly one item claims the slot.
+			Entity own = Held(s.Appliance);
+			if (own != Entity.Null)
+			{
+				Info(Name(gdo) + " came with " + ItemName(own) + " in its slot; removed");
+				Em.SetComponentData(s.Appliance, default(CItemHolder));
+				if (Em.Exists(own))
+				{
+					Em.DestroyEntity(own);
+				}
+			}
 			s.TargetItem = ctx.CreateItem(targetItem);
 			ctx.UpdateHolder(s.TargetItem, s.Appliance);
 		}
@@ -353,22 +435,22 @@ internal sealed class ItemSwapSelfTest
 
 	private IEnumerator Table(int targetItem, int heldItem)
 	{
-		Appliance table = FindApplianceWith<CApplianceTable>();
+		// A real dining table (not a pet bowl or a waiting-area table).
+		Appliance table = FindAppliance("Table - Basic Cloth", "Table - Weak Starting", "Table - Large", "Table - Cheap Metal", "Table - Fancy Cloth");
 		Info("table=" + Name(table));
 		if (table == null)
 		{
-			Check("table.no-swap", ok: false, "no table appliance");
+			Check("table.no-swap", ok: false, "no dining table appliance");
 			yield break;
 		}
 		Setup s = new Setup();
 		yield return Prepare(s, table, targetItem, heldItem);
 		if (s.TargetItem == Entity.Null)
 		{
-			Info("table has no item slot: " + string.Join(",", Components(s.Appliance)));
-			Check("table.no-swap", Held(Chef) == s.Held && ItemSwapSystem.SwapCount >= 0, "no slot");
+			Check("table.no-swap", ok: false, "no item slot on the table: " + (s.Appliance == Entity.Null ? "-" : string.Join(",", Components(s.Appliance))));
 			yield break;
 		}
-		yield return PressAndCheck("table.no-swap", s, expectSwap: false, null);
+		yield return PressAndCheck("table.no-swap", s, expectSwap: false, "table");
 	}
 
 	private IEnumerator Specifics(Item plate, Item dirty, Item raw)
@@ -409,7 +491,7 @@ internal sealed class ItemSwapSelfTest
 		Info("coffee machine components: " + string.Join(",", Components(s.Appliance)));
 		// The case is about priority, not about a machine that happens to be unusable (run4: "target blocked").
 		List<string> cleared = new List<string>();
-		foreach (ComponentType t in new[] { ComponentType.ReadWrite<CIsBroken>(), ComponentType.ReadWrite<CDisableAppliance>(), ComponentType.ReadWrite<CIsOnFire>(), ComponentType.ReadWrite<CPreventUse>(), ComponentType.ReadWrite<CPreventItemTransfer>() })
+		foreach (ComponentType t in new[] { ComponentType.ReadWrite<CIsBroken>(), ComponentType.ReadWrite<CDisableAppliance>(), ComponentType.ReadWrite<CIsOnFire>(), ComponentType.ReadWrite<CPreventUse>(), ComponentType.ReadWrite<CPreventItemTransfer>(), ComponentType.ReadWrite<CItemHolderPreventTransfer>() })
 		{
 			if (Em.HasComponent(s.Appliance, t))
 			{

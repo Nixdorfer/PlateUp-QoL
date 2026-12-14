@@ -49,6 +49,7 @@ public static class PointerFeature
 			}, prefix: Method(typeof(PointerReach), nameof(PointerReach.ScopePrefix)), finalizer: Method(typeof(PointerReach), nameof(PointerReach.ScopeFinalizer)));
 		}
 		PointerNet.RegisterHandler();
+		ItemSwap.ItemSwapSettings.RegisterHandler();
 		LocalPointer.Create();
 		UiBlockers.Extra.Add(() => EditMode.CapturesMouse);
 		Debug.Log("[FreeBuild] Pointer facing, reach, walk-through and camera features loaded.");
