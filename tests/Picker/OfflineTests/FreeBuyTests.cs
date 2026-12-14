@@ -162,6 +162,22 @@ public static class FreeBuyTests
 		j.Tick(7f);
 		Check("lost: rejoining starts over (not ready, waits for its window)", !j.AllReady && !j.Lost.Contains(4));
 
+		// A machine that only heartbeated, left and rejoined much later does not count as lost from its old report.
+		FreeBuySession h = NewSession(1, 2, 3);
+		h.Tick(0f);
+		h.Apply(FreeBuyOps.Shown, 1, 1);
+		h.Apply(FreeBuyOps.Shown, 2, 1);
+		h.Apply(FreeBuyOps.Shown, 3, 1);
+		h.SetReady(1, ready: true);
+		h.SetPresent(new int[2] { 1, 3 });
+		h.SetClock(30f);
+		h.Apply(FreeBuyOps.Shown, 1, 1);
+		h.Apply(FreeBuyOps.Shown, 3, 1);
+		h.SetPresent(new int[3] { 1, 2, 3 });
+		h.Tick(30f);
+		h.SetReady(3, ready: true);
+		Check("lost: a heartbeating machine that rejoins is not lost from its old report", !h.Lost.Contains(2) && !h.AllReady);
+
 		// Disconnect: a client that disappears from the game never blocks.
 		FreeBuySession d = NewSession(1, 2);
 		d.Tick(0f);

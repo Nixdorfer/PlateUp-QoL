@@ -437,7 +437,7 @@ public partial class SelfTest
 	/// <summary>
 	/// Controllers in the night shop: the window blocks the game's input and reads the game's menu actions instead
 	/// (as the game delivers them while blocked: held buttons read Consumed). D-pad moves the gold frame, A adds,
-	/// X removes one copy, B closes; Start (Ready) is the last step of the night0 session.
+	/// X removes one copy, B does nothing (the shop cannot be closed); Start (Ready) is the last step of the night0 session.
 	/// </summary>
 	private IEnumerator ControllerChecks(string tag, FreeBuySession session, FreeBuyWindow window)
 	{

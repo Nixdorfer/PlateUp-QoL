@@ -443,6 +443,10 @@ public sealed class FreeBuySession
 		{
 			_waitingSince.Remove(gone);
 		}
+		foreach (int gone in _lastShown.Keys.Where((int m) => !_present.Contains(m)).ToList())
+		{
+			_lastShown.Remove(gone);
+		}
 		Changed();
 		return true;
 	}

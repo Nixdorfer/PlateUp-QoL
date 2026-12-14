@@ -318,6 +318,16 @@ public partial class FreeBuyWindow : MonoBehaviour
 	{
 		try
 		{
+			if (!global::PlateUpQoL.Core.QolGate.Picker)
+			{
+				// Picker switched off (F1) while the shop is open: the host stops the session, so do not leave a
+				// window nobody can close.
+				if (IsOpen)
+				{
+					Close();
+				}
+				return;
+			}
 			FreeBuyState state = FreeBuyNet.State;
 			bool live = state != null && state.Open && !state.Done && state.Session != 0;
 			if (live && ((state.Session != _autoShownSession && (!state.Blocked || _openWhenStarted)) || (!IsOpen && state.Session == _reopenSession)))
@@ -347,8 +357,7 @@ public partial class FreeBuyWindow : MonoBehaviour
 			{
 				// Closed by something else (no Cancel / close exists): this machine counts as ready.
 				ReportLost("window hidden or destroyed");
-				IsOpen = false;
-				InputBlocker.NotifyClosed();
+				HideBroken();
 				return;
 			}
 			// No Esc / close: the window stays until everyone is ready.
@@ -379,8 +388,45 @@ public partial class FreeBuyWindow : MonoBehaviour
 		catch (Exception ex)
 		{
 			UnityEngine.Debug.LogError("[Dory's Appliance Picker] Night shop window failed to open: " + ex);
-			IsOpen = false;
 			ReportLost("failed to show");
+			HideBroken();
+			try
+			{
+				// A half-built window is not reused: the next open builds it again.
+				DestroyWindow();
+			}
+			catch (Exception)
+			{
+			}
+		}
+	}
+
+	/// <summary>
+	/// Hides whatever a failed or externally hidden window left behind (half-built canvas, shade, hover card) and
+	/// gives back the game's cursor and input; the host already counts this machine as ready.
+	/// </summary>
+	private void HideBroken()
+	{
+		IsOpen = false;
+		try
+		{
+			InputBlocker.NotifyClosed();
+			if (_root != null)
+			{
+				GameObject selected = EventSystem.current?.currentSelectedGameObject;
+				if (selected != null && selected.transform.IsChildOf(_root.transform))
+				{
+					EventSystem.current.SetSelectedGameObject(null);
+				}
+				_root.SetActive(value: false);
+			}
+			HideHover();
+			Cursor.visible = _savedCursorVisible;
+			Cursor.lockState = _savedCursorLock;
+		}
+		catch (Exception ex)
+		{
+			UnityEngine.Debug.LogWarning("[Dory's Appliance Picker] Night shop window cleanup failed: " + ex.Message);
 		}
 	}
 
