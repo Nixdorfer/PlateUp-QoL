@@ -4,6 +4,7 @@ using System.Linq;
 using PlateUpQoL.Cards;
 using PlateUpQoL.Cards.Helpers;
 using PlateUpQoL.Cards.Net;
+using PlateUpQoL.Cards.Pick;
 using PlateUpQoL.Core;
 using PlateUpQoL.Core.Net;
 
@@ -91,12 +92,49 @@ internal static class Program
 		GreyscaleChecks();
 		EssentialsChecks();
 		UndoChecks();
+		PickChecks();
 
 		Console.WriteLine(_failed == 0 ? "ALL PASSED" : (_failed + " FAILED"));
 		return _failed == 0 ? 0 : 1;
 	}
 
 	/// <summary>State categories keep the list taken when they were entered.</summary>
+	/// <summary>Card choice screen: paid reroll rules (cost range, which pair replaces the current one, reasons) and the request / state codec.</summary>
+	private static void PickChecks()
+	{
+		Check(CardPickRules.NormaliseCost(0) == 10 && CardPickRules.NormaliseCost(10) == 10 && CardPickRules.NormaliseCost(12) == 10 && CardPickRules.NormaliseCost(13) == 15 && CardPickRules.NormaliseCost(47) == 45 && CardPickRules.NormaliseCost(48) == 50 && CardPickRules.NormaliseCost(500) == 50, "pick: cost clamped to 10-50 in steps of 5");
+		Check(CardPickRules.Compare(1, 2, 3, 4) == PairDiff.Disjoint && CardPickRules.Compare(1, 2, 2, 1) == PairDiff.Same && CardPickRules.Compare(1, 2, 1, 5) == PairDiff.Partial && CardPickRules.Compare(1, 2, 5, 2) == PairDiff.Partial, "pick: pair comparison");
+		Check(CardPickRules.Compare(1, 2, 0, 4) == PairDiff.Same && CardPickRules.Compare(1, 2, 4, 4) == PairDiff.Same && CardPickRules.Compare(1, 2, 3, 0) == PairDiff.Same, "pick: missing or doubled card is never offered");
+		Check(CardPickRules.Choose(new List<(int, int)> { (1, 2), (2, 3), (4, 5), (6, 7) }, 1, 2) == 2, "pick: first pair with two new cards wins over an earlier partial one");
+		Check(CardPickRules.Choose(new List<(int, int)> { (2, 1), (1, 3), (3, 2) }, 1, 2) == 1, "pick: tiny pool falls back to the first pair with one new card");
+		Check(CardPickRules.Choose(new List<(int, int)> { (2, 1), (1, 2), (0, 0) }, 1, 2) == -1 && CardPickRules.Choose(new List<(int, int)>(), 1, 2) == -1, "pick: no other cards -> nothing to offer");
+		Check(CardPickRules.SamePair(3, 4, 4, 3) && !CardPickRules.SamePair(3, 4, 3, 5), "pick: same pair in any order");
+		Check(CardPickRules.Reason(true, true, 2, true, true, true, 10, 10) == null, "pick: enough money (exactly the cost) -> enabled");
+		Check(CardPickRules.Reason(true, true, 2, true, true, true, 9, 10) == CardPickRules.ReasonMoney, "pick: one coin short -> money reason");
+		Check(CardPickRules.Reason(true, true, 2, true, true, false, 100, 10) == CardPickRules.ReasonNoCards, "pick: no alternative pair -> no cards reason (before money)");
+		Check(CardPickRules.Reason(false, true, 2, true, true, true, 100, 10) == CardPickRules.ReasonOff && CardPickRules.Reason(true, false, 0, false, false, false, 100, 10) == CardPickRules.ReasonNone, "pick: module off / no popup");
+		Check(CardPickRules.Reason(true, true, 1, true, true, true, 100, 10) == CardPickRules.ReasonSingle && CardPickRules.Reason(true, true, 2, false, true, true, 100, 10) == CardPickRules.ReasonSpecial && CardPickRules.Reason(true, true, 2, true, false, true, 100, 10) == CardPickRules.ReasonSpecial, "pick: single card / special reward / unknown pack cannot be rerolled");
+		CardsRequest ok = new CardsRequest { Op = CardsRequest.OpPickReroll, RequestId = "a:1", Sender = "a" };
+		ok.Ids.Add(5);
+		ok.Ids.Add(9);
+		Check(CardsChannelCodec.Validate(ok) == null, "pick: reroll request with the pair is valid");
+		Check(CardsChannelCodec.TryDecodeRequest(CardsChannelCodec.Encode(ok), out CardsRequest back) && back.Op == CardsRequest.OpPickReroll && back.Ids.Count == 2 && back.Ids.Contains(5) && back.Ids.Contains(9), "pick: reroll request round trip");
+		CardsRequest bad = new CardsRequest { Op = CardsRequest.OpPickReroll, RequestId = "a:2", Sender = "a" };
+		bad.Ids.Add(5);
+		Check(CardsChannelCodec.Validate(bad) == "net.invalid", "pick: reroll request needs two cards");
+		bad.Ids.Add(5);
+		Check(CardsChannelCodec.Validate(bad) == "net.invalid", "pick: reroll request with the same card twice is invalid");
+		CardsState s = new CardsState { InKitchen = true, PickReason = CardPickRules.ReasonMoney, PickCost = 25 };
+		Check(CardsChannelCodec.TryDecodeState(CardsChannelCodec.Encode(s), out CardsState s2) && s2.PickReason == CardPickRules.ReasonMoney && s2.PickCost == 25, "pick: host status travels in the shared state");
+		CardsState s3 = new CardsState { PickReason = "", PickCost = 10 };
+		CardsChannelCodec.TryDecodeState(CardsChannelCodec.Encode(s3), out CardsState s4);
+		CardsMirror mirror = new CardsMirror();
+		mirror.Apply(s4);
+		Check(mirror.PickReason == "" && mirror.PickCost == 10, "pick: mirror keeps an enabled status and the cost");
+		mirror.Clear();
+		Check(mirror.PickReason == "" && mirror.PickCost == 0 && !mirror.Valid, "pick: mirror cleared");
+	}
+
 	private static void SnapshotChecks()
 	{
 		Check(CategorySnapshot.IsStateCategory("enabled") && CategorySnapshot.IsStateCategory("disabled") && CategorySnapshot.IsStateCategory("fav") && CategorySnapshot.IsStateCategory("autoadd"), "state categories use a snapshot");

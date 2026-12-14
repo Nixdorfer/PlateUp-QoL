@@ -38,7 +38,9 @@ public static class UiBlockers
 	public static bool QolWindowsOpen()
 	{
 		return global::PlateUpQoL.Core.UI.QolWindowStack.AnyOpen || global::PlateUpQoL.Core.UI.QolInputBlocker.IsBlocking
-			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking;
+			|| global::PlateUpQoL.Picker.InputBlocker.IsBlocking || global::PlateUpQoL.Cards.CardsInputBlocker.IsBlocking
+			// The game's card choice screen: WASD / arrows must not pan the build-mode / editor camera under it.
+			|| global::PlateUpQoL.Cards.Pick.CardPickScreen.BlocksCamera;
 	}
 
 	private static List<Func<bool>> Resolved;
