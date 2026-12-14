@@ -17,7 +17,7 @@ namespace GateTests;
 /// Offline checks of the hot module gates over the built assembly's metadata and IL:
 /// <list type="bullet">
 /// <item>every type, ECS system (IModSystem / Kitchen / Unity.Entities system base) and view is in PlateUpQoL.*;</item>
-/// <item>every system's own OnUpdate reads its module's QolGate field;</item>
+/// <item>every system's own OnUpdate reads its module's QolGate field (Desks: DesksModule.Active, which the registry wires to QolGate.Desks);</item>
 /// <item>every Harmony patch method (attribute patches, manually applied *Prefix/*Postfix/*Finalizer/*Transpiler methods and
 /// [QolPatchCallback] methods) reads its module's QolGate field, unless it carries [QolGateExempt(reason)];</item>
 /// <item>the QolChannels view-id table is distinct and in the high range.</item>
@@ -53,6 +53,12 @@ public static class Program
 	private static readonly Dictionary<string, string> KnownUngated = new Dictionary<string, string>
 	{
 		["PlateUpQoL.Picker.ReLocalisePatch::Postfix"] = "re-translates the Picker pause-menu entries; NativeMenu.cs is being replaced by the F1 settings system"
+	};
+
+	/// <summary>Module gate accessors that read QolGate indirectly (Desks keeps its own delegate, set by the registry to QolGate.Desks).</summary>
+	private static readonly Dictionary<string, string> GateAccessors = new Dictionary<string, string>
+	{
+		["PlateUpQoL.Desks.DesksModule::get_Active"] = "Desks"
 	};
 
 	private static MetadataReader _md;
@@ -238,7 +244,7 @@ public static class Program
 				}
 			}
 		}
-		foreach (string m in new[] { "Builder", "Picker", "Cards" })
+		foreach (string m in new[] { "Builder", "Picker", "Cards", "Desks" })
 		{
 			Console.WriteLine("INFO " + m + ": " + gated.GetValueOrDefault(m) + " gated patch method(s), " + exempt.GetValueOrDefault(m) + " exempt");
 		}
@@ -247,8 +253,8 @@ public static class Program
 			Console.WriteLine("INFO exempt " + e);
 		}
 		Check(patchClasses >= 20, "Harmony patch classes found", patchClasses.ToString());
-		// Floors: catch a discovery that silently finds nothing (counts at the time of writing: 26 / 4 / 8 gated).
-		Check(gated.GetValueOrDefault("Builder") >= 26 && gated.GetValueOrDefault("Picker") >= 4 && gated.GetValueOrDefault("Cards") >= 8, "gated patch methods found in every module");
+		// Floors: catch a discovery that silently finds nothing (counts at the time of writing: 26 / 4 / 8 / 2 gated).
+		Check(gated.GetValueOrDefault("Builder") >= 26 && gated.GetValueOrDefault("Picker") >= 4 && gated.GetValueOrDefault("Cards") >= 8 && gated.GetValueOrDefault("Desks") >= 2, "gated patch methods found in every module");
 		Check(bad.Count == 0, "every Harmony patch method reads its module's QolGate (or is exempt with a reason)", string.Join("; ", bad));
 	}
 
@@ -260,7 +266,7 @@ public static class Program
 		Check(ids.Length == 3 && ids.Distinct().Count() == ids.Length, "QolChannels: one distinct view id per module", string.Join(",", ids));
 		Check(ids.All(id => id > 0 && (id & 0x40000000) != 0), "QolChannels: ids positive and in the high range");
 		Check(QolChannels.All.All(c => c.Id == QolChannels.StableId(c.Key)) && QolChannels.Fnv1a("a") == 0xE40C292Cu, "QolChannels: ids are the stable FNV-1a of the keys");
-		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { ModuleIds.Builder, ModuleIds.Cards, ModuleIds.Picker }), "QolChannels: one entry per module");
+		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { ModuleIds.Builder, ModuleIds.Cards, ModuleIds.Picker }), "QolChannels: one entry per networked module (Desks has no channel)");
 		Check(QolChannels.IsOurs(QolChannels.Cards) && !QolChannels.IsOurs(1), "QolChannels.IsOurs");
 	}
 
@@ -268,7 +274,7 @@ public static class Program
 
 	private static string ModuleOf(string fullName)
 	{
-		foreach (string m in new[] { "Builder", "Picker", "Cards" })
+		foreach (string m in new[] { "Builder", "Picker", "Cards", "Desks" })
 		{
 			if (fullName.StartsWith("PlateUpQoL." + m + ".", StringComparison.Ordinal))
 			{
@@ -412,7 +418,7 @@ public static class Program
 	private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
 		.Select(f => (OpCode)f.GetValue(null)).ToDictionary(o => o.Value, o => o);
 
-	/// <summary>Names of the QolGate members (fields Builder / Picker / Cards, method IsOpen) the method body reads.</summary>
+	/// <summary>Names of the QolGate members (fields Builder / Picker / Cards / Desks, method IsOpen) and gate accessors the method body reads.</summary>
 	private static HashSet<string> GateReads(MethodDefinition m)
 	{
 		HashSet<string> found = new HashSet<string>();
@@ -474,9 +480,14 @@ public static class Program
 				else if (h.Kind == HandleKind.MethodDefinition)
 				{
 					MethodDefinition md = _md.GetMethodDefinition((MethodDefinitionHandle)h);
-					if (FullName(md.GetDeclaringType()) == "PlateUpQoL.Core.QolGate")
+					string owner = FullName(md.GetDeclaringType());
+					if (owner == "PlateUpQoL.Core.QolGate")
 					{
 						found.Add(_md.GetString(md.Name));
+					}
+					else if (GateAccessors.TryGetValue(owner + "::" + _md.GetString(md.Name), out string gateModule))
+					{
+						found.Add(gateModule);
 					}
 				}
 				break;
