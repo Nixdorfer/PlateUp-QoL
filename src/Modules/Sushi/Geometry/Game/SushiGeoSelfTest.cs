@@ -78,6 +78,10 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 
 	private Material _badMat;
 
+	private Material _whiteMat;
+
+	private List<SushiTile> _rectTiles = new List<SushiTile>();
+
 	private readonly List<(SushiLoop Loop, Color Colour)> _drawn = new List<(SushiLoop, Color)>();
 
 	private static void Log(object m) => Debug.Log("[QoL/Sushi] " + m);
@@ -337,9 +341,30 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		Check("live.site.rooms-match-game", roomMismatch == 0 && insideMismatch == 0, "room mismatches " + roomMismatch + ", inside mismatches " + insideMismatch);
 		Check("live.site.edges-match-game-reachability", reachMismatch == 0 && reachChecked > 0, reachChecked + " indoor neighbour pairs, " + reachMismatch + " mismatches " + firstReach);
 		Check("live.site.occupancy", occMismatch == 0 && occupied > 0, occupied + " occupied tiles");
+		// tile coordinates are world coordinates: every occupant stands on the centre of its tile
+		int atCentre = 0;
+		string offCentre = "";
+		foreach (SushiTile t in _site.Tiles.Where(_site.Occupied).OrderBy(t => t))
+		{
+			Entity e = _tiles.GetPrimaryOccupant(new IntVector3(t.X, 0, t.Y));
+			if (e == default(Entity) || !_em.HasComponent<CPosition>(e))
+			{
+				continue;
+			}
+			Vector3 pos = _em.GetComponentData<CPosition>(e).Position;
+			if (Mathf.Abs(pos.x - t.X) < 0.05f && Mathf.Abs(pos.z - t.Y) < 0.05f)
+			{
+				atCentre++;
+			}
+			else if (offCentre.Length < 200)
+			{
+				offCentre += " " + t + "@" + pos;
+			}
+		}
+		Check("live.site.world-coords", atCentre > 0 && offCentre.Length == 0, atCentre + " occupants on their tile centre" + offCentre);
 		SushiTile? ein = _site.EntranceInside;
 		SushiTile? eout = _site.EntranceOutside;
-		Check("live.site.entrance", ein != null && eout != null && _site.Indoor(ein.Value) && !_site.Indoor(eout.Value) && _site.Edge(ein.Value, eout.Value) == SushiEdgeKind.FrontDoor && _site.StreetPath.Count > 0, ein + " / " + eout + " street " + _site.StreetPath.Count);
+		Check("live.site.entrance", ein != null && eout != null && _site.Indoor(ein.Value) && !_site.Indoor(eout.Value) && _site.Edge(ein.Value, eout.Value) == SushiEdgeKind.FrontDoor && _site.StreetPath.All(t => !_site.Indoor(t) && t.X == ein.Value.X && t.Y < ein.Value.Y), ein + " / " + eout + ", street path tiles in the lot " + _site.StreetPath.Count + (eout != null && !_site.Contains(eout.Value) ? " (door on the lot edge)" : ""));
 		HashSet<SushiTile> reach = _site.Reachable(null, null);
 		int indoorFree = _site.Tiles.Count(t => _site.Indoor(t) && !_site.Occupied(t));
 		Check("live.site.reachable", ein != null && reach.Contains(ein.Value) && reach.Count > 0, reach.Count + " of " + indoorFree + " free indoor tiles reachable from the door");
@@ -397,6 +422,8 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 			return slow;
 		}
 		SushiValidation vv = SushiRules.Validate(valid, _site);
+		_rectTiles = valid.Tiles.ToList();
+		Info("valid loop surroundings: " + string.Join(", ", _rectTiles.OrderBy(t => t).SelectMany(t => SushiDirs.All.Where(d => !valid.Occupies(t.Step(d))).Select(d => t + d.Letter().ToString() + "=" + _site.Edge(t, t.Step(d)) + (_site.Occupied(t.Step(d)) ? "+app" : "")))));
 		SushiLoop loop = vv.Topology.Loops[0];
 		slow.Add(loop);
 		Check("live.rule.valid-loop-shape", vv.Topology.Loops.Count == 1 && vv.DoorsToHatch.Count == 0 && Math.Abs(loop.Length - SushiTopology.Build(valid).Loops[0].Length) < 1e-4f, "length " + loop.Length.ToString("0.###", CultureInfo.InvariantCulture) + " slots " + loop.SlotCount() + " price " + SushiRules.Quote(new SushiTrack(), valid));
@@ -578,6 +605,21 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 		foreach (SushiLoop l in slow)
 		{
 			DrawLoop(l, SlowColour, _slowMat);
+		}
+		// tile outlines (thin white squares at +-0.5) of the valid loop's tiles, to see the lanes against the floor grid
+		_whiteMat = MakeMaterial(Color.white);
+		foreach (SushiTile t in _rectTiles)
+		{
+			GameObject go = new GameObject("tile " + t);
+			go.transform.SetParent(_root.transform, worldPositionStays: false);
+			LineRenderer line = go.AddComponent<LineRenderer>();
+			line.sharedMaterial = _whiteMat;
+			line.startColor = line.endColor = Color.white;
+			line.widthMultiplier = 0.025f;
+			line.loop = true;
+			line.useWorldSpace = true;
+			line.positionCount = 4;
+			line.SetPositions(new[] { new Vector3(t.X - 0.5f, LineHeight - 0.01f, t.Y - 0.5f), new Vector3(t.X - 0.5f, LineHeight - 0.01f, t.Y + 0.5f), new Vector3(t.X + 0.5f, LineHeight - 0.01f, t.Y + 0.5f), new Vector3(t.X + 0.5f, LineHeight - 0.01f, t.Y - 0.5f) });
 		}
 		if (fast != null)
 		{
@@ -832,7 +874,7 @@ internal sealed class SushiGeoSelfTest : MonoBehaviour
 			UnityEngine.Object.Destroy(_root);
 			_root = null;
 		}
-		foreach (Material m in new[] { _slowMat, _fastMat, _badMat })
+		foreach (Material m in new[] { _slowMat, _fastMat, _badMat, _whiteMat })
 		{
 			if (m != null)
 			{
