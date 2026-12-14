@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 850;
+	public const int HantSourceCount = 862;
 
-	public const string HantSourceHash = "fed9ce33271d1e64085fcb493897990966b7359acfb5fb006fc1089721000a2c";
+	public const string HantSourceHash = "d8a725495c8c245467edb6e3b89e2d69856d99c1f4f227add6edc6f5334be2c7";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(696, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(706, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -24,6 +24,7 @@ public static partial class QolText
 		["+ 添至开局"] = "+ 添至開局",
 		["+{0} 金币"] = "+{0} 金幣",
 		["-1 = 游戏默认，0 = 不发卡。"] = "-1 = 遊戲預設，0 = 不發卡。",
+		["1× = 与原版洗碗机相同时长。0.5× = 两倍时长，5× = 五分之一时长。\n从下一轮清洗起生效。"] = "1× = 與原版洗碗機相同時長。0.5× = 兩倍時長，5× = 五分之一時長。\n從下一輪清洗起生效。",
 		["B 关闭"] = "B 關閉",
 		["Dory 家具选择器"] = "Dory 家具選擇器",
 		["FreeBuildBackups 中保留最新的份数。\n0 = 全部保留。"] = "FreeBuildBackups 中保留最新的份數。\n0 = 全部保留。",
@@ -48,6 +49,7 @@ public static partial class QolText
 		["★ 已跳过 {0}"] = "★ 已跳過 {0}",
 		["。需要修正对应卡片的定义。"] = "。需要修正對應卡片的定義。",
 		["一次性：升级后该柜子\n不再响应研究桌。"] = "一次性：升級後該櫃子\n不再響應研究桌。",
+		["一次清洗 8 个盘子"] = "一次清洗 8 個盤子",
 		["万圣节"] = "萬聖節",
 		["上下朝向互拼、左右朝向互拼，两者不拼。\n放下的餐桌沿用相邻餐桌的朝向。"] = "上下朝向互拼、左右朝向互拼，兩者不拼。\n放下的餐桌沿用相鄰餐桌的朝向。",
 		["上次操作详情"] = "上次操作詳情",
@@ -186,6 +188,7 @@ public static partial class QolText
 		["只能修改餐厅室内的地板。"] = "只能修改餐廳室內的地板。",
 		["只能在夜间（营业日之间）于餐厅内改建。"] = "只能在夜間（營業日之間）於餐廳內改建。",
 		["可升级"] = "可升級",
+		["可放 8 个脏盘子。按互动键一次洗完全部；装满会自动开机"] = "可放 8 個髒盤子。按互動鍵一次洗完全部；裝滿會自動開機",
 		["同一房间"] = "同一房間",
 		["同类桌子不抢同一个柜子"] = "同類桌子不搶同一個櫃子",
 		["回到总部"] = "回到總部",
@@ -270,6 +273,7 @@ public static partial class QolText
 		["布局编辑器（F8）"] = "布局編輯器（F8）",
 		["布局编辑镜头"] = "布局編輯鏡頭",
 		["带骨肉"] = "帶骨肉",
+		["干净盘子逐个放到柜子旁边的盘子堆（先门前，再右、左、后）。"] = "乾淨盤子逐個放到櫃子旁邊的盤子堆（先門前，再右、左、後）。",
 		["幽灵擀面杖"] = "幽靈擀麵杖",
 		["庄重"] = "莊重",
 		["应用"] = "應用",
@@ -382,6 +386,7 @@ public static partial class QolText
 		["改动 {0}"] = "改動 {0}",
 		["改建餐厅前请重启游戏。"] = "改建餐廳前請重啟遊戲。",
 		["放弃重来即结束存档。\n联机时以房主设置为准。"] = "放棄重來即結束存檔。\n連線時以房主設定為準。",
+		["放满 8 个脏盘子后自动开始清洗。随时也可以手动开机。"] = "放滿 8 個髒盤子後自動開始清洗。隨時也可以手動開機。",
 		["放置删除区"] = "放置刪除區",
 		["效果数值无效。"] = "效果數值無效。",
 		["效果数据不完整或无效。"] = "效果資料不完整或無效。",
@@ -481,6 +486,9 @@ public static partial class QolText
 		["没有可撤销的操作"] = "沒有可撤銷的操作",
 		["没有可重做的操作"] = "沒有可重做的操作",
 		["没服务好就离开的一桌扣除本餐菜金 × N\n（0 = 不扣；金币不会扣成负数）。"] = "沒服務好就離開的一桌扣除本餐菜金 × N\n（0 = 不扣；金幣不會扣成負數）。",
+		["洗好的盘子自动放到旁边的盘子堆。可以把剩饭倒进去。不会洒水"] = "洗好的盤子自動放到旁邊的盤子堆。可以把剩飯倒進去。不會灑水",
+		["洗完自动放到旁边的盘子堆"] = "洗完自動放到旁邊的盤子堆",
+		["洗碗柜清洗速度"] = "洗碗櫃清洗速度",
 		["浏览方式"] = "瀏覽方式",
 		["清凉卡"] = "清涼卡",
 		["清空开局配置"] = "清空開局配置",
@@ -557,6 +565,7 @@ public static partial class QolText
 		["自动"] = "自動",
 		["自动化"] = "自動化",
 		["自动恢复原版模式"] = "自動恢復原版模式",
+		["自动收纳"] = "自動收納",
 		["自动添加"] = "自動添加",
 		["自动添加已跳过 "] = "自動添加已跳過 ",
 		["自动添加：已添加 {result2.OrderedIDs.Count} 张，跳过 {result2.Issues.Count} 张。"] = "自動添加：已添加 {result2.OrderedIDs.Count} 張，跳過 {result2.Issues.Count} 張。",
@@ -586,6 +595,7 @@ public static partial class QolText
 		["蓝色大马士革纹"] = "藍色大馬士革紋",
 		["蓝色油毡"] = "藍色油氈",
 		["装修商店"] = "裝修商店",
+		["装满 8 个自动开机"] = "裝滿 8 個自動開機",
 		["装饰"] = "裝飾",
 		["订单栏最多格数"] = "訂單欄最多格數",
 		["设施设置"] = "設施設定",
@@ -713,7 +723,7 @@ public static partial class QolText
 	};
 
 	/// <summary>Per-character fallback for texts composed at run time (characters that are valid Traditional too are left out).</summary>
-	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(253)
+	private static readonly Dictionary<char, char> HantChars = new Dictionary<char, char>(258)
 	{
 		['万'] = '萬',
 		['与'] = '與',
@@ -739,6 +749,7 @@ public static partial class QolText
 		['册'] = '冊',
 		['写'] = '寫',
 		['决'] = '決',
+		['净'] = '淨',
 		['凉'] = '涼',
 		['减'] = '減',
 		['击'] = '擊',
@@ -831,6 +842,7 @@ public static partial class QolText
 		['毡'] = '氈',
 		['汉'] = '漢',
 		['没'] = '沒',
+		['洒'] = '灑',
 		['测'] = '測',
 		['浏'] = '瀏',
 		['滚'] = '滾',
@@ -858,6 +870,7 @@ public static partial class QolText
 		['约'] = '約',
 		['级'] = '級',
 		['纯'] = '純',
+		['纳'] = '納',
 		['纸'] = '紙',
 		['纹'] = '紋',
 		['线'] = '線',
@@ -881,6 +894,7 @@ public static partial class QolText
 		['网'] = '網',
 		['罚'] = '罰',
 		['联'] = '聯',
+		['脏'] = '髒',
 		['节'] = '節',
 		['获'] = '獲',
 		['营'] = '營',
@@ -959,6 +973,7 @@ public static partial class QolText
 		['颜'] = '顏',
 		['额'] = '額',
 		['饪'] = '飪',
+		['饭'] = '飯',
 		['饰'] = '飾',
 		['马'] = '馬',
 		['验'] = '驗',

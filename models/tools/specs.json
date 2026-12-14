@@ -351,5 +351,76 @@
         ]
       ]
     ]
+  },
+  "dish_cabinet": {
+    "maxTris": 1500,
+    "bounds": {
+      "min": [
+        -0.45,
+        0.0,
+        -0.45
+      ],
+      "max": [
+        0.45,
+        1.45,
+        0.45
+      ]
+    },
+    "minSize": [
+      0.85,
+      1.38,
+      0.8
+    ],
+    "materials": [
+      "Plastic - White",
+      "Metal - Silver",
+      "Metal- Shiny",
+      "Metal - Tint Blue",
+      "Metal Dark",
+      "Plastic - Black",
+      "Plastic - Black Dark",
+      "Plastic - Blue",
+      "Indicator Light"
+    ],
+    "anchors": {
+      "plate0": 3,
+      "plate1": 3,
+      "plate2": 3,
+      "plate3": 3,
+      "plate4": 3,
+      "plate5": 3,
+      "plate6": 3,
+      "plate7": 3,
+      "statusLight": 3,
+      "progressAnchor": 3,
+      "doorHinge": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.46,
+        0.0,
+        -0.46
+      ],
+      "max": [
+        0.46,
+        1.7,
+        0.5
+      ]
+    },
+    "previewHost": [
+      [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.9,
+          0.5
+        ]
+      ]
+    ],
+    "previewHostWire": true
   }
 }

@@ -67,6 +67,7 @@ public static partial class QolText
 		AddPointer();
 		AddGameMode();
 		AddTables();
+		AddDishes();
 		AddBuilderTexts();
 		AddCardsTexts();
 		AddPickerTexts();
