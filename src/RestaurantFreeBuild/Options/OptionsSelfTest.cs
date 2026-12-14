@@ -42,7 +42,7 @@ internal static class OptionsSelfTest
 		// Page buttons on the top page, in the game language.
 		List<string> expectedButtons = OptionLayout.Pages.Select(p => PointerL10n.T(p.ButtonKey)).ToList();
 		SelfTest.Check("options.pages.top-page-buttons", r.PageButtons.SequenceEqual(expectedButtons), string.Join(" | ", r.PageButtons));
-		// Every option (old ones and the camera centring per mode) registered exactly once, on the layout's page.
+		// Every option (old ones, the camera centring per mode, the day flow) registered exactly once, on the layout's page.
 		List<string> wrong = new List<string>();
 		foreach (string key in OptionLayout.AllKeys())
 		{

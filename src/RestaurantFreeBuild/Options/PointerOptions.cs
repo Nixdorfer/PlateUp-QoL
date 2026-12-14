@@ -153,6 +153,23 @@ public static class PointerOptions
 	/// <summary>Default a toggle is registered with in PreferenceSystem (self-test).</summary>
 	public static bool RegisteredDefault(string key) => Backend.RegisteredDefault(key);
 
+	/// <summary>Default PreferenceSystem actually holds for a registered option (self-test), or null (missing / not registered).</summary>
+	public static object PreferenceSystemDefault(string key)
+	{
+		if (!Available)
+		{
+			return null;
+		}
+		try
+		{
+			return Backend.DefaultOf(key);
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
 	/// <summary>Writes a boolean option by key (saved by PreferenceSystem; no-op when it is missing).</summary>
 	public static void SetOption(string key, bool value)
 	{
@@ -619,6 +636,7 @@ public static class PointerOptions
 				KeyObstacles => DefaultObstacles,
 				KeyWalkThrough => DefaultWalkThrough,
 				Softcore.SoftcoreRules.Key => Softcore.SoftcoreRules.Default,
+				DayEnd.DayEndRules.Key => DayEnd.DayEndRules.Default,
 				_ when Array.IndexOf(CollisionMath.OptionKeys, key) >= 0 => true,
 				_ => false,
 			};

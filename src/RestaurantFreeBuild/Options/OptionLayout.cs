@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RestaurantFreeBuild.Collision;
+using RestaurantFreeBuild.DayEnd;
 using RestaurantFreeBuild.Softcore;
 
 namespace RestaurantFreeBuild.Options;
@@ -143,7 +144,7 @@ public static class OptionLayout
 
 	private static OptionItem C(string key) => new OptionItem(OptionKind.Centre, key);
 
-	public static readonly OptionPage[] Pages = new OptionPage[4]
+	public static readonly OptionPage[] Pages = new OptionPage[5]
 	{
 		new OptionPage
 		{
@@ -189,6 +190,17 @@ public static class OptionLayout
 				T(SoftcoreRules.Key),
 				I("softcoreInfo"),
 				I("softcoreInfo2")
+			}
+		},
+		new OptionPage
+		{
+			Id = "dayflow",
+			ButtonKey = "dayFlow",
+			Items = new OptionItem[3]
+			{
+				T(DayEndRules.Key),
+				I("dayEndInfo"),
+				I("dayEndInfo2")
 			}
 		}
 	};
@@ -283,6 +295,7 @@ public static class OptionLayout
 			KeyCentreBuild => "centreBuild",
 			KeyCentreEditor => "centreEditor",
 			SoftcoreRules.Key => "softcore",
+			DayEndRules.Key => "dayEnd",
 			"collisionPlayers" => "collPlayers",
 			"collisionCustomers" => "collCustomers",
 			"collisionDoors" => "collDoors",
@@ -458,12 +471,16 @@ public static class OptionLayout
 	/// <summary>Options added after the split into pages (camera centring per mode, round 11).</summary>
 	public static readonly string[] CentreKeys = new string[3] { KeyCentrePlay, KeyCentreBuild, KeyCentreEditor };
 
+	/// <summary>Options added after the camera centring (round 12: manual day end on the page "Day flow").</summary>
+	public static readonly string[] DayFlowKeys = new string[1] { DayEndRules.Key };
+
 	/// <summary>Every saved option key the menu must hold: the legacy ones plus the newer ones.</summary>
 	public static string[] AllKeys()
 	{
-		string[] all = new string[LegacyKeys.Length + CentreKeys.Length];
+		string[] all = new string[LegacyKeys.Length + CentreKeys.Length + DayFlowKeys.Length];
 		LegacyKeys.CopyTo(all, 0);
 		CentreKeys.CopyTo(all, LegacyKeys.Length);
+		DayFlowKeys.CopyTo(all, LegacyKeys.Length + CentreKeys.Length);
 		return all;
 	}
 
