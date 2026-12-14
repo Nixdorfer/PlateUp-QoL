@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Kitchen;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// Essential appliances for a card added with "+ Run" (host only, in a restaurant).
@@ -101,7 +101,7 @@ public partial class CardsManagerController
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("Could not list the parcels delivered for " + unlockID + ": " + ex);
+			CardsModule.LogWarning("Could not list the parcels delivered for " + unlockID + ": " + ex);
 			return "";
 		}
 		finally
@@ -127,12 +127,12 @@ public partial class CardsManagerController
 			{
 				Post(plan);
 				LastDeliveryOwnCount = plan.Count;
-				Main.LogInfo("Delivered essentials for " + CardName(unlockID) + ": " + string.Join(", ", plan.Select((EssentialsPlanner.Delivery d) => d.ToString())));
+				CardsModule.LogInfo("Delivered essentials for " + CardName(unlockID) + ": " + string.Join(", ", plan.Select((EssentialsPlanner.Delivery d) => d.ToString())));
 			}
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("Could not deliver the essential appliances for " + unlockID + ": " + ex);
+			CardsModule.LogWarning("Could not deliver the essential appliances for " + unlockID + ": " + ex);
 		}
 		List<string> names = new List<string>();
 		foreach (Entity entity in Letters())

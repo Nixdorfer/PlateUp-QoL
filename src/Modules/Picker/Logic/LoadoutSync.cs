@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// Client side of the starting loadout over the request channel: this player's changes that are still on their way

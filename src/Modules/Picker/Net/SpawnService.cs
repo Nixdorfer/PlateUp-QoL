@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using KitchenData;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>
 /// One entry point for spawning, used by the F6 window, the pause menu and the self-test.

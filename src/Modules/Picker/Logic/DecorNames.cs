@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// Display names for wallpapers and floors. The game has no localisation for Decor objects (only the asset

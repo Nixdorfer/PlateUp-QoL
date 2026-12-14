@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using HarmonyLib;
 using Kitchen;
 using Kitchen.ShopBuilder;
@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.FreeBuy;
+namespace PlateUpQoL.Picker.FreeBuy;
 
 /// <summary>One blueprint the night shop offers.</summary>
 public sealed class FreeBuyItem

@@ -5,7 +5,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutView), "UpdateData", new Type[] { typeof(LayoutView.InitialViewData) })]
 public static class ReceiveLayoutPatch

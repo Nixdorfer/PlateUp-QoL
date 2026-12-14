@@ -3,7 +3,7 @@ using Kitchen.Modules;
 using TMPro;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal sealed class CardsManagerBrowserResultMenu : CardsManagerLocalizedMenu
 {

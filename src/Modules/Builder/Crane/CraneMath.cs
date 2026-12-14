@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace RestaurantFreeBuild.Crane;
+namespace PlateUpQoL.Builder.Crane;
 
 /// <summary>
 /// Pure logic of the build-mode (vanilla "advanced build mode" / crane) features: player id lists on

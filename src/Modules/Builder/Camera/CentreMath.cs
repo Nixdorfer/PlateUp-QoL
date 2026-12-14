@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>Which camera the local player is looking through: normal play, build mode (crane) or the F8 editor.</summary>
 public enum CameraMode

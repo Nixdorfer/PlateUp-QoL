@@ -4,14 +4,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Kitchen;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Softcore;
+namespace PlateUpQoL.Builder.Softcore;
 
 /// <summary>
 /// Softcore part of the FreeBuild self-test (results in <see cref="SelfTest"/>'s result.txt).

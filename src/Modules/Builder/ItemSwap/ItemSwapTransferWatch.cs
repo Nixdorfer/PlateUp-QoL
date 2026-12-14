@@ -4,7 +4,7 @@ using KitchenMods;
 using Unity.Collections;
 using Unity.Entities;
 
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>
 /// Host: remembers what the game's transfer pipeline did since the last <see cref="ItemSwapSystem"/> update,
@@ -40,6 +40,7 @@ public class ItemSwapTransferWatch : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (Proposals.IsEmpty)
 		{
 			return;

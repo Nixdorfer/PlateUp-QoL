@@ -2,7 +2,7 @@ using HarmonyLib;
 using Kitchen;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(RouterManager), "SetupRouters")]
 public static class RolePatch

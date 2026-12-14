@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Pointer;
 
 internal static class Program
 {
@@ -152,7 +152,7 @@ internal static class Program
 	// Options menu pages: every saved key once, every page fits, labels short enough for the normal font.
 	private static void OptionPageTests()
 	{
-		string uiText = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFile()), "..", "..", "src", "RestaurantFreeBuild", "UiText.cs");
+		string uiText = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourceFile()), "..", "..", "..", "src", "Modules", "Builder", "UiText.cs");
 		Dictionary<string, string[]> rows = new Dictionary<string, string[]>();
 		string q = "\"((?:[^\"\\\\]|\\\\.)*)\"";
 		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(uiText), "\\{ \"ptr\\.(\\w+)\", new\\[\\] \\{ " + q + ", " + q + ", " + q + ", " + q + " \\} \\}"))
@@ -160,19 +160,19 @@ internal static class Program
 			rows[m.Groups[1].Value] = new[] { m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Value };
 		}
 		Check("options: ptr texts parsed from UiText.cs", rows.Count > 20 && rows.ContainsKey("menuName"));
-		List<string> structure = RestaurantFreeBuild.Options.OptionLayout.StructureProblems(RestaurantFreeBuild.Options.OptionLayout.AllKeys());
+		List<string> structure = PlateUpQoL.Builder.Options.OptionLayout.StructureProblems(PlateUpQoL.Builder.Options.OptionLayout.AllKeys());
 		Check("options: every old option key on exactly one page, no option on the top page [" + string.Join("; ", structure) + "]", structure.Count == 0);
-		Check("options: build mode has no centring option (always building-centred), its key stays reserved", !RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Contains(RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild) && Array.IndexOf(RestaurantFreeBuild.Options.OptionLayout.AllKeys(), RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild) < 0 && RestaurantFreeBuild.Options.OptionLayout.Page("camera").Items.Any(i => i.Key == "centreBuildInfo"));
-		Check("options: 15 options (11 old + 2 camera centring + day end + item swap), 5 pages + note on top", RestaurantFreeBuild.Options.OptionLayout.OptionKeys().Count == 15 && RestaurantFreeBuild.Options.OptionLayout.Top.Length == 7 && RestaurantFreeBuild.Options.OptionLayout.Pages.Length == 5);
-		Check("options: day end on its own page, default on", RestaurantFreeBuild.Options.OptionLayout.Page("dayflow")?.Items[0].Key == RestaurantFreeBuild.DayEnd.DayEndRules.Key && RestaurantFreeBuild.DayEnd.DayEndRules.Default && RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.DayEnd.DayEndRules.Key) == "dayEnd");
-		Check("options: an option = name label + value box, original lines only when shown", RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, false) == 13 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, false) == 9 && RestaurantFreeBuild.Options.OptionLayout.Elements(RestaurantFreeBuild.Options.OptionLayout.Page("collision").Items, true) == 10);
+		Check("options: build mode has no centring option (always building-centred), its key stays reserved", !PlateUpQoL.Builder.Options.OptionLayout.OptionKeys().Contains(PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild) && Array.IndexOf(PlateUpQoL.Builder.Options.OptionLayout.AllKeys(), PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild) < 0 && PlateUpQoL.Builder.Options.OptionLayout.Page("camera").Items.Any(i => i.Key == "centreBuildInfo"));
+		Check("options: 15 options (11 old + 2 camera centring + day end + item swap), 5 pages + note on top", PlateUpQoL.Builder.Options.OptionLayout.OptionKeys().Count == 15 && PlateUpQoL.Builder.Options.OptionLayout.Top.Length == 7 && PlateUpQoL.Builder.Options.OptionLayout.Pages.Length == 5);
+		Check("options: day end on its own page, default on", PlateUpQoL.Builder.Options.OptionLayout.Page("dayflow")?.Items[0].Key == PlateUpQoL.Builder.DayEnd.DayEndRules.Key && PlateUpQoL.Builder.DayEnd.DayEndRules.Default && PlateUpQoL.Builder.Options.OptionLayout.ToggleLabelKey(PlateUpQoL.Builder.DayEnd.DayEndRules.Key) == "dayEnd");
+		Check("options: an option = name label + value box, original lines only when shown", PlateUpQoL.Builder.Options.OptionLayout.Elements(PlateUpQoL.Builder.Options.OptionLayout.Page("pointer").Items, false) == 13 && PlateUpQoL.Builder.Options.OptionLayout.Elements(PlateUpQoL.Builder.Options.OptionLayout.Page("collision").Items, false) == 9 && PlateUpQoL.Builder.Options.OptionLayout.Elements(PlateUpQoL.Builder.Options.OptionLayout.Page("collision").Items, true) == 10);
 		bool texts = true;
-		foreach (RestaurantFreeBuild.Options.OptionPage page in RestaurantFreeBuild.Options.OptionLayout.Pages)
+		foreach (PlateUpQoL.Builder.Options.OptionPage page in PlateUpQoL.Builder.Options.OptionLayout.Pages)
 		{
 			texts &= rows.ContainsKey(page.ButtonKey);
-			foreach (RestaurantFreeBuild.Options.OptionItem item in page.Items)
+			foreach (PlateUpQoL.Builder.Options.OptionItem item in page.Items)
 			{
-				texts &= item.IsOption ? rows.ContainsKey(RestaurantFreeBuild.Options.OptionLayout.NameKey(item)) : rows.ContainsKey(item.Key);
+				texts &= item.IsOption ? rows.ContainsKey(PlateUpQoL.Builder.Options.OptionLayout.NameKey(item)) : rows.ContainsKey(item.Key);
 			}
 		}
 		Check("options: every page / label / description has a text", texts);
@@ -184,13 +184,13 @@ internal static class Program
 			Func<string, string> t = key => !rows.TryGetValue(key, out string[] r) ? key : r[c].Replace("\\n", "\n");
 			// Worst original-mod line: all three groups (players, customers, doors).
 			string originals = string.Join(zh ? "\u3001" : ", ", new[] { t("collPlayers"), t("collCustomers"), t("collDoors") });
-			Func<string, string> shown = key => key == "collOriginal" ? RestaurantFreeBuild.Options.OptionLayout.OriginalsText(t(key), originals) : t(key);
-			Func<RestaurantFreeBuild.Options.OptionItem, IEnumerable<string>> values = item => item.Kind == RestaurantFreeBuild.Options.OptionKind.Arm ? new[] { "1 " + t("tile"), "10 " + t("tiles") } : item.Kind == RestaurantFreeBuild.Options.OptionKind.Centre ? RestaurantFreeBuild.Options.OptionLayout.CentreValueKeys.Select(t) : new[] { t("on"), t("off") };
-			List<string> problems = RestaurantFreeBuild.Options.OptionLayout.Problems(shown, values, originalsShown: true);
+			Func<string, string> shown = key => key == "collOriginal" ? PlateUpQoL.Builder.Options.OptionLayout.OriginalsText(t(key), originals) : t(key);
+			Func<PlateUpQoL.Builder.Options.OptionItem, IEnumerable<string>> values = item => item.Kind == PlateUpQoL.Builder.Options.OptionKind.Arm ? new[] { "1 " + t("tile"), "10 " + t("tiles") } : item.Kind == PlateUpQoL.Builder.Options.OptionKind.Centre ? PlateUpQoL.Builder.Options.OptionLayout.CentreValueKeys.Select(t) : new[] { t("on"), t("off") };
+			List<string> problems = PlateUpQoL.Builder.Options.OptionLayout.Problems(shown, values, originalsShown: true);
 			Check("options: pages fit, labels / values / info lines short [" + langs[c] + "] " + string.Join("; ", problems), problems.Count == 0);
 		}
 		// Calibration against the menu in game: "Players: On" (5.3 em) kept the value box's size, "Customers: On" (6.3 em) shrank.
-		Check("options: em estimate calibrated", RestaurantFreeBuild.Options.OptionLayout.Em("Players: On") <= RestaurantFreeBuild.Options.OptionLayout.MaxValueEm && RestaurantFreeBuild.Options.OptionLayout.Em("Customers: On") > RestaurantFreeBuild.Options.OptionLayout.MaxValueEm);
+		Check("options: em estimate calibrated", PlateUpQoL.Builder.Options.OptionLayout.Em("Players: On") <= PlateUpQoL.Builder.Options.OptionLayout.MaxValueEm && PlateUpQoL.Builder.Options.OptionLayout.Em("Customers: On") > PlateUpQoL.Builder.Options.OptionLayout.MaxValueEm);
 	}
 
 	private static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
@@ -198,39 +198,39 @@ internal static class Program
 	// F8 editor: right press while the left button draws cancels; both buttons swallowed until released.
 	private static void DragButtonTests()
 	{
-		RestaurantFreeBuild.DragButtons b = new RestaurantFreeBuild.DragButtons();
-		RestaurantFreeBuild.DragStep S(bool open, bool ld, bool lh, bool rd, bool rh, bool canStart = true, bool canRight = true) => b.Step(open, ld, lh, rd, rh, canStart, canRight);
-		const RestaurantFreeBuild.DragStep None = RestaurantFreeBuild.DragStep.None;
+		PlateUpQoL.Builder.DragButtons b = new PlateUpQoL.Builder.DragButtons();
+		PlateUpQoL.Builder.DragStep S(bool open, bool ld, bool lh, bool rd, bool rh, bool canStart = true, bool canRight = true) => b.Step(open, ld, lh, rd, rh, canStart, canRight);
+		const PlateUpQoL.Builder.DragStep None = PlateUpQoL.Builder.DragStep.None;
 		// Plain draw: press, hold, release.
-		Check("drag: left press starts", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
+		Check("drag: left press starts", S(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start);
 		Check("drag: held = nothing", S(true, false, true, false, false) == None);
-		Check("drag: release finishes", S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
-		Check("drag: click within one frame = start + finish", S(false, true, false, false, false) == (RestaurantFreeBuild.DragStep.Start | RestaurantFreeBuild.DragStep.Finish));
-		Check("drag: plain right click reverts", S(false, false, false, true, true) == RestaurantFreeBuild.DragStep.RightClick && S(false, false, false, false, false) == None);
+		Check("drag: release finishes", S(true, false, false, false, false) == PlateUpQoL.Builder.DragStep.Finish);
+		Check("drag: click within one frame = start + finish", S(false, true, false, false, false) == (PlateUpQoL.Builder.DragStep.Start | PlateUpQoL.Builder.DragStep.Finish));
+		Check("drag: plain right click reverts", S(false, false, false, true, true) == PlateUpQoL.Builder.DragStep.RightClick && S(false, false, false, false, false) == None);
 		Check("drag: right click refused when not allowed", S(false, false, false, true, true, canRight: false) == None && S(false, false, false, false, false) == None);
 		Check("drag: left press refused over the HUD", S(false, true, true, false, false, canStart: false) == None && S(false, false, false, false, false) == None);
 		// Cancel: right press while drawing, then release left first.
-		Check("drag: left press (cancel case)", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
-		Check("drag: right press while drawing cancels", S(true, false, true, true, true) == RestaurantFreeBuild.DragStep.Cancel && b.Swallowing);
+		Check("drag: left press (cancel case)", S(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start);
+		Check("drag: right press while drawing cancels", S(true, false, true, true, true) == PlateUpQoL.Builder.DragStep.Cancel && b.Swallowing);
 		Check("drag: left release after cancel places nothing", S(false, false, false, false, true) == None && b.Swallowing);
 		Check("drag: right release after cancel does nothing", S(false, false, false, false, false) == None && !b.Swallowing);
-		Check("drag: next right click reverts again", S(false, false, false, true, true) == RestaurantFreeBuild.DragStep.RightClick && S(false, false, false, false, false) == None);
+		Check("drag: next right click reverts again", S(false, false, false, true, true) == PlateUpQoL.Builder.DragStep.RightClick && S(false, false, false, false, false) == None);
 		// Cancel, then release right first while left still held: a second right press is swallowed too.
 		S(false, true, true, false, false);
-		Check("drag: cancel (right released first)", S(true, false, true, true, true) == RestaurantFreeBuild.DragStep.Cancel);
+		Check("drag: cancel (right released first)", S(true, false, true, true, true) == PlateUpQoL.Builder.DragStep.Cancel);
 		Check("drag: right released, left held = nothing", S(false, false, true, false, false) == None && b.Swallowing);
 		Check("drag: another right press while the cancelled left is held = nothing", S(false, false, true, true, true) == None && S(false, false, true, false, false) == None);
 		Check("drag: left release after cancel places nothing (2)", S(false, false, false, false, false) == None && !b.Swallowing);
-		Check("drag: next left press draws again", S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start && S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
+		Check("drag: next left press draws again", S(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start && S(true, false, false, false, false) == PlateUpQoL.Builder.DragStep.Finish);
 		// Both pressed in the same frame: nothing at all until both are up.
 		Check("drag: left + right in one frame = nothing", S(false, true, true, true, true) == None && b.Swallowing && S(false, false, false, false, false) == None && !b.Swallowing);
 		// Right held before the left press: the draw works, releasing right does not cancel it.
-		Check("drag: right already held, left press draws", S(false, true, true, false, true) == RestaurantFreeBuild.DragStep.Start && S(true, false, true, false, false) == None && S(true, false, false, false, false) == RestaurantFreeBuild.DragStep.Finish);
+		Check("drag: right already held, left press draws", S(false, true, true, false, true) == PlateUpQoL.Builder.DragStep.Start && S(true, false, true, false, false) == None && S(true, false, false, false, false) == PlateUpQoL.Builder.DragStep.Finish);
 		// Editor closed while swallowing.
 		S(false, true, true, false, false);
 		S(true, false, true, true, true);
 		b.Reset();
-		Check("drag: reset forgets the swallow", !b.Swallowing && S(false, true, true, false, false) == RestaurantFreeBuild.DragStep.Start);
+		Check("drag: reset forgets the swallow", !b.Swallowing && S(false, true, true, false, false) == PlateUpQoL.Builder.DragStep.Start);
 	}
 
 	private static void Check(string name, bool ok)
@@ -279,19 +279,19 @@ internal static class Program
 	// Build mode (vanilla crane): ids on the channel, pan clamping, ready-after-build-mode queue, keyboard registry, nightly auto entry.
 	private static void CraneTests()
 	{
-		foreach (string f in RestaurantFreeBuild.CameraControl.CentreMath.SelfCheck())
+		foreach (string f in PlateUpQoL.Builder.CameraControl.CentreMath.SelfCheck())
 		{
 			Check("camera centring: " + f, false);
 		}
-		Check("camera centring: pure checks (all)", RestaurantFreeBuild.CameraControl.CentreMath.SelfCheck().Count == 0);
+		Check("camera centring: pure checks (all)", PlateUpQoL.Builder.CameraControl.CentreMath.SelfCheck().Count == 0);
 		foreach (string f in QuickTween.SelfCheck())
 		{
 			Check("quick centring change: " + f, false);
 		}
 		Check("quick centring change: 100 ms ease-out (all)", QuickTween.SelfCheck().Count == 0 && QuickTween.Seconds == 0.1f);
-		Check("camera centring: option keys = CentreMath keys", RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Normal) == RestaurantFreeBuild.Options.OptionLayout.KeyCentrePlay && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Editor) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreEditor);
-		Check("camera centring: labels = menu labels", RestaurantFreeBuild.CameraControl.CentreMath.LabelKey(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild));
-		List<string> fails = RestaurantFreeBuild.Crane.CraneMath.SelfCheck();
+		Check("camera centring: option keys = CentreMath keys", PlateUpQoL.Builder.CameraControl.CentreMath.Key(PlateUpQoL.Builder.CameraControl.CameraMode.Normal) == PlateUpQoL.Builder.Options.OptionLayout.KeyCentrePlay && PlateUpQoL.Builder.CameraControl.CentreMath.Key(PlateUpQoL.Builder.CameraControl.CameraMode.Build) == PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild && PlateUpQoL.Builder.CameraControl.CentreMath.Key(PlateUpQoL.Builder.CameraControl.CameraMode.Editor) == PlateUpQoL.Builder.Options.OptionLayout.KeyCentreEditor);
+		Check("camera centring: labels = menu labels", PlateUpQoL.Builder.CameraControl.CentreMath.LabelKey(PlateUpQoL.Builder.CameraControl.CameraMode.Build) == PlateUpQoL.Builder.Options.OptionLayout.ToggleLabelKey(PlateUpQoL.Builder.Options.OptionLayout.KeyCentreBuild));
+		List<string> fails = PlateUpQoL.Builder.Crane.CraneMath.SelfCheck();
 		foreach (string f in fails)
 		{
 			Check("crane: " + f, false);
@@ -303,9 +303,9 @@ internal static class Program
 	{
 		CraneTests();
 		Func<int, int, int, int, bool> open = Walls();
-		RestaurantFreeBuild.Collision.CollisionTests.Run(Check);
-		RestaurantFreeBuild.ItemSwap.ItemSwapTests.Run(Check);
-		Check("options: item swap toggle + description on the pointer page", Array.Exists(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, i => i.Kind == RestaurantFreeBuild.Options.OptionKind.Toggle && i.Key == RestaurantFreeBuild.ItemSwap.ItemSwapRules.OptionKey) && Array.Exists(RestaurantFreeBuild.Options.OptionLayout.Page("pointer").Items, i => i.Key == "swapInfo"));
+		PlateUpQoL.Builder.Collision.CollisionTests.Run(Check);
+		PlateUpQoL.Builder.ItemSwap.ItemSwapTests.Run(Check);
+		Check("options: item swap toggle + description on the pointer page", Array.Exists(PlateUpQoL.Builder.Options.OptionLayout.Page("pointer").Items, i => i.Kind == PlateUpQoL.Builder.Options.OptionKind.Toggle && i.Key == PlateUpQoL.Builder.ItemSwap.ItemSwapRules.OptionKey) && Array.Exists(PlateUpQoL.Builder.Options.OptionLayout.Page("pointer").Items, i => i.Key == "swapInfo"));
 		Check("chebyshev neighbours", PointerMath.Chebyshev(0, 0, 1, 1) == 1 && PointerMath.Chebyshev(0, 0, -1, 0) == 1);
 		Check("chebyshev distance", PointerMath.Chebyshev(2, 3, 5, 1) == 3);
 		Check("arm clamp", PointerMath.ClampArm(0) == 1 && PointerMath.ClampArm(5) == 5 && PointerMath.ClampArm(99) == 10);

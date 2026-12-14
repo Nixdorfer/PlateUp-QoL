@@ -4,11 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using Kitchen;
 using Kitchen.Layouts;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>
 /// In-game checks of the four collision options (part of <c>--freebuild-selftest</c> and

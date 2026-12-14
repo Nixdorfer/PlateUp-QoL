@@ -1,4 +1,4 @@
-namespace RestaurantFreeBuild.Softcore;
+namespace PlateUpQoL.Builder.Softcore;
 
 /// <summary>
 /// Pure logic of softcore mode (no Unity / game references, also compiled by tests/SoftcoreTests).

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>Transparent unlit materials for overlays and ghosts, cached per colour.</summary>
 public static class OverlayMaterials

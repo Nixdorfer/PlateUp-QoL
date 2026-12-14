@@ -7,15 +7,15 @@ using System.Reflection;
 using HarmonyLib;
 using Kitchen;
 using KitchenData;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>
 /// In-game checks of the item swap (part of the full self-test, or alone with

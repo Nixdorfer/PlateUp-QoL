@@ -5,7 +5,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 public class TrashZoneSystem : GenericSystemBase, IModSystem
 {
@@ -22,6 +22,7 @@ public class TrashZoneSystem : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!TrashZone.DeleteRequested)
 		{
 			return;

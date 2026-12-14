@@ -1,6 +1,6 @@
 using Kitchen;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class EffectConditionComparer
 {

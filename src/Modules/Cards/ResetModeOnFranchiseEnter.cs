@@ -1,15 +1,16 @@
 using Kitchen;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal class ResetModeOnFranchiseEnter : FranchiseFirstFrameSystem
 {
 	protected override void OnUpdate()
 	{
-		Main.LogInfo("ResetModeOnFranchiseEnter Enabled");
-		if (Main.PrefManager.Get<int>("ResetMode") == 2)
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
+		CardsModule.LogInfo("ResetModeOnFranchiseEnter Enabled");
+		if (CardsModule.PrefManager.Get<int>("ResetMode") == 2)
 		{
-			Main.ResetModeToVanilla();
+			CardsModule.ResetModeToVanilla();
 		}
 	}
 }

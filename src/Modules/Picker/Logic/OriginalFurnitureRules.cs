@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// "Original furniture" off: which of the game's starting placements (the layout's CLayoutAppliancePlacement buffer,

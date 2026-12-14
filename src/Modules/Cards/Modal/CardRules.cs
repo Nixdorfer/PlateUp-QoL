@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>The sidebar group a card belongs to (besides the state-based groups such as Enabled or Favourites).</summary>
 internal enum CardKind

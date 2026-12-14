@@ -6,7 +6,7 @@ using Kitchen.Modules;
 using TMPro;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.DayEnd;
+namespace PlateUpQoL.Builder.DayEnd;
 
 /// <summary>
 /// Every game instance: vanilla's start-day view ("Start Day Display": title "Start day", the ready key

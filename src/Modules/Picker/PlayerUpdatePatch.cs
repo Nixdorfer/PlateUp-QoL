@@ -1,10 +1,10 @@
 using System.Reflection;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Net;
 using HarmonyLib;
 using Kitchen;
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 [HarmonyPatch(typeof(PlayerView), "Update")]
 internal class PlayerUpdatePatch

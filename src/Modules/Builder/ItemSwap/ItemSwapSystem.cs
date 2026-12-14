@@ -6,7 +6,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>
 /// Host: grab with an item in the hand at a target that holds an item, where the game did nothing,
@@ -114,6 +114,7 @@ public class ItemSwapSystem : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		try
 		{
 			if (Chefs.IsEmpty)

@@ -1,14 +1,14 @@
 using System.Collections;
 using Kitchen;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Options;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Options;
+using PlateUpQoL.Builder.Pointer;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.Crane;
+namespace PlateUpQoL.Builder.Crane;
 
 /// <summary>
 /// Last phase of <c>--freebuild-selftest</c> (host, night): camera centring per mode and the day start

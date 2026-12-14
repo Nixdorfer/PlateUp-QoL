@@ -7,7 +7,7 @@ using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>What a tool acts on. PART 2 tools (indoor/outdoor, entrance, resize) can add kinds here.</summary>
 public enum TargetKind

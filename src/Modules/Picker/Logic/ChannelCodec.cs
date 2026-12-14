@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>What a player asks the host to do.</summary>
 public sealed class PickerRequest

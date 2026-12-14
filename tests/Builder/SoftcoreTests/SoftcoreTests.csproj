@@ -8,6 +8,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\RestaurantFreeBuild\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
+    <Compile Include="..\..\..\src\Modules\Builder\Softcore\SoftcoreRules.cs" Link="SoftcoreRules.cs" />
   </ItemGroup>
 </Project>

@@ -1,8 +1,8 @@
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Net;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// The starting loadout's two modes in the window:

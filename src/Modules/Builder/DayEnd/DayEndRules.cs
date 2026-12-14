@@ -1,4 +1,4 @@
-namespace RestaurantFreeBuild.DayEnd;
+namespace PlateUpQoL.Builder.DayEnd;
 
 /// <summary>What the host's <c>AdvanceTime</c> does this frame (see <see cref="DayEndRules.Decide"/>).</summary>
 public enum DayEndStep

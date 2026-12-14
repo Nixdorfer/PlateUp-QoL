@@ -3,7 +3,7 @@ using Kitchen.Modules;
 using KitchenLib;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// Stand-in for the pause menu's "Active Cards" entry: opens the cards window on the

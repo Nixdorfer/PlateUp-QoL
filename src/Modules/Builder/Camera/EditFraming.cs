@@ -4,7 +4,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>
 /// Editor camera framing: while the in-map editor is open the camera looks straight down (game lens)

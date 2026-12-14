@@ -1,7 +1,7 @@
 using HarmonyLib;
 using Kitchen;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(PlayerView), "Update")]
 public static class PlayerUITick

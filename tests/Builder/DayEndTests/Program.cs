@@ -1,5 +1,5 @@
 using System;
-using RestaurantFreeBuild.DayEnd;
+using PlateUpQoL.Builder.DayEnd;
 
 internal static class Program
 {

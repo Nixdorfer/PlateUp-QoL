@@ -3,7 +3,7 @@ using HarmonyLib;
 using Kitchen;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutBuilder), "Build")]
 public static class TrackGeometryPatch

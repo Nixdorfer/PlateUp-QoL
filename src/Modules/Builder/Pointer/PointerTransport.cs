@@ -6,7 +6,7 @@ using KitchenMods;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// How a player's pointer state reaches the simulating host. The host and single player write

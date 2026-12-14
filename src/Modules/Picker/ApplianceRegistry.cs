@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using KitchenData;
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>One card in the picker: an appliance blueprint, or a wallpaper / floor roll.</summary>
 public sealed class PickerEntry

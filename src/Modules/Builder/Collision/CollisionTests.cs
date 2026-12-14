@@ -1,6 +1,6 @@
 using System;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>
 /// Pure checks of <see cref="CollisionMath"/> (no Unity): run offline by tests/PointerMathTests and

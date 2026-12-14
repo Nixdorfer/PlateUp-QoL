@@ -1,7 +1,7 @@
 using Kitchen.Modules;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal sealed class CardsManagerResetMenu : CardsManagerLocalizedMenu
 {
@@ -101,7 +101,7 @@ internal sealed class CardsManagerResetMenu : CardsManagerLocalizedMenu
 				QueueRedraw();
 				return;
 			}
-			Main.ResetCardSettings();
+			CardsModule.ResetCardSettings();
 			Completed = true;
 			QueueRedraw();
 		});

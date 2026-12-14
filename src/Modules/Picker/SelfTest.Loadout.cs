@@ -2,15 +2,15 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using Kitchen;
 using KitchenData;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// Self-test of the starting loadout's modes: the "Original furniture" switch (--apcn-selftest-original=off runs the

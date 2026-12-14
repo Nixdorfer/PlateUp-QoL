@@ -3,7 +3,7 @@ using HarmonyLib;
 using Kitchen;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>
 /// "Doors get out of the way" while door collision is off (behaviour of Doors Get Out Of My Way,

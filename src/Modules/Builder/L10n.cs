@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Host / validation messages that are produced as Russian source text (the original mod's

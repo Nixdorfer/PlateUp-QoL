@@ -1,5 +1,5 @@
 using System;
-using RestaurantFreeBuild.Softcore;
+using PlateUpQoL.Builder.Softcore;
 
 internal static class Program
 {

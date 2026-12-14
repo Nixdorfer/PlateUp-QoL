@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using Kitchen;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using KitchenMods;
 using Unity.Entities;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal class BeginRestaurantPatchController : GameSystemBase, IModSystem
 {
@@ -23,6 +23,7 @@ internal class BeginRestaurantPatchController : GameSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		if (GameInfo.CurrentScene != SceneType.Franchise)
 		{
 			AppliedLayouts.Clear();
@@ -66,12 +67,12 @@ internal class BeginRestaurantPatchController : GameSystemBase, IModSystem
 		{
 			Unlock unlock;
 			string text = (UnlockHelpers.TryGetUnlock(issue.Key, out unlock) ? UnlockHelpers.GetDisplayName(unlock) : issue.Key.ToString());
-			Main.LogWarning(CMText.Choose("Auto add skipped ", "自动添加已跳过 ") + text + ": " + UnlockHelpers.FormatAutoAddIssue(issue.Value));
+			CardsModule.LogWarning(CMText.Choose("Auto add skipped ", "自动添加已跳过 ") + text + ": " + UnlockHelpers.FormatAutoAddIssue(issue.Value));
 		}
 		LastAutoAddSummary = CMText.Choose($"Auto add: {result2.OrderedIDs.Count} added, {result2.Issues.Count} skipped.", $"自动添加：已添加 {result2.OrderedIDs.Count} 张，跳过 {result2.Issues.Count} 张。");
 		if (result2.OrderedIDs.Count > 0 || result2.Issues.Count > 0)
 		{
-			Main.LogInfo(LastAutoAddSummary);
+			CardsModule.LogInfo(LastAutoAddSummary);
 		}
 	}
 
@@ -136,7 +137,7 @@ internal class BeginRestaurantPatchController : GameSystemBase, IModSystem
 
 	private static void AddSettingUnlock(Entity map, HashSet<int> ids)
 	{
-		if (_instance.Require<CSetting>(map, out CSetting comp) && GameData.Main != null && GameData.Main.TryGet<RestaurantSetting>(comp.RestaurantSetting, out var output) && output.StartingUnlock != null && (!Main.BlacklistModeEnabled || UnlockHelpers.GetEnabledState(output.StartingUnlock)))
+		if (_instance.Require<CSetting>(map, out CSetting comp) && GameData.Main != null && GameData.Main.TryGet<RestaurantSetting>(comp.RestaurantSetting, out var output) && output.StartingUnlock != null && (!CardsModule.BlacklistModeEnabled || UnlockHelpers.GetEnabledState(output.StartingUnlock)))
 		{
 			ids.Add(output.StartingUnlock.ID);
 		}

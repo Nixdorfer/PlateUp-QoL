@@ -1,4 +1,4 @@
-namespace RestaurantFreeBuild.ItemSwap;
+namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>What the host knows about one grab / look attempt before it tries a swap (pure data).</summary>
 public struct SwapFacts

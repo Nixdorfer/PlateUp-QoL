@@ -4,15 +4,15 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using Kitchen;
-using RestaurantFreeBuild.CameraControl;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.CameraControl;
+using PlateUpQoL.Builder.Pointer;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace RestaurantFreeBuild.Crane;
+namespace PlateUpQoL.Builder.Crane;
 
 /// <summary>
 /// Self-test of the build-mode features (part of <c>--freebuild-selftest</c>), driven through real

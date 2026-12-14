@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class DependencyPlanner
 {

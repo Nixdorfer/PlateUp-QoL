@@ -1,7 +1,7 @@
 using Kitchen;
 using Platforms;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal class NetworkHelper
 {

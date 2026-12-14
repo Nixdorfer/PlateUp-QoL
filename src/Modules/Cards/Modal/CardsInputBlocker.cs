@@ -1,7 +1,7 @@
 using Controllers;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// While the cards window is open the game receives no keyboard, mouse or gamepad input, so clicks

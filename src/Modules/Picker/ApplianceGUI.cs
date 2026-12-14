@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using AppliancePicker.Logic;
-using AppliancePicker.Net;
+using PlateUpQoL.Picker.Logic;
+using PlateUpQoL.Picker.Net;
 using Kitchen;
 using KitchenData;
 using TMPro;
@@ -12,7 +12,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Font = UnityEngine.Font;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// F6 picker window (Unity UI).
@@ -219,10 +219,10 @@ public partial class ApplianceGUI : MonoBehaviour
 	private CursorLockMode _savedCursorLock;
 
 	/// <summary>True while the picker window is open. Other mods (e.g. a mouse-wheel camera zoom) should ignore input then.</summary>
-	public static bool IsOpen => Main.ShowMenu;
+	public static bool IsOpen => PickerModule.ShowMenu;
 
 	/// <summary>True while the picker is open (kept for compatibility with the old IMGUI window).</summary>
-	public static bool IsSearchFocused => Main.ShowMenu;
+	public static bool IsSearchFocused => PickerModule.ShowMenu;
 
 	public static ApplianceGUI Instance => _instance;
 
@@ -278,17 +278,17 @@ public partial class ApplianceGUI : MonoBehaviour
 			NativeMenu.SyncLanguage();
 			if (Input.GetKeyDown(KeyCode.F6))
 			{
-				SetOpen(!Main.ShowMenu);
+				SetOpen(!PickerModule.ShowMenu);
 			}
-			else if (Main.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
+			else if (PickerModule.ShowMenu && Input.GetKeyDown(KeyCode.Escape))
 			{
 				SetOpen(open: false);
 			}
-			else if (!Main.ShowMenu && _root != null && _root.activeSelf)
+			else if (!PickerModule.ShowMenu && _root != null && _root.activeSelf)
 			{
 				SetOpen(open: false);
 			}
-			if (Main.ShowMenu)
+			if (PickerModule.ShowMenu)
 			{
 				if (_builtForLocale != Localisation.CurrentLocale)
 				{
@@ -333,7 +333,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		_savedCursorVisible = Cursor.visible;
 		_savedCursorLock = Cursor.lockState;
 		Input.imeCompositionMode = IMECompositionMode.On;
-		Main.ShowMenu = true;
+		PickerModule.ShowMenu = true;
 		_root.SetActive(value: true);
 		HideTooltip();
 		StartingLoadout.RequestSync();
@@ -392,8 +392,8 @@ public partial class ApplianceGUI : MonoBehaviour
 
 	private void Close()
 	{
-		bool wasOpen = Main.ShowMenu || (_root != null && _root.activeSelf);
-		Main.ShowMenu = false;
+		bool wasOpen = PickerModule.ShowMenu || (_root != null && _root.activeSelf);
+		PickerModule.ShowMenu = false;
 		if (!wasOpen)
 		{
 			return;
@@ -1229,7 +1229,7 @@ public partial class ApplianceGUI : MonoBehaviour
 
 	internal void TestOpen()
 	{
-		if (!Main.ShowMenu)
+		if (!PickerModule.ShowMenu)
 		{
 			Open();
 		}

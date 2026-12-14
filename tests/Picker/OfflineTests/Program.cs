@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 
 namespace OfflineTests;
 

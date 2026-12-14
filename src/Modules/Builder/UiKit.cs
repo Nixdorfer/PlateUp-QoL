@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>Small uGUI toolkit: design tokens, fonts, rounded sprites and widget factories.</summary>
 public static class UiKit

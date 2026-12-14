@@ -1,8 +1,8 @@
 using System;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.Options;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>
 /// Shared collision settings. The host's options decide for everyone: the host pushes them on

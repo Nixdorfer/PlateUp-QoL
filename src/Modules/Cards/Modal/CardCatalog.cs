@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Kitchen;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>One card as shown in the cards window.</summary>
 internal sealed class CardEntry
@@ -190,7 +190,7 @@ internal static class CardCatalog
 		get
 		{
 			string text = "";
-			if (Main.PrefManager != null && Main.PrefManager.TryGet<string>("Favourites", out var value))
+			if (CardsModule.PrefManager != null && CardsModule.PrefManager.TryGet<string>("Favourites", out var value))
 			{
 				text = value ?? "";
 			}
@@ -214,7 +214,7 @@ internal static class CardCatalog
 		if (favourite ? set.Add(id) : set.Remove(id))
 		{
 			string text = CardRules.FormatIds(set);
-			Main.PrefManager.Set("Favourites", text);
+			CardsModule.PrefManager.Set("Favourites", text);
 			_favourites = set;
 			_favouritesSource = text;
 		}

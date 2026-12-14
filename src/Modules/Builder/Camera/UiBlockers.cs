@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>
 /// Decides whether the mouse wheel / X key / C key belong to some UI instead of the camera / facing hotkey:
@@ -23,19 +23,19 @@ public static class UiBlockers
 	/// <summary>(type full name, static bool property or field) of known modal flags, checked by reflection.</summary>
 	private static readonly (string type, string member)[] KnownFlags = new(string, string)[]
 	{
-		("AppliancePicker.ApplianceGUI", "IsOpen"),
-		("AppliancePicker.ApplianceGUI", "IsSearchFocused"),
-		("AppliancePicker.Main", "ShowMenu"),
-		("AppliancePicker.InputBlocker", "IsBlocking"),
-		("KitchenCardsManager.CardsModal", "IsOpen"),
+		("PlateUpQoL.Picker.ApplianceGUI", "IsOpen"),
+		("PlateUpQoL.Picker.ApplianceGUI", "IsSearchFocused"),
+		("PlateUpQoL.Picker.PickerModule", "ShowMenu"),
+		("PlateUpQoL.Picker.InputBlocker", "IsBlocking"),
+		("PlateUpQoL.Cards.CardsModal", "IsOpen"),
 		// Internal: true while the F7 window is open and for a couple of frames after it closed, so the
 		// key that closed it (Esc) is not seen as a second action by FreeBuild in the same frame.
-		("KitchenCardsManager.CardsInputBlocker", "IsBlocking"),
-		("KitchenCardsManager.CardBrowserView", "IsOpen"),
-		("KitchenCardsManager.CardsManagerController", "IsOpen"),
-		("KitchenCardsManager.CardsManagerController", "IsBrowserOpen"),
-		("KitchenCardsManager.Main", "IsBrowserOpen"),
-		("KitchenCardsManager.Main", "IsOpen"),
+		("PlateUpQoL.Cards.CardsInputBlocker", "IsBlocking"),
+		("PlateUpQoL.Cards.CardBrowserView", "IsOpen"),
+		("PlateUpQoL.Cards.CardsManagerController", "IsOpen"),
+		("PlateUpQoL.Cards.CardsManagerController", "IsBrowserOpen"),
+		("PlateUpQoL.Cards.CardsModule", "IsBrowserOpen"),
+		("PlateUpQoL.Cards.CardsModule", "IsOpen"),
 		// FriendOS (Workshop 3833117255): its in-game desktop window (F10) with text fields.
 		("FriendOS.FriendOSView", "IsOpen")
 	};

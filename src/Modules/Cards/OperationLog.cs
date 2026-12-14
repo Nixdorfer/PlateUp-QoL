@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// The result of the most recent add/remove request, shown in the cards window status bar and,

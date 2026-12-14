@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace RestaurantFreeBuild.CameraControl;
+namespace PlateUpQoL.Builder.CameraControl;
 
 /// <summary>
 /// Short, time-based ease-out used when the camera changes what it centres on (X, entering or leaving

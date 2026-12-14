@@ -9,7 +9,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Generic client→host request channel ("carrier channel", see research multiplayer.md).
@@ -26,7 +26,7 @@ namespace RestaurantFreeBuild;
 /// </summary>
 public static class NetChannel
 {
-	public const string Key = "RestaurantFreeBuild.Channel.v1";
+	public const string Key = "PlateUpQoL.Builder.Channel.v1";
 
 	public const float ReplyTimeout = 15f;
 
@@ -49,8 +49,6 @@ public static class NetChannel
 	internal static readonly List<string> CoalescedOrder = new List<string>();
 
 	private static int Counter;
-
-	private static bool ResolverInstalled;
 
 	/// <summary>True when this game instance runs the simulation (host or single player).</summary>
 	public static bool IsAuthority => NetHost.Current != null;
@@ -78,13 +76,7 @@ public static class NetChannel
 	/// </summary>
 	public static void InstallAssemblyResolve()
 	{
-		if (ResolverInstalled)
-		{
-			return;
-		}
-		ResolverInstalled = true;
-		Assembly me = typeof(NetChannel).Assembly;
-		AppDomain.CurrentDomain.AssemblyResolve += (object s, ResolveEventArgs e) => (new AssemblyName(e.Name).Name == me.GetName().Name) ? me : null;
+		global::PlateUpQoL.Core.Net.AssemblyResolve.Install();
 	}
 
 	/// <summary>Registers a host-side handler. Handlers run on the host's main thread inside ECS update.</summary>
@@ -827,6 +819,7 @@ public class NetHost : ViewSystemBase, IModSystem, IHandleStateUpdates
 
 	public void HandleStateUpdate(ViewIdentifier view_source, IResponseData status)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (!(status is NameplateView.ResponseData data))
 		{
 			return;
@@ -864,6 +857,7 @@ public class NetHost : ViewSystemBase, IModSystem, IHandleStateUpdates
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (base.World.GetExistingSystem<PlayerManager>() == null)
 		{
 			return;

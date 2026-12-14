@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using Kitchen;
 using Kitchen.Modules;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Helpers;
 using KitchenLib;
 using TMPro;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 {
@@ -35,7 +35,7 @@ internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 		if (LanguageRevision != CMText.Revision)
 		{
 			UnlockHelpers.InvalidateCatalog();
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 			RedrawQueued = true;
 		}
 		if (RedrawQueued)
@@ -125,7 +125,7 @@ internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 	{
 		AddLabel(CMText.Get(labelKey));
 		T value;
-		int num = (Main.TryGetPreference<T>(preference, out value) ? Array.IndexOf(values, value) : (-1));
+		int num = (CardsModule.TryGetPreference<T>(preference, out value) ? Array.IndexOf(values, value) : (-1));
 		if (num < 0)
 		{
 			num = defaultIndex;
@@ -147,8 +147,8 @@ internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 					SendSharedSetting(preference, values[index], redraw);
 					return;
 				}
-				Main.PrefManager.Set(preference, values[index]);
-				Main.NotifyPreferencesChanged();
+				CardsModule.PrefManager.Set(preference, values[index]);
+				CardsModule.NotifyPreferencesChanged();
 				if (redraw)
 				{
 					QueueRedraw();
@@ -168,7 +168,7 @@ internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 		{
 			if (!result.Ok)
 			{
-				Main.LogWarning("Host refused setting " + preference + ": " + Net.CardsNet.Describe(result));
+				CardsModule.LogWarning("Host refused setting " + preference + ": " + Net.CardsNet.Describe(result));
 				OperationLog.SetResult(Net.CardsNet.Describe(result), failure: true);
 			}
 			// The select snaps back to the host's value; the reason is shown in the menu itself.
@@ -178,7 +178,7 @@ internal abstract class CardsManagerLocalizedMenu : KLMenu<MenuAction>
 		if (!sent)
 		{
 			OperationLog.SetResult(CMText.Get("net.unavailable"), failure: true);
-			Main.LogWarning("Cards Manager request channel unavailable; setting " + preference + " not changed.");
+			CardsModule.LogWarning("Cards Manager request channel unavailable; setting " + preference + " not changed.");
 			SettingFailure = CMText.Get("net.unavailable");
 		}
 		else

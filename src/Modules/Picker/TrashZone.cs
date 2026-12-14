@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 public static class TrashZone
 {

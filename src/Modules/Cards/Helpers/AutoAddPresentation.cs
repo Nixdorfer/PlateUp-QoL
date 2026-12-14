@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using KitchenData;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class AutoAddPresentation
 {
@@ -24,10 +24,10 @@ internal static class AutoAddPresentation
 	internal static bool Refresh()
 	{
 		int catalogRevision = UnlockHelpers.CatalogRevision;
-		int viewsRevision = Main.SettingsRevision;
-		object prefManager = Main.PrefManager;
+		int viewsRevision = CardsModule.SettingsRevision;
+		object prefManager = CardsModule.PrefManager;
 		bool value = default(bool);
-		bool flag = !Main.TryGetPreference<bool>("AddRemoveValidityCheck", out value) || value;
+		bool flag = !CardsModule.TryGetPreference<bool>("AddRemoveValidityCheck", out value) || value;
 		HashSet<int> knownStartingUnlockIDs = BeginRestaurantPatchController.GetKnownStartingUnlockIDs();
 		if (Initialised && CatalogRevision == catalogRevision && ViewsRevision == viewsRevision && Preferences == prefManager && ValidateCombinations == flag && StartingIDs.SetEquals(knownStartingUnlockIDs))
 		{
@@ -71,7 +71,7 @@ internal static class AutoAddPresentation
 		{
 			return AutoAddIndicatorState.Blocked;
 		}
-		if (!Initialised || CatalogRevision != UnlockHelpers.CatalogRevision || ViewsRevision != Main.SettingsRevision || Preferences != Main.PrefManager)
+		if (!Initialised || CatalogRevision != UnlockHelpers.CatalogRevision || ViewsRevision != CardsModule.SettingsRevision || Preferences != CardsModule.PrefManager)
 		{
 			Refresh();
 		}

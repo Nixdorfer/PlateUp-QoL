@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using KitchenData;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 /// <summary>
 /// UI text in the game's current language. English is the source text and the fallback;

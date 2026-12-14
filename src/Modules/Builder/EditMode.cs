@@ -6,7 +6,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// In-map edit mode (F8). Owns the edit session, the map layers and the HUD, handles picking,

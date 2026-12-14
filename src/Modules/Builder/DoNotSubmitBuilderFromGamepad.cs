@@ -1,7 +1,7 @@
 using HarmonyLib;
 using UnityEngine.EventSystems;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(StandaloneInputModule), "SendSubmitEventToSelectedObject")]
 public static class DoNotSubmitBuilderFromGamepad

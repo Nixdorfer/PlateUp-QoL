@@ -9,11 +9,11 @@ using Kitchen;
 using Kitchen.Modules;
 using KitchenData;
 using PreferenceSystem.Menus;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Pointer;
 using TMPro;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Options;
+namespace PlateUpQoL.Builder.Options;
 
 /// <summary>
 /// Self-test of the REAL options menu: opens the pause menu for the local player, goes to

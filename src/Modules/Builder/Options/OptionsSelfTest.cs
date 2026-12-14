@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Pointer;
 
-namespace RestaurantFreeBuild.Options;
+namespace PlateUpQoL.Builder.Options;
 
 /// <summary>
 /// Self-test of the paged options menu (run from the collision phase next to

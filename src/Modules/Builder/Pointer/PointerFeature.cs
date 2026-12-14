@@ -2,14 +2,14 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using Kitchen;
-using RestaurantFreeBuild.CameraControl;
+using PlateUpQoL.Builder.CameraControl;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Pointer;
+namespace PlateUpQoL.Builder.Pointer;
 
 /// <summary>
 /// Entry point of the pointer / reach / walk-through / camera features (formerly planned as the
-/// separate "WatchPointer" mod). Called once from Main.PostActivate. Every patch is applied on its
+/// separate "WatchPointer" mod). Called once from BuilderModule.PostActivate. Every patch is applied on its
 /// own, so a game update that breaks one target only disables that feature.
 /// Integration with the layout editor: pointer facing / targeting are off while
 /// <see cref="EditMode.IsActive"/>; the camera ignores the wheel and X while
@@ -18,7 +18,7 @@ namespace RestaurantFreeBuild.Pointer;
 /// </summary>
 public static class PointerFeature
 {
-	public const string HarmonyId = "local.restaurant.freebuild.pointer";
+	public const string HarmonyId = "nixdorfer.plateup.qol.builder.pointer";
 
 	private static bool Initialized;
 

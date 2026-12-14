@@ -1,12 +1,12 @@
 using Kitchen;
-using KitchenCardsManager.Customs;
-using KitchenCardsManager.Helpers;
+using PlateUpQoL.Cards.Customs;
+using PlateUpQoL.Cards.Helpers;
 using KitchenData;
 using KitchenLib.Utils;
 using Unity.Collections;
 using Unity.Entities;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 [UpdateBefore(typeof(EndOfDayProgressionGroup))]
 internal class EnableAllUnlockPacks : RestaurantSystem
@@ -23,8 +23,9 @@ internal class EnableAllUnlockPacks : RestaurantSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		RepairDuplicateUnlockPacks();
-		if (!Main.WhitelistModeEnabled)
+		if (!CardsModule.WhitelistModeEnabled)
 		{
 			if (RequireEntity<SLayout>(out var comp) && Require<CSetting>(comp, out CSetting comp2) && GameData.Main.TryGet<RestaurantSetting>(comp2.RestaurantSetting, out var output) && RequireEntity<CreateCardSetsFromSetting.SSettingUnlockPack>(out var comp3))
 			{
@@ -61,7 +62,7 @@ internal class EnableAllUnlockPacks : RestaurantSystem
 				if (RequireEntity<CUnlockPack>(out comp6))
 				{
 					Set<CreateCardSetsFromSetting.SSettingUnlockPack>(comp6);
-					Main.LogInfo("Reusing existing unlock pack for Whitelist mode.");
+					CardsModule.LogInfo("Reusing existing unlock pack for Whitelist mode.");
 				}
 				else
 				{
@@ -83,21 +84,21 @@ internal class EnableAllUnlockPacks : RestaurantSystem
 				});
 			}
 		}
-		if (!prevWhiteListMode.HasValue || Main.WhitelistModeEnabled != prevWhiteListMode)
+		if (!prevWhiteListMode.HasValue || CardsModule.WhitelistModeEnabled != prevWhiteListMode)
 		{
-			string text = (Main.WhitelistModeEnabled ? "Enabled" : "Disabled");
-			Main.LogInfo("Whitelist Mode " + text);
+			string text = (CardsModule.WhitelistModeEnabled ? "Enabled" : "Disabled");
+			CardsModule.LogInfo("Whitelist Mode " + text);
 			int activeUnlockPack = GetOrDefault<CUnlockPack>().ActiveUnlockPack;
 			if (activeUnlockPack != 0)
 			{
 				string text2 = activeUnlockPack + ((activeUnlockPack == GDOUtils.GetCustomGameDataObject<CardsManagerCompositeUnlockPack>().ID) ? " (CardsManagerCompositeUnlockPack)" : "");
-				Main.LogInfo("activeUnlockPack = " + text2);
+				CardsModule.LogInfo("activeUnlockPack = " + text2);
 			}
 			else
 			{
-				Main.LogInfo("No Unlock Pack for this Setting");
+				CardsModule.LogInfo("No Unlock Pack for this Setting");
 			}
-			prevWhiteListMode = Main.WhitelistModeEnabled;
+			prevWhiteListMode = CardsModule.WhitelistModeEnabled;
 		}
 	}
 
@@ -140,6 +141,6 @@ internal class EnableAllUnlockPacks : RestaurantSystem
 				base.EntityManager.DestroyEntity(nativeArray[j]);
 			}
 		}
-		Main.LogWarning($"Repaired {num} CUnlockPack entities; removed {num - 1} duplicate(s).");
+		CardsModule.LogWarning($"Repaired {num} CUnlockPack entities; removed {num - 1} duplicate(s).");
 	}
 }

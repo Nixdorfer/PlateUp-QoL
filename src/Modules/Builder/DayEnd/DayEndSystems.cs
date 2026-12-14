@@ -7,7 +7,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.DayEnd;
+namespace PlateUpQoL.Builder.DayEnd;
 
 /// <summary>
 /// Closed state of the day (host only, never saved: the day has no saves and the entity carries
@@ -62,6 +62,7 @@ public class DayEndHoldSystem : RestaurantSystem, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		Current = this;
 		// The night began (or the day was left another way): the closed state is over.
 		if (!Has<SIsDayTime>() && (!Closed.IsEmpty || !Released.IsEmpty))
@@ -228,6 +229,7 @@ public class DayEndViewSystem : IncrementalViewSystemBase<StartDayWarningView.Vi
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (Views.IsEmpty && HoldingSomething.IsEmpty && Served.Count == 0)
 		{
 			return;

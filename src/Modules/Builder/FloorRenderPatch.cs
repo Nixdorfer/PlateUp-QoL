@@ -4,7 +4,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 [HarmonyPatch(typeof(LayoutBuilder), "BuildFloor")]
 public static class FloorRenderPatch

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using KitchenData;
 
-namespace AppliancePicker;
+namespace PlateUpQoL.Picker;
 
 public sealed class SidebarCategory
 {

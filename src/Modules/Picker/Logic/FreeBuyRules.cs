@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>Where the night's blueprints come from (pause menu option, the host's setting counts).</summary>
 public enum NightShopMode

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>Sidebar group an entry belongs to. "Series" entries are further split by their decoration series.</summary>
 public enum PickerGroup

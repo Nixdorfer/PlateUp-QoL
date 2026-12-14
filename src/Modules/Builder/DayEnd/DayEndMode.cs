@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using Kitchen;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.Options;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.DayEnd;
+namespace PlateUpQoL.Builder.DayEnd;
 
 /// <summary>
 /// "End the day manually" (option <see cref="DayEndRules.Key"/>, default on, the host's value applies).
@@ -64,7 +64,7 @@ public static class DayEndMode
 			return;
 		}
 		Initialized = true;
-		Harmony harmony = new Harmony("local.restaurant.freebuild.dayend");
+		Harmony harmony = new Harmony("nixdorfer.plateup.qol.builder.dayend");
 		Patch(harmony, "AdvanceTime.OnUpdate", () => AccessTools.DeclaredMethod(typeof(AdvanceTime), "OnUpdate"), prefix: Method(nameof(AdvanceTimePrefix)));
 		Patch(harmony, "StartDayWarningView.UpdateData", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "UpdateData", new Type[1] { typeof(StartDayWarningView.ViewData) }), postfix: new HarmonyMethod(AccessTools.Method(typeof(DayEndBanner), nameof(DayEndBanner.UpdateDataPostfix))));
 		Patch(harmony, "StartDayWarningView.SetNextWarning", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "SetNextWarning"), postfix: new HarmonyMethod(AccessTools.Method(typeof(DayEndBanner), nameof(DayEndBanner.SetNextWarningPostfix))));

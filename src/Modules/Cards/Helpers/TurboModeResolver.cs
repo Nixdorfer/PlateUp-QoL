@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using KitchenData;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 internal static class TurboModeResolver
 {
@@ -44,7 +44,7 @@ internal static class TurboModeResolver
 			_failed = !TryReadReference(typeof(AssetReference), "MarchSetting", out _settingId) || !GameData.Main.TryGet<RestaurantSetting>(_settingId, out var output) || output == null;
 			if (_failed)
 			{
-				Main.LogWarning("Unable to resolve the game's AssetReference.MarchSetting; Whitelist pack replacement is disabled.");
+				CardsModule.LogWarning("Unable to resolve the game's AssetReference.MarchSetting; Whitelist pack replacement is disabled.");
 			}
 		}
 		if (_failed)

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 internal static class ResultTextPager
 {

@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using Kitchen;
 using Kitchen.Layouts;
-using RestaurantFreeBuild.Pointer;
+using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Collision;
+namespace PlateUpQoL.Builder.Collision;
 
 /// <summary>
 /// Applies the shared <see cref="CollisionFlags"/> to this machine's physics. Every group that is off

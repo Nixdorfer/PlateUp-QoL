@@ -1,7 +1,7 @@
 using HarmonyLib;
 using KitchenData;
 
-namespace KitchenCardsManager.Patches;
+namespace PlateUpQoL.Cards.Patches;
 
 [HarmonyPatch]
 internal static class UnlockConditionRegular_Patch
@@ -10,7 +10,7 @@ internal static class UnlockConditionRegular_Patch
 	[HarmonyPrefix]
 	private static bool ShouldProvide_Prefix(ref int __state, ref int ___DayInterval)
 	{
-		int num = Main.PrefManager.Get<int>("CardDayInterval");
+		int num = CardsModule.PrefManager.Get<int>("CardDayInterval");
 		__state = -1;
 		if (num < 0)
 		{

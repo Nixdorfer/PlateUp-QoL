@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace AppliancePicker.Logic;
+namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// Starting loadout entries without blueprint mode are placed in the restaurant as ready furniture. This picks one

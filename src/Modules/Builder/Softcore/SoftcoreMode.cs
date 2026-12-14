@@ -5,10 +5,10 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Kitchen;
-using RestaurantFreeBuild.Options;
+using PlateUpQoL.Builder.Options;
 using UnityEngine;
 
-namespace RestaurantFreeBuild.Softcore;
+namespace PlateUpQoL.Builder.Softcore;
 
 /// <summary>
 /// Softcore mode: a lost day can be retried on every day, exactly like vanilla's early-day
@@ -245,7 +245,7 @@ public static class SoftcoreMode
 /// </summary>
 public static class DayLimitPatch
 {
-	public const string HarmonyId = "local.restaurant.freebuild.softcore";
+	public const string HarmonyId = "nixdorfer.plateup.qol.builder.softcore";
 
 	public static void Apply()
 	{

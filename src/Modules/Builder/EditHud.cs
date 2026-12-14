@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using Kitchen.Layouts;
 using Kitchen.Layouts.Features;
-using RestaurantFreeBuild.CameraControl;
+using PlateUpQoL.Builder.CameraControl;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Screen-space HUD of the in-map editor: tool column (left), action column (right), layer bar

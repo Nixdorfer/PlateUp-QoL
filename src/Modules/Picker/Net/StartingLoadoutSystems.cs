@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Kitchen;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using HarmonyLib;
 using KitchenData;
 using KitchenMods;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>This restaurant already received its starting loadout. Scene-local, never saved.</summary>
 public struct SStartingLoadoutProvided : IComponentData, IModComponent
@@ -43,6 +43,7 @@ public class ProvideStartingLoadout : GenericSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Picker) return;
 		if (!PickerNet.Simulates(base.World) || GetSingleton<SCreateScene>().Type != SceneType.Kitchen || !Has<CreateNewKitchen.SKitchenFirstFrame>() || !Has<SLayout>() || !_provided.IsEmptyIgnoreFilter)
 		{
 			return;

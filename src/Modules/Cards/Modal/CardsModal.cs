@@ -6,15 +6,15 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Kitchen;
-using KitchenCardsManager.Helpers;
-using KitchenCardsManager.Net;
+using PlateUpQoL.Cards.Helpers;
+using PlateUpQoL.Cards.Net;
 using KitchenData;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Font = UnityEngine.Font;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// The cards window (F7, the settings menu button, or the pause menu's "Active Cards").
@@ -412,7 +412,7 @@ public class CardsModal : MonoBehaviour
 			}
 			if (alive)
 			{
-				Main.LogWarning("Cards window object stopped updating; recreating it.");
+				CardsModule.LogWarning("Cards window object stopped updating; recreating it.");
 				UnityEngine.Object.Destroy(_instance.gameObject);
 				_instance = null;
 			}
@@ -421,7 +421,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogError("Cards window self-heal: " + ex.Message);
+			CardsModule.LogError("Cards window self-heal: " + ex.Message);
 		}
 	}
 
@@ -506,7 +506,7 @@ public class CardsModal : MonoBehaviour
 				// Host / client status can change while the window is open.
 				RefreshMode();
 			}
-			if (_badgeRevision != Main.SettingsRevision || _operationRevision != OperationLog.Revision)
+			if (_badgeRevision != CardsModule.SettingsRevision || _operationRevision != OperationLog.Revision)
 			{
 				RefreshState();
 			}
@@ -520,7 +520,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogError("Cards window: " + ex);
+			CardsModule.LogError("Cards window: " + ex);
 		}
 	}
 
@@ -674,7 +674,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("OS font unavailable: " + ex.Message);
+			CardsModule.LogWarning("OS font unavailable: " + ex.Message);
 		}
 		return Resources.GetBuiltinResource<Font>("Arial.ttf");
 	}
@@ -1077,7 +1077,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("Could not read the current cards: " + ex.Message);
+			CardsModule.LogWarning("Could not read the current cards: " + ex.Message);
 			ids = new HashSet<int>();
 		}
 		if (!ids.SetEquals(_active))
@@ -1094,7 +1094,7 @@ public class CardsModal : MonoBehaviour
 	/// <summary>Updates every cell's badges and the sidebar counts after a preference or run change.</summary>
 	private void RefreshState()
 	{
-		_badgeRevision = Main.SettingsRevision;
+		_badgeRevision = CardsModule.SettingsRevision;
 		_operationRevision = OperationLog.Revision;
 		bool inKitchen = CardsNet.InKitchen;
 		bool canChangeRun = CardsNet.CanChangeRun;
@@ -1413,7 +1413,7 @@ public class CardsModal : MonoBehaviour
 			return;
 		}
 		UndoEntry entry = _history.Create(UndoKind.Mode);
-		entry.PreviousMode = Main.CardMode;
+		entry.PreviousMode = CardsModule.CardMode;
 		entry.Mode = mode;
 		Apply(entry, UndoStep.Do);
 	}
@@ -1753,7 +1753,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogError(ex);
+			CardsModule.LogError(ex);
 			Notice(step, CMText.Get("save.failed"), failure: true);
 		}
 		Finished(entry, step, ok);
@@ -1778,14 +1778,14 @@ public class CardsModal : MonoBehaviour
 			RefreshMode();
 			return;
 		}
-		if (Main.PrefManager == null)
+		if (CardsModule.PrefManager == null)
 		{
 			Notice(step, CMText.Get("net.failed"), failure: true);
 			Finished(entry, step, ok: false, transient: true);
 			return;
 		}
-		Main.PrefManager.Set("Mode", mode);
-		Main.NotifyPreferencesChanged();
+		CardsModule.PrefManager.Set("Mode", mode);
+		CardsModule.NotifyPreferencesChanged();
 		RefreshMode();
 		Notice(step, notice, failure: false);
 		Finished(entry, step, ok: true);
@@ -1829,7 +1829,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogError(ex);
+			CardsModule.LogError(ex);
 			ok = false;
 			message = ex.Message;
 		}
@@ -1861,7 +1861,7 @@ public class CardsModal : MonoBehaviour
 		}
 		catch (Exception ex)
 		{
-			Main.LogWarning("Could not read the current cards: " + ex.Message);
+			CardsModule.LogWarning("Could not read the current cards: " + ex.Message);
 			return null;
 		}
 	}
@@ -2026,13 +2026,13 @@ public class CardsModal : MonoBehaviour
 			changed = CardPreferenceBatch.Set(cards, autoAdd, value);
 			if (autoAdd)
 			{
-				Main.BumpSettingsRevision();
+				CardsModule.BumpSettingsRevision();
 			}
 			return true;
 		}
 		catch (Exception ex)
 		{
-			Main.LogError(ex);
+			CardsModule.LogError(ex);
 			Notice(step, CMText.Get((ex is AggregateException) ? "save.failed.restore" : "save.failed"), failure: true);
 			return false;
 		}
@@ -2040,7 +2040,7 @@ public class CardsModal : MonoBehaviour
 
 	private void AfterStateChange()
 	{
-		Main.BumpSettingsRevision();
+		CardsModule.BumpSettingsRevision();
 		// The state categories keep the list taken when they were entered: a card toggled there stays in
 		// place (with its new badge) until the category is entered again or the search changes.
 		RefreshState();
@@ -2063,7 +2063,7 @@ public class CardsModal : MonoBehaviour
 		{
 			return;
 		}
-		int mode = Main.CardMode;
+		int mode = CardsModule.CardMode;
 		// CardsChannelCodec.Role*: host / single player, client editing the host's settings, client whose host
 		// lacks this mod, client still waiting for the host's state.
 		int role = CardsNet.Role;
@@ -2416,7 +2416,7 @@ public class CardsModal : MonoBehaviour
 			}
 			catch (Exception ex)
 			{
-				Main.LogWarning("Could not make the greyscale picture for " + cell.Entry.Id + ": " + ex.Message);
+				CardsModule.LogWarning("Could not make the greyscale picture for " + cell.Entry.Id + ": " + ex.Message);
 			}
 			if (cell.GreyTexture == null)
 			{

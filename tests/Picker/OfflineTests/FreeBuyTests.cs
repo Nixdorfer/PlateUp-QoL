@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 
 namespace OfflineTests;
 
@@ -109,15 +109,15 @@ public static class FreeBuyTests
 		Check("skip: every button / note text has a Chinese text", missing.Count == 0, string.Join(" | ", missing));
 	}
 
-	/// <summary>src/AppliancePicker, found upwards from the test binary.</summary>
+	/// <summary>src/Modules/Picker, found upwards from the test binary.</summary>
 	private static string SourceDir()
 	{
 		DirectoryInfo dir = new DirectoryInfo(AppContext.BaseDirectory);
-		while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src", "AppliancePicker")))
+		while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Modules", "Picker")))
 		{
 			dir = dir.Parent;
 		}
-		return (dir == null) ? "" : Path.Combine(dir.FullName, "src", "AppliancePicker");
+		return (dir == null) ? "" : Path.Combine(dir.FullName, "src", "Modules", "Picker");
 	}
 
 	/// <summary>A Ready names the cart it agrees to (two clients changing / readying at the same time).</summary>

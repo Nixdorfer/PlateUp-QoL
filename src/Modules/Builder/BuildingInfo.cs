@@ -4,7 +4,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
 
-namespace RestaurantFreeBuild;
+namespace PlateUpQoL.Builder;
 
 /// <summary>
 /// Public, read-only size of the local restaurant (host and clients alike, from the local

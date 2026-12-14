@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>What an undo entry changed.</summary>
 internal enum UndoKind

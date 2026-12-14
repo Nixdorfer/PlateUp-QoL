@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using AppliancePicker.Logic;
+using PlateUpQoL.Picker.Logic;
 using Kitchen;
 using Kitchen.Layouts;
 using KitchenData;
@@ -7,7 +7,7 @@ using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 
-namespace AppliancePicker.Net;
+namespace PlateUpQoL.Picker.Net;
 
 /// <summary>Starting loadout without blueprint mode: ready furniture placed inside the restaurant (see RoomPlanner).</summary>
 public partial class SpawnPlacer

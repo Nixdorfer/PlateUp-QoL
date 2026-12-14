@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace KitchenCardsManager.Helpers;
+namespace PlateUpQoL.Cards.Helpers;
 
 /// <summary>
 /// Decides which appliances a card that was just added to the run cannot work without and the kitchen

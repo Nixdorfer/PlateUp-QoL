@@ -5,13 +5,13 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Kitchen;
-using KitchenCardsManager.Helpers;
-using KitchenCardsManager.Net;
+using PlateUpQoL.Cards.Helpers;
+using PlateUpQoL.Cards.Net;
 using KitchenData;
 using Unity.Entities;
 using UnityEngine;
 
-namespace KitchenCardsManager;
+namespace PlateUpQoL.Cards;
 
 /// <summary>
 /// In-game self-test, only active when the game is started with <c>--cardsmgr-selftest</c>.
@@ -70,7 +70,7 @@ internal sealed class SelfTest : MonoBehaviour
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before Start()
 		// runs, so the runner is created lazily from a render callback once the game is ticking.
 		Application.onBeforeRender += EnsureRunner;
-		Main.LogInfo("[selftest] armed");
+		CardsModule.LogInfo("[selftest] armed");
 	}
 
 	private static void EnsureRunner()
@@ -87,7 +87,7 @@ internal sealed class SelfTest : MonoBehaviour
 		}
 		if (_runnerStarted)
 		{
-			Main.LogWarning("[selftest] runner was destroyed, restarting it");
+			CardsModule.LogWarning("[selftest] runner was destroyed, restarting it");
 		}
 		GameObject gameObject = new GameObject("Cards Manager self-test");
 		UnityEngine.Object.DontDestroyOnLoad(gameObject);
@@ -103,24 +103,24 @@ internal sealed class SelfTest : MonoBehaviour
 			return;
 		}
 		_nextHeartbeat = Time.realtimeSinceStartup + 15f;
-		Main.LogInfo("[selftest] heartbeat t=" + (int)Time.realtimeSinceStartup + " frame=" + Time.frameCount + " scene=" + GameInfo.CurrentScene + " menu=" + (UnityEngine.Object.FindObjectOfType<MainMenuView>() != null) + " play=" + Session.NetworkedPlayState);
+		CardsModule.LogInfo("[selftest] heartbeat t=" + (int)Time.realtimeSinceStartup + " frame=" + Time.frameCount + " scene=" + GameInfo.CurrentScene + " menu=" + (UnityEngine.Object.FindObjectOfType<MainMenuView>() != null) + " play=" + Session.NetworkedPlayState);
 	}
 
 	private void OnDestroy()
 	{
-		Main.LogInfo("[selftest] runner destroyed");
+		CardsModule.LogInfo("[selftest] runner destroyed");
 	}
 
 	private void Log(string line)
 	{
-		Main.LogInfo("[selftest] " + line);
+		CardsModule.LogInfo("[selftest] " + line);
 		try
 		{
 			File.AppendAllText(_resultPath, line + "\r\n");
 		}
 		catch (Exception ex)
 		{
-			Main.LogError("Self-test log failed: " + ex.Message);
+			CardsModule.LogError("Self-test log failed: " + ex.Message);
 		}
 	}
 
@@ -186,7 +186,7 @@ internal sealed class SelfTest : MonoBehaviour
 		Directory.CreateDirectory(OutputDirectory);
 		_resultPath = Path.Combine(OutputDirectory, "result.txt");
 		File.WriteAllText(_resultPath, "");
-		Log("Cards Manager " + Main.MOD_VERSION + " self-test started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+		Log("Cards Manager " + CardsModule.MOD_VERSION + " self-test started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
 		if (HasArgument(StartRunArgument))
 		{
 			yield return StartRun();
@@ -255,7 +255,7 @@ internal sealed class SelfTest : MonoBehaviour
 	{
 		try
 		{
-			return GameData.Main != null && Main.PrefManager != null && GameInfo.CurrentScene != SceneType.Null && UnlockHelpers.GetDisplayUnlocksEnumerable().Any();
+			return GameData.Main != null && CardsModule.PrefManager != null && GameInfo.CurrentScene != SceneType.Null && UnlockHelpers.GetDisplayUnlocksEnumerable().Any();
 		}
 		catch (Exception)
 		{
@@ -494,7 +494,7 @@ internal sealed class SelfTest : MonoBehaviour
 			clicked = true;
 			bool after = UnlockHelpers.GetEnabledState(card);
 			Assert(after == !before, "state did not change");
-			Assert(Main.PrefManager.Get<bool>(key) == after, "preference \"" + key + "\" not updated");
+			Assert(CardsModule.PrefManager.Get<bool>(key) == after, "preference \"" + key + "\" not updated");
 			string badges = modal.CellBadges(card.ID);
 			Assert(badges != null && badges.StartsWith(after ? "√" : "×", StringComparison.Ordinal), "badge " + badges);
 			return "\"" + key + "\": " + before + " -> " + after + ", badges " + badges;
@@ -520,7 +520,7 @@ internal sealed class SelfTest : MonoBehaviour
 			int changed = CardPreferenceBatch.Set(pair, autoAdd: false, !before);
 			bool ok = pair.All((Unlock u) => UnlockHelpers.GetEnabledState(u) == !before);
 			int restored = CardPreferenceBatch.Set(pair, autoAdd: false, before);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 			Assert(changed == 2 && ok, "changed=" + changed);
 			Assert(restored == 2 && pair.All((Unlock u) => UnlockHelpers.GetEnabledState(u) == before), "restore failed");
 			return "2 cards toggled and restored";
@@ -558,7 +558,7 @@ internal sealed class SelfTest : MonoBehaviour
 			Assert(modal.TestToggleFavourite(card.ID), "cell not found");
 			Assert(CardCatalog.IsFavourite(card.ID), "not a favourite");
 			Assert(modal.CategoryCount(CardsModal.CategoryFavourites) == before + 1, "count " + modal.CategoryCount(CardsModal.CategoryFavourites));
-			string stored = Main.PrefManager.Get<string>("Favourites");
+			string stored = CardsModule.PrefManager.Get<string>("Favourites");
 			Assert(CardRules.ParseIds(stored).Contains(card.ID), "preference \"Favourites\" = " + stored);
 			modal.TestSelectCategory(CardsModal.CategoryFavourites);
 			Assert(modal.VisibleIds().Contains(card.ID), "not listed under Favourites");
@@ -634,7 +634,7 @@ internal sealed class SelfTest : MonoBehaviour
 			Assert(modal.TestToggleAutoAdd(card.ID), "cell not found");
 			toggled = true;
 			string on = modal.AutoLabel(card.ID);
-			Assert(Main.PrefManager.Get<bool>(key), "preference \"" + key + "\" not set");
+			Assert(CardsModule.PrefManager.Get<bool>(key), "preference \"" + key + "\" not set");
 			Assert(on != null && on.StartsWith("√", StringComparison.Ordinal), "label while on: " + on);
 			return "'" + off + "' -> '" + on + "'";
 		});
@@ -642,7 +642,7 @@ internal sealed class SelfTest : MonoBehaviour
 		{
 			modal.TestToggleAutoAdd(card.ID);
 		}
-		Check("autoadd.restored", !UnlockHelpers.GetAutoAddState(card) && !Main.PrefManager.Get<bool>(key) && modal.AutoLabel(card.ID) != null && !modal.AutoLabel(card.ID).StartsWith("√", StringComparison.Ordinal));
+		Check("autoadd.restored", !UnlockHelpers.GetAutoAddState(card) && !CardsModule.PrefManager.Get<bool>(key) && modal.AutoLabel(card.ID) != null && !modal.AutoLabel(card.ID).StartsWith("√", StringComparison.Ordinal));
 		Run("hover.buttons", delegate
 		{
 			Assert(modal.TestHoverPart(card.ID, autoButton: true) && modal.TooltipText.Contains(CMText.Get("tip.autoadd.button")), "auto-add button tooltip: " + modal.TooltipText);
@@ -656,10 +656,10 @@ internal sealed class SelfTest : MonoBehaviour
 	/// <summary>The mode can be reset by the game (new run / entering HQ) while the window is open.</summary>
 	private IEnumerator ExternalModeCheck(CardsModal modal)
 	{
-		int original = Main.PrefManager.Get<int>("Mode");
+		int original = CardsModule.PrefManager.Get<int>("Mode");
 		int other = (original + 2) % 3;
-		Main.PrefManager.Set("Mode", other);
-		Main.NotifyPreferencesChanged();
+		CardsModule.PrefManager.Set("Mode", other);
+		CardsModule.NotifyPreferencesChanged();
 		yield return Frames(3);
 		int shown = modal.HighlightedMode();
 		bool infoOk = modal.InfoText.Contains(CMText.Get(other switch
@@ -668,26 +668,26 @@ internal sealed class SelfTest : MonoBehaviour
 			1 => "mode.blacklist",
 			_ => "mode.vanilla",
 		} + ".help"));
-		Main.PrefManager.Set("Mode", original);
-		Main.NotifyPreferencesChanged();
+		CardsModule.PrefManager.Set("Mode", original);
+		CardsModule.NotifyPreferencesChanged();
 		yield return Frames(3);
 		Check("mode.external", shown == other && infoOk, "mode set outside the window " + original + " -> " + other + ", button shown " + shown + ", info " + (infoOk ? "updated" : "stale"));
-		Check("mode.external.restored", Main.PrefManager.Get<int>("Mode") == original && modal.HighlightedMode() == original);
+		Check("mode.external.restored", CardsModule.PrefManager.Get<int>("Mode") == original && modal.HighlightedMode() == original);
 	}
 
 	private void ModeChecks(CardsModal modal)
 	{
-		int original = Main.PrefManager.Get<int>("Mode");
+		int original = CardsModule.PrefManager.Get<int>("Mode");
 		int other = (original + 1) % 3;
 		Run("mode.switch", delegate
 		{
 			modal.TestSetMode(other);
-			Assert(Main.PrefManager.Get<int>("Mode") == other, "mode not stored");
-			Assert(Main.WhitelistModeEnabled == (other == 2), "whitelist flag");
+			Assert(CardsModule.PrefManager.Get<int>("Mode") == other, "mode not stored");
+			Assert(CardsModule.WhitelistModeEnabled == (other == 2), "whitelist flag");
 			return original + " -> " + other;
 		});
 		modal.TestSetMode(original);
-		Check("mode.restored", Main.PrefManager.Get<int>("Mode") == original);
+		Check("mode.restored", CardsModule.PrefManager.Get<int>("Mode") == original);
 	}
 
 	private void RunChecks(CardsModal modal)
@@ -810,7 +810,7 @@ internal sealed class SelfTest : MonoBehaviour
 		if (changed && !UnlockHelpers.GetEnabledState(card))
 		{
 			CardPreferenceBatch.Set(new Unlock[1] { card }, autoAdd: false, value: true);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		modal.TestSelectCategory(CardsModal.CategoryAll);
 		Localisation.CurrentLocale = Locale.English;
@@ -834,7 +834,7 @@ internal sealed class SelfTest : MonoBehaviour
 		}
 		Dictionary<Unlock, bool> before = samples.ToDictionary((Unlock u) => u, UnlockHelpers.GetEnabledState);
 		CardPreferenceBatch.Set(samples, autoAdd: false, value: false);
-		Main.BumpSettingsRevision();
+		CardsModule.BumpSettingsRevision();
 		modal.TestSetSearch("");
 		modal.TestSelectCategory(CardsModal.CategoryDisabled);
 		float end = Time.realtimeSinceStartup + 15f;
@@ -888,7 +888,7 @@ internal sealed class SelfTest : MonoBehaviour
 		{
 			CardPreferenceBatch.Set(new Unlock[1] { pair.Key }, autoAdd: false, pair.Value);
 		}
-		Main.BumpSettingsRevision();
+		CardsModule.BumpSettingsRevision();
 		modal = CardsModal.Instance;
 		modal.TestSelectCategory(CardsModal.CategoryAll);
 		Check("look.restored", before.All((KeyValuePair<Unlock, bool> p) => UnlockHelpers.GetEnabledState(p.Key) == p.Value));
@@ -1228,7 +1228,7 @@ internal sealed class SelfTest : MonoBehaviour
 			int[] siblings = CardsChannelCodec.SiblingChannelIds();
 			Assert(id == CardsChannelCodec.StableId(CardsNet.Key) && (id & 0x40000000) != 0 && id > 0, "id " + id);
 			Assert(!siblings.Contains(id), "collides with a sibling mod's channel");
-			Assert(typeof(CardsRequestChannel).FullName != "AppliancePicker.Net.PickerRequestChannel" && typeof(CardsRequestChannel).FullName != "RestaurantFreeBuild.FreeBuildRequestChannel", "HandleType name");
+			Assert(typeof(CardsRequestChannel).FullName != "PlateUpQoL.Picker.Net.PickerRequestChannel" && typeof(CardsRequestChannel).FullName != "PlateUpQoL.Builder.FreeBuildRequestChannel", "HandleType name");
 			return "view type " + id + ", siblings " + string.Join(",", siblings);
 		});
 		Run("net.serializer.request", delegate
@@ -1290,8 +1290,8 @@ internal sealed class SelfTest : MonoBehaviour
 			Assert(decoded.Enabled.Count == enabled, "enabled " + decoded.Enabled.Count + " != " + enabled);
 			CardsMirror mirror = new CardsMirror();
 			mirror.Apply(decoded);
-			Assert(mirror.TryGet<int>("Mode", out var mode) && mode == Main.PrefManager.Get<int>("Mode"), "mirrored mode");
-			Assert(mirror.TryGet<bool>("AddRemoveValidityCheck", out var check) && check == Main.PrefManager.Get<bool>("AddRemoveValidityCheck"), "mirrored rule");
+			Assert(mirror.TryGet<int>("Mode", out var mode) && mode == CardsModule.PrefManager.Get<int>("Mode"), "mirrored mode");
+			Assert(mirror.TryGet<bool>("AddRemoveValidityCheck", out var check) && check == CardsModule.PrefManager.Get<bool>("AddRemoveValidityCheck"), "mirrored rule");
 			Unlock sample = UnlockHelpers.GetDisplayUnlocksEnumerable().First();
 			Assert(mirror.TryGet<bool>(sample.ID.ToString(CultureInfo.InvariantCulture), out var on) && on == UnlockHelpers.GetEnabledState(sample), "mirrored card state");
 			Assert(!CardsNet.TryReadMirror<int>("Mode", out var _), "host must never read the mirror");
@@ -1483,7 +1483,7 @@ internal sealed class SelfTest : MonoBehaviour
 			Assert(UnlockHelpers.GetEnabledState(card) == !before, "click did not toggle");
 			Assert(modal.UndoCount == 1 && modal.RedoCount == 0, "stacks " + modal.UndoCount + "/" + modal.RedoCount + " after the click");
 			modal.TestUndo();
-			Assert(UnlockHelpers.GetEnabledState(card) == before && Main.PrefManager.Get<bool>(key) == before, "undo did not restore \"" + key + "\"");
+			Assert(UnlockHelpers.GetEnabledState(card) == before && CardsModule.PrefManager.Get<bool>(key) == before, "undo did not restore \"" + key + "\"");
 			Assert(modal.NoticeText.StartsWith(undonePrefix, StringComparison.Ordinal), "notice '" + modal.NoticeText + "'");
 			Assert(modal.UndoCount == 0 && modal.RedoCount == 1, "stacks " + modal.UndoCount + "/" + modal.RedoCount + " after undo");
 			string undone = modal.NoticeText;
@@ -1531,7 +1531,7 @@ internal sealed class SelfTest : MonoBehaviour
 			Assert(modal.TestToggleAutoAdd(card.ID), "cell not found");
 			Assert(UnlockHelpers.GetAutoAddState(card) == !autoBefore, "auto-add did not toggle");
 			modal.TestUndo();
-			Assert(UnlockHelpers.GetAutoAddState(card) == autoBefore && Main.PrefManager.Get<bool>(key + "_AutoAdd") == autoBefore, "undo did not restore auto-add");
+			Assert(UnlockHelpers.GetAutoAddState(card) == autoBefore && CardsModule.PrefManager.Get<bool>(key + "_AutoAdd") == autoBefore, "undo did not restore auto-add");
 			modal.TestRedo();
 			Assert(UnlockHelpers.GetAutoAddState(card) == !autoBefore, "redo");
 			modal.TestUndo();
@@ -1543,24 +1543,24 @@ internal sealed class SelfTest : MonoBehaviour
 		}
 		Check("undo.autoadd.restored", UnlockHelpers.GetAutoAddState(card) == autoBefore);
 		yield return UndoBatchCheck(modal);
-		int mode = Main.PrefManager.Get<int>("Mode");
+		int mode = CardsModule.PrefManager.Get<int>("Mode");
 		Run("undo.mode", delegate
 		{
 			int next = (mode + 1) % 3;
 			modal.TestSetMode(next);
-			Assert(Main.PrefManager.Get<int>("Mode") == next, "mode not set");
+			Assert(CardsModule.PrefManager.Get<int>("Mode") == next, "mode not set");
 			modal.TestUndo();
-			Assert(Main.PrefManager.Get<int>("Mode") == mode && modal.HighlightedMode() == mode, "undo did not restore the mode (highlight " + modal.HighlightedMode() + ")");
+			Assert(CardsModule.PrefManager.Get<int>("Mode") == mode && modal.HighlightedMode() == mode, "undo did not restore the mode (highlight " + modal.HighlightedMode() + ")");
 			modal.TestRedo();
-			Assert(Main.PrefManager.Get<int>("Mode") == next, "redo");
+			Assert(CardsModule.PrefManager.Get<int>("Mode") == next, "redo");
 			modal.TestUndo();
 			return mode + " -> " + next + " -> " + mode;
 		});
-		if (Main.PrefManager.Get<int>("Mode") != mode)
+		if (CardsModule.PrefManager.Get<int>("Mode") != mode)
 		{
 			modal.TestSetMode(mode);
 		}
-		Check("undo.mode.restored", Main.PrefManager.Get<int>("Mode") == mode);
+		Check("undo.mode.restored", CardsModule.PrefManager.Get<int>("Mode") == mode);
 		// The search box (a legacy InputField without undo) never takes Ctrl+Z / Ctrl+Y away from the window.
 		modal.TestFocusSearch("zz");
 		yield return Frames(3);
@@ -1653,7 +1653,7 @@ internal sealed class SelfTest : MonoBehaviour
 				CardPreferenceBatch.Set(new Unlock[1] { unlock }, autoAdd: false, pair.Value);
 			}
 		}
-		Main.BumpSettingsRevision();
+		CardsModule.BumpSettingsRevision();
 		Check("undo.batch.restored", states.All((KeyValuePair<int, bool> p) => UnlockHelpers.TryGetUnlock(p.Key, out var u) && UnlockHelpers.GetEnabledState(u) == p.Value));
 		// Enable all / Disable all that changes a single card still says it was the batch action.
 		Run("undo.batch.single-notice", delegate
@@ -1661,7 +1661,7 @@ internal sealed class SelfTest : MonoBehaviour
 			List<Unlock> others = shown.Where((int id) => id != first.ID).Select((int id) => UnlockHelpers.TryGetUnlock(id, out var u) ? u : null).Where((Unlock u) => u != null).ToList();
 			CardPreferenceBatch.Set(others, autoAdd: false, target);
 			CardPreferenceBatch.Set(new Unlock[1] { first }, autoAdd: false, !target);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 			modal.TestBatch(target);
 			string doNotice = modal.NoticeText;
 			Assert(doNotice == CMText.Get("batch.done", CMText.Get(target ? "batch.enable" : "batch.disable"), 1), "batch of one card: notice '" + doNotice + "'");
@@ -1677,7 +1677,7 @@ internal sealed class SelfTest : MonoBehaviour
 				CardPreferenceBatch.Set(new Unlock[1] { unlock }, autoAdd: false, pair.Value);
 			}
 		}
-		Main.BumpSettingsRevision();
+		CardsModule.BumpSettingsRevision();
 		modal.TestSetSearch("");
 	}
 
@@ -1720,7 +1720,7 @@ internal sealed class SelfTest : MonoBehaviour
 		if (UnlockHelpers.GetEnabledState(card) != before)
 		{
 			CardPreferenceBatch.Set(new Unlock[1] { card }, autoAdd: false, before);
-			Main.BumpSettingsRevision();
+			CardsModule.BumpSettingsRevision();
 		}
 		Check("undo.channel.restored", UnlockHelpers.GetEnabledState(card) == before);
 		modal.TestClearUndo();
