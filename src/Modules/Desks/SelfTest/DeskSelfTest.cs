@@ -340,7 +340,19 @@ internal sealed class DeskSelfTest : MonoBehaviour
 		yield return Expect("eligible.not-upgradable-no-flask", CabIcon.Upgrade, CabIcon.Copy | CabIcon.MakeFree, CabIcon.None);
 		SetStore(_cabF1, _upgradable, price: 1);
 		yield return Expect("eligible.price-1-no-discount", CabIcon.Upgrade, CabIcon.Upgrade | CabIcon.Copy, CabIcon.None);
+		SetStore(_cabF1, _upgradable, upgraded: true);
+		yield return Expect("eligible.upgraded-tonight-no-flask", CabIcon.Upgrade, CabIcon.Copy | CabIcon.MakeFree, CabIcon.None);
+		SetStore(_cabF1, _upgradable, copied: true);
+		yield return Expect("eligible.copied-no-copier", CabIcon.Upgrade, CabIcon.Upgrade | CabIcon.MakeFree, CabIcon.None);
+		SetStore(_cabF1, _upgradable, madeFree: true);
+		yield return Expect("eligible.made-free-no-discount", CabIcon.Upgrade, CabIcon.Upgrade | CabIcon.Copy, CabIcon.None);
 		SetStore(_cabF1, _upgradable);
+		if (!_em.HasComponent<CBlueprintStoreOriginalIsCopy>(_cabF1))
+		{
+			_em.AddComponent<CBlueprintStoreOriginalIsCopy>(_cabF1);
+			yield return Expect("eligible.original-is-copy-no-copier", CabIcon.Upgrade, CabIcon.Upgrade | CabIcon.MakeFree, CabIcon.None);
+			_em.RemoveComponent<CBlueprintStoreOriginalIsCopy>(_cabF1);
+		}
 		yield return Expect("eligible.back", CabIcon.Upgrade, All, CabIcon.None);
 		Log("PHASE settings");
 		DesksSettings.KindEnabled[(int)DeskKind.Copy] = false;
@@ -592,7 +604,7 @@ internal sealed class DeskSelfTest : MonoBehaviour
 		}
 	}
 
-	private void SetStore(Entity cab, Appliance blueprint, int price = 60)
+	private void SetStore(Entity cab, Appliance blueprint, int price = 60, bool upgraded = false, bool copied = false, bool madeFree = false)
 	{
 		if (!_em.Exists(cab) || !_em.HasComponent<CBlueprintStore>(cab))
 		{
@@ -603,9 +615,9 @@ internal sealed class DeskSelfTest : MonoBehaviour
 		store.InUse = true;
 		store.ApplianceID = blueprint.ID;
 		store.Price = price;
-		store.HasBeenUpgraded = false;
-		store.HasBeenCopied = false;
-		store.HasBeenMadeFree = false;
+		store.HasBeenUpgraded = upgraded;
+		store.HasBeenCopied = copied;
+		store.HasBeenMadeFree = madeFree;
 		_em.SetComponentData(cab, store);
 	}
 
@@ -617,7 +629,7 @@ internal sealed class DeskSelfTest : MonoBehaviour
 	private static bool Eligible(int id)
 	{
 		CabinetInfo info = DeskHost.Model.Get(id);
-		return info != null && DeskRules.Visible(DeskKind.Research, info) && DeskRules.Visible(DeskKind.Copy, info) && DeskRules.Visible(DeskKind.Discount, info);
+		return info != null && CabinetIcons.Eligible(DeskKind.Research, info) && CabinetIcons.Eligible(DeskKind.Copy, info) && CabinetIcons.Eligible(DeskKind.Discount, info);
 	}
 
 	private HashSet<ComponentType> Types(Entity e)

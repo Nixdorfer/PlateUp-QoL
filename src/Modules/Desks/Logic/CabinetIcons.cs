@@ -41,7 +41,7 @@ public struct IconSource
 /// <summary>
 /// Which indicators a cabinet shows (desks.md §4.3, bug "flask / copier don't follow the F5 settings"). Vanilla lights
 /// them by effect range only; a desk QoL manages lights a cabinet exactly when it would respond to it: inside its
-/// scope, enabled for its kind (priority &gt; 0) and eligible (the page shows it). Pure so it can be tested offline.
+/// scope, enabled for its kind (priority &gt; 0) and eligible (same rules as the targeting). Pure so it can be tested offline.
 /// </summary>
 public static class CabinetIcons
 {
@@ -50,11 +50,37 @@ public static class CabinetIcons
 		return (upgrades ? CabIcon.Upgrade : CabIcon.None) | (duplicates ? CabIcon.Copy : CabIcon.None) | (makesFree ? CabIcon.MakeFree : CabIcon.None);
 	}
 
-	/// <summary>A desk of this kind would respond to the cabinet: known, enabled (not greyed) and eligible (DeskRules.Visible).</summary>
+	/// <summary>A desk of this kind would respond to the cabinet: known, enabled (not greyed) and eligible (Eligible).</summary>
 	public static bool Responds(DeskModel model, DeskKind kind, int cabId)
 	{
 		CabinetInfo cab = model?.Get(cabId);
-		return cab != null && model.IsEnabled(kind, cabId) && DeskRules.Visible(kind, cab);
+		return cab != null && model.IsEnabled(kind, cabId) && Eligible(kind, cab);
+	}
+
+	/// <summary>
+	/// The targeting's own eligibility (vanilla DeskPickTarget.MeetsConditions plus "not held"), stricter than the page
+	/// (DeskRules.Visible): already upgraded / copied / original-is-copy / made free tonight is shown on the page but
+	/// never picked, so it must not light the indicator either.
+	/// </summary>
+	public static bool Eligible(DeskKind kind, CabinetInfo cab)
+	{
+		if (cab == null || !cab.Has(CabFlags.InUse) || cab.Has(CabFlags.Held))
+		{
+			return false;
+		}
+		switch (kind)
+		{
+		case DeskKind.Research:
+			return cab.Has(CabFlags.CanUpgrade) && !cab.Has(CabFlags.Upgraded);
+		case DeskKind.Enchant:
+			return cab.Has(CabFlags.CanEnchant) && !cab.Has(CabFlags.Upgraded);
+		case DeskKind.Copy:
+			return !cab.Has(CabFlags.Copied) && !cab.Has(CabFlags.OrigIsCopy);
+		case DeskKind.Discount:
+			return cab.Price > 1 && !cab.Has(CabFlags.MadeFree);
+		default:
+			return DeskRules.Visible(kind, cab);
+		}
 	}
 
 	/// <summary>The cabinet is inside a desk's scope (same rule as the targeting: Adjacent = the 8 neighbours in the same room).</summary>
