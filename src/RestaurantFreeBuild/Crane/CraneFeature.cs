@@ -29,7 +29,12 @@ namespace RestaurantFreeBuild.Crane;
 /// - Tab toggles character / build mode (keyboard; request on the shared channel, so clients too);
 ///   holding L no longer toggles for keyboard players (gamepad players keep the vanilla hold, which
 ///   here also enters build mode without the HQ upgrade);
-/// - K (ready) in build mode leaves build mode and readies up (<see cref="ConsentQueue"/>);
+/// - K (ready) in build mode readies up like the chef: the vanilla ready bar fills while the player
+///   stays in build mode (taking the ready back keeps build mode too); the "players in build mode"
+///   start-day warning, which cleared every ready tick, is not raised (<see cref="WarningsPostfix"/>).
+///   Right before the day really starts (<see cref="DayStartPrefix"/>, host) everyone still in build
+///   mode is switched to the chef, the start waits until the chef views are back, then vanilla starts
+///   the day. Fallback if either patch is missing: K leaves build mode and readies (<see cref="ConsentQueue"/>);
 /// - the excavator is never created and existing ones (old saves) are removed;
 /// - in build mode WASD pans the camera (<see cref="PointerCamera"/>) and the crane follows the mouse;
 ///   other game instances ignore a keyboard crane's WASD (host push <see cref="TopicKeyboard"/>);
@@ -50,7 +55,14 @@ public static class CraneFeature
 	public const string TopicKeyboard = "bm.kbset";
 
 	/// <summary>Number of patch targets (self-test).</summary>
-	public const int PatchCount = 5;
+	public const int PatchCount = 7;
+
+	public const string LabelWarnings = "ManageStartDayWarnings.OnUpdate";
+
+	public const string LabelStartDay = "StartNewDay.OnUpdate";
+
+	/// <summary>K readies up inside build mode, build mode ends right before the day starts (both patches applied).</summary>
+	public static bool ReadyInBuildMode => Patched.Contains(LabelWarnings) && Patched.Contains(LabelStartDay);
 
 	private static bool Initialized;
 
@@ -70,6 +82,8 @@ public static class CraneFeature
 		Patch(harmony, "PlayerCraneMovementComponent.UpdateMovement", () => AccessTools.DeclaredMethod(typeof(PlayerCraneMovementComponent), nameof(PlayerCraneMovementComponent.UpdateMovement)), prefix: Method(nameof(CraneMovementPrefix)));
 		Patch(harmony, "StartDayWarningView.UpdateData", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "UpdateData", new Type[1] { typeof(StartDayWarningView.ViewData) }), prefix: Method(nameof(ReadyPrefix)), postfix: Method(nameof(ReadyPostfix)));
 		Patch(harmony, "StartDayWarningView.SetNextWarning", () => AccessTools.DeclaredMethod(typeof(StartDayWarningView), "SetNextWarning"), postfix: Method(nameof(WarningTextPostfix)));
+		Patch(harmony, LabelWarnings, () => AccessTools.DeclaredMethod(typeof(ManageStartDayWarnings), "OnUpdate"), postfix: Method(nameof(WarningsPostfix)));
+		Patch(harmony, LabelStartDay, () => AccessTools.DeclaredMethod(typeof(StartNewDay), "OnUpdate"), prefix: Method(nameof(DayStartPrefix)));
 		NetChannel.RegisterHandler(OpToggle, delegate(NetRequest request)
 		{
 			float now = Time.realtimeSinceStartup;
@@ -239,7 +253,7 @@ public static class CraneFeature
 			}
 			return true;
 		}
-		CraneClient.MarkCrane(player_id);
+		CraneClient.MarkCrane(player_id, __instance);
 		// The editor / channel / Tab tick normally runs from PlayerView.Update; this keeps it alive
 		// even if a crane view is not a PlayerView (EditMode.Tick runs once per frame).
 		EditMode.Tick();
@@ -391,6 +405,198 @@ public static class CraneFeature
 		}
 	}
 
+	// ---- ready in build mode, build mode ends at the day start (host) ----
+
+	/// <summary>Times the "players in build mode" warning was taken out of the start-day warnings (self-test).</summary>
+	public static int WarningSuppressed;
+
+	private static bool WarningsBroken;
+
+	private static World WarningsWorld;
+
+	private static EntityQuery WarningsQuery;
+
+	/// <summary>
+	/// Host, after vanilla computed the start-day warnings: "players in build mode" is never raised.
+	/// It outranks "players not ready" and vanilla's start-day view clears every ready tick while it is
+	/// the shown warning, so nobody in build mode could ready up. Build mode ends right before the day
+	/// starts instead (<see cref="DayStartPrefix"/>).
+	/// </summary>
+	public static void WarningsPostfix(ComponentSystemBase __instance)
+	{
+		if (WarningsBroken || !ReadyInBuildMode)
+		{
+			return;
+		}
+		try
+		{
+			EntityManager em = __instance.EntityManager;
+			if (WarningsWorld != __instance.World)
+			{
+				WarningsWorld = __instance.World;
+				WarningsQuery = em.CreateEntityQuery(ComponentType.ReadWrite<SStartDayWarnings>());
+			}
+			if (WarningsQuery.CalculateEntityCount() != 1)
+			{
+				return;
+			}
+			SStartDayWarnings w = WarningsQuery.GetSingleton<SStartDayWarnings>();
+			if (w.PlayersInCraneMode != WarningLevel.Safe)
+			{
+				w.PlayersInCraneMode = WarningLevel.Safe;
+				WarningsQuery.SetSingleton(w);
+				WarningSuppressed++;
+			}
+		}
+		catch (Exception ex)
+		{
+			WarningsBroken = true;
+			Debug.LogWarning("[FreeBuild] Build mode: start-day warning filter disabled: " + ex.Message);
+		}
+	}
+
+	private static bool DayStartBroken;
+
+	private static World DayWorld;
+
+	private static EntityQuery DayCranes;
+
+	private static EntityQuery DayViews;
+
+	private static EntityQuery DayHeld;
+
+	private static EntityQuery DayPrevent;
+
+	private static EntityQuery DayRecalc;
+
+	private static EntityQuery DayWarnings;
+
+	private static EntityQuery DayGameOver;
+
+	private static EntityQuery DayTrigger;
+
+	private static EntityQuery DayTime;
+
+	/// <summary>Frames the current day start has been held (players leaving build mode).</summary>
+	public static int DayStartHeld { get; private set; }
+
+	/// <summary>Players taken out of build mode right before a day start (self-test).</summary>
+	public static int LeftAtDayStart;
+
+	/// <summary>Day starts let through to vanilla (self-test).</summary>
+	public static int DayStartsPassed;
+
+	/// <summary>Players in build mode / crane views when the last day start was let through (self-test; -1 = none yet).</summary>
+	public static int CranesAtLastStart = -1;
+
+	public static int CraneViewsAtLastStart = -1;
+
+	/// <summary>Frames held before the last day start (self-test).</summary>
+	public static int HeldBeforeLastStart;
+
+	/// <summary>
+	/// Host, before vanilla <c>StartNewDay</c>: the frame it would start the day (same conditions as
+	/// vanilla: not paused, no game over, nothing carried, no unopened post, warnings computed, ready or
+	/// forced, no blocking warning), players still in build mode become the chef first and the start
+	/// waits until no crane view is left; then vanilla starts the day and saves, with everyone as the
+	/// chef. Any other frame vanilla runs unchanged.
+	/// </summary>
+	public static bool DayStartPrefix(ComponentSystemBase __instance)
+	{
+		if (DayStartBroken)
+		{
+			return true;
+		}
+		try
+		{
+			EntityManager em = __instance.EntityManager;
+			if (DayWorld != __instance.World)
+			{
+				DayWorld = __instance.World;
+				DayCranes = em.CreateEntityQuery(ComponentType.ReadOnly<CPlayer>(), ComponentType.ReadOnly<CIsCraneMode>());
+				DayViews = em.CreateEntityQuery(ComponentType.ReadOnly<CPlayer>(), ComponentType.ReadOnly<CRequiresView>());
+				DayHeld = em.CreateEntityQuery(ComponentType.ReadOnly<CHeldAppliance>());
+				DayPrevent = em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>());
+				DayRecalc = em.CreateEntityQuery(ComponentType.ReadOnly<CRequireStartDayWarningRecalculation>());
+				DayWarnings = em.CreateEntityQuery(ComponentType.ReadOnly<SStartDayWarnings>());
+				DayGameOver = em.CreateEntityQuery(ComponentType.ReadOnly<SGameOver>());
+				DayTrigger = em.CreateEntityQuery(ComponentType.ReadOnly<StartNewDay.STriggerStartDay>());
+				DayTime = em.CreateEntityQuery(ComponentType.ReadOnly<SGameTime>());
+			}
+			bool would = WouldStartDay();
+			int cranes = would ? DayCranes.CalculateEntityCount() : 0;
+			int views = would ? CraneViews() : 0;
+			switch (CraneMath.DayStart(would, cranes, views, DayStartHeld))
+			{
+			case CraneMath.DayStartStep.LeaveBuildMode:
+				using (NativeArray<Entity> entities = DayCranes.ToEntityArray(Allocator.Temp))
+				{
+					foreach (Entity e in entities)
+					{
+						em.RemoveComponent<CIsCraneMode>(e);
+					}
+				}
+				LeftAtDayStart += cranes;
+				DayStartHeld++;
+				return false;
+			case CraneMath.DayStartStep.WaitViews:
+				DayStartHeld++;
+				return false;
+			default:
+				if (would)
+				{
+					DayStartsPassed++;
+					CranesAtLastStart = cranes;
+					CraneViewsAtLastStart = views;
+					HeldBeforeLastStart = DayStartHeld;
+					if (DayStartHeld > 0)
+					{
+						Debug.Log("[FreeBuild] Build mode: players left build mode right before the day start (held " + DayStartHeld + " frames, " + LeftAtDayStart + " so far).");
+					}
+				}
+				DayStartHeld = 0;
+				return true;
+			}
+		}
+		catch (Exception ex)
+		{
+			DayStartBroken = true;
+			Debug.LogWarning("[FreeBuild] Build mode: day-start hook disabled (vanilla drops build mode after the start): " + ex.Message);
+			return true;
+		}
+	}
+
+	/// <summary>Vanilla <c>StartNewDay.OnUpdate</c>'s start condition.</summary>
+	private static bool WouldStartDay()
+	{
+		if (!DayGameOver.IsEmptyIgnoreFilter || !DayRecalc.IsEmptyIgnoreFilter || !DayHeld.IsEmptyIgnoreFilter || !DayPrevent.IsEmptyIgnoreFilter || DayWarnings.CalculateEntityCount() != 1)
+		{
+			return false;
+		}
+		if (DayTime.CalculateEntityCount() == 1 && DayTime.GetSingleton<SGameTime>().IsPaused)
+		{
+			return false;
+		}
+		SStartDayWarnings w = DayWarnings.GetSingleton<SStartDayWarnings>();
+		bool forced = !DayTrigger.IsEmptyIgnoreFilter;
+		return (forced || (!w.TableSize.IsBlocking() && !w.PlayersNotReady.IsBlocking() && !w.MoreThanOneTable.IsBlocking())) && !w.PostUnopened.IsBlocking();
+	}
+
+	/// <summary>Players whose view is still the crane.</summary>
+	private static int CraneViews()
+	{
+		int n = 0;
+		using NativeArray<CRequiresView> views = DayViews.ToComponentDataArray<CRequiresView>(Allocator.Temp);
+		foreach (CRequiresView v in views)
+		{
+			if (v.Type == ViewType.PlayerCrane)
+			{
+				n++;
+			}
+		}
+		return n;
+	}
+
 	/// <summary>Vanilla text of the "players in build mode" warning (self-test log), or null.</summary>
 	public static string VanillaWarningText()
 	{
@@ -411,6 +617,25 @@ public static class CraneFeature
 	public static bool IsReady(StartDayWarningView view, int playerId)
 	{
 		return view != null && ViewRefs.Consent(view).GetConsent(playerId);
+	}
+
+	/// <summary>Fill of the start-day ready bar, 0..1+ (self-test).</summary>
+	public static float ReadyProgress(StartDayWarningView view)
+	{
+		try
+		{
+			return view != null ? Traverse.Create(ViewRefs.Consent(view)).Field("Progress").GetValue<float>() : 0f;
+		}
+		catch
+		{
+			return -1f;
+		}
+	}
+
+	/// <summary>Fill speed of the ready bar when everyone is ready (self-test log).</summary>
+	public static float ReadyFillSpeed(StartDayWarningView view)
+	{
+		return view != null ? ViewRefs.Consent(view).FillSpeed : 0f;
 	}
 
 	public static void SetReady(StartDayWarningView view, int playerId, bool value)
@@ -495,8 +720,9 @@ public static class CraneHost
 }
 
 /// <summary>
-/// Host: automatic build mode at the start of each preparation phase, Tab requests, K leaves build
-/// mode, removes the explainer appliance ("excavator") at the door. Preparation phase = restaurant,
+/// Host: automatic build mode at the start of each preparation phase, Tab requests, removes the
+/// explainer appliance ("excavator") at the door (K leaves build mode only in the fallback, see
+/// <see cref="CraneFeature.ReadyInBuildMode"/>). Preparation phase = restaurant,
 /// night (<c>SIsNightTime</c>, not <c>SIsDayTime</c>), not practice mode: the same window in which
 /// vanilla <c>SetCraneStatus</c> keeps build mode alive.
 /// </summary>
@@ -619,10 +845,10 @@ public class CraneModeSystem : RestaurantSystem, IModSystem
 			bool down = k == ButtonState.Pressed || k == ButtonState.Held;
 			bool was = KeyDown.TryGetValue(e, out bool w) && w;
 			KeyDown[e] = down;
-			if (crane && !inputs[i].IsCaptured && (k == ButtonState.Pressed || CraneMath.PressEdge(was, down)))
+			if (crane && !CraneFeature.ReadyInBuildMode && !inputs[i].IsCaptured && (k == ButtonState.Pressed || CraneMath.PressEdge(was, down)))
 			{
-				// Ready key in build mode: back to the chef; the start-day view readies the player
-				// (CraneFeature.ReadyPrefix/Postfix), exactly as if K had been pressed as the chef.
+				// Fallback (day-start hook missing): ready key in build mode = back to the chef; the
+				// start-day view readies the player (CraneFeature.ReadyPrefix/Postfix).
 				Unset<CIsCraneMode>(e);
 				CraneHost.LeftByReady++;
 			}
@@ -702,15 +928,71 @@ public static class CraneClient
 	/// <summary>Keyboard + mouse player ids of every game instance (host push <see cref="CraneFeature.TopicKeyboard"/>).</summary>
 	public static readonly KeyboardRegistry RemoteKeyboard = new KeyboardRegistry();
 
-	public static void MarkCrane(int playerId)
+	/// <summary>The own crane component of each marked player (to tell "paused" from "no longer a crane").</summary>
+	private static readonly Dictionary<int, PlayerCraneMovementComponent> CraneComps = new Dictionary<int, PlayerCraneMovementComponent>();
+
+	private static AccessTools.FieldRef<PlayerCraneMovementComponent, bool> PausedRef;
+
+	private static bool PausedRefTried;
+
+	/// <summary>Crane marks kept alive by a paused game (self-test).</summary>
+	public static int PauseHolds;
+
+	public static void MarkCrane(int playerId, PlayerCraneMovementComponent comp = null)
 	{
 		CraneFrames[playerId] = Time.frameCount;
+		if (comp != null)
+		{
+			CraneComps[playerId] = comp;
+		}
 	}
 
-	/// <summary>The own player was updated as a crane in the last few frames.</summary>
+	/// <summary>
+	/// Marked in the last few frames, or still the same crane view while the game is paused: vanilla
+	/// PlayerView.Update skips UpdateMovement (the only place cranes are marked) while paused, so
+	/// without this build mode would look like normal play behind the pause menu (camera centring of
+	/// the wrong mode, WASD pan reset).
+	/// </summary>
+	private static bool Alive(int playerId, int frame)
+	{
+		if (Time.frameCount - frame <= 5)
+		{
+			return true;
+		}
+		if (!CraneComps.TryGetValue(playerId, out PlayerCraneMovementComponent comp) || comp == null || !comp.isActiveAndEnabled)
+		{
+			return false;
+		}
+		if (!PausedRefTried)
+		{
+			PausedRefTried = true;
+			try
+			{
+				PausedRef = AccessTools.FieldRefAccess<PlayerCraneMovementComponent, bool>("IsPaused");
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Crane pause state unavailable: " + ex.Message);
+			}
+		}
+		try
+		{
+			if (PausedRef != null && PausedRef(comp))
+			{
+				PauseHolds++;
+				return true;
+			}
+		}
+		catch
+		{
+		}
+		return false;
+	}
+
+	/// <summary>The own player was updated as a crane in the last few frames (or is a crane in a paused game).</summary>
 	public static bool IsLocalCrane(int playerId)
 	{
-		return CraneFrames.TryGetValue(playerId, out int f) && Time.frameCount - f <= 5;
+		return CraneFrames.TryGetValue(playerId, out int f) && Alive(playerId, f);
 	}
 
 	public static bool SpeedrunMode
@@ -738,6 +1020,22 @@ public static class CraneClient
 	/// <summary>The camera pans with WASD: an own keyboard player is a crane and the layout editor is closed.</summary>
 	public static bool CameraPanActive => !EditMode.IsActive && OwnMouseCrane;
 
+	/// <summary>Any own player is a crane (keyboard or gamepad; also while the layout editor is open).</summary>
+	public static bool OwnCrane
+	{
+		get
+		{
+			foreach (KeyValuePair<int, int> kv in CraneFrames)
+			{
+				if (Alive(kv.Key, kv.Value))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
 	/// <summary>An own keyboard + mouse player is a crane (also while the layout editor is open).</summary>
 	public static bool OwnMouseCrane
 	{
@@ -745,7 +1043,7 @@ public static class CraneClient
 		{
 			foreach (KeyValuePair<int, int> kv in CraneFrames)
 			{
-				if (Time.frameCount - kv.Value <= 5 && MouseDrives(kv.Key))
+				if (Alive(kv.Key, kv.Value) && MouseDrives(kv.Key))
 				{
 					return true;
 				}
@@ -767,7 +1065,7 @@ public static class CraneClient
 		}
 		foreach (KeyValuePair<int, int> kv in CraneFrames)
 		{
-			if (Time.frameCount - kv.Value <= 5 && LocalPointer.IsKeyboard(kv.Key) && !ids.Contains(kv.Key))
+			if (Alive(kv.Key, kv.Value) && LocalPointer.IsKeyboard(kv.Key) && !ids.Contains(kv.Key))
 			{
 				ids.Add(kv.Key);
 			}
