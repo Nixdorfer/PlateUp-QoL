@@ -32,6 +32,16 @@ public static class FreeBuyOps
 	/// <summary>Opens a shop session on a night that has none (a run loaded at night).</summary>
 	public const string Open = "fb_open";
 
+	/// <summary>
+	/// Machine Id shows this session's window (Count = <see cref="FreeBuyState.Session" />): sent when the window opens and
+	/// every <see cref="FreeBuySession.HeartbeatInterval" /> seconds while it stays open. A machine that never reports, or
+	/// stops reporting, counts as ready (<see cref="FreeBuySession.Tick" />).
+	/// </summary>
+	public const string Shown = "fb_shown";
+
+	/// <summary>Machine Id's window was closed or failed to show (Count = session): the machine counts as ready.</summary>
+	public const string Lost = "fb_lost";
+
 	public static bool IsOp(string op)
 	{
 		return op != null && op.StartsWith("fb_", StringComparison.Ordinal);
@@ -89,6 +99,12 @@ public sealed class FreeBuyState
 
 	public List<int> Ready = new List<int>();
 
+	/// <summary>
+	/// Machines whose window was lost (closed unexpectedly, never shown, stopped reporting, no mod): they count as
+	/// ready (the window cannot be cancelled or closed, so a lost window must never block the others).
+	/// </summary>
+	public List<int> Lost = new List<int>();
+
 	public int CartCount(int id)
 	{
 		foreach (KeyValuePair<int, int> item in Cart)
@@ -116,7 +132,13 @@ public sealed class FreeBuyState
 		return Ready.Contains(machine);
 	}
 
-	public int ReadyCount => Present.Count((int m) => Ready.Contains(m));
+	/// <summary>Counts as ready because its window was lost (see <see cref="Lost" />).</summary>
+	public bool IsLost(int machine)
+	{
+		return Lost.Contains(machine);
+	}
+
+	public int ReadyCount => Present.Count((int m) => Ready.Contains(m) || Lost.Contains(m));
 
 	/// <summary>True when <paramref name="other" /> is a later state of the same or of a newer session.</summary>
 	public bool IsNewerThan(FreeBuyState other)
@@ -147,6 +169,7 @@ public sealed class FreeBuyState
 		Put(sb, "k", string.Join(",", Cart.Select((KeyValuePair<int, int> p) => I(p.Key) + ":" + I(p.Value)).ToArray()));
 		Put(sb, "o", string.Join(",", Present.Select(I).ToArray()));
 		Put(sb, "r", string.Join(",", Ready.Select(I).ToArray()));
+		Put(sb, "l", string.Join(",", Lost.Select(I).ToArray()));
 		return sb.ToString();
 	}
 
@@ -187,7 +210,8 @@ public sealed class FreeBuyState
 			Catalog = Ints(Get(map, "c")),
 			Prices = Ints(Get(map, "p")),
 			Present = Ints(Get(map, "o")),
-			Ready = Ints(Get(map, "r"))
+			Ready = Ints(Get(map, "r")),
+			Lost = Ints(Get(map, "l"))
 		};
 		foreach (string pair in Split(Get(map, "k")))
 		{
@@ -244,11 +268,39 @@ public sealed class FreeBuyState
 /// Host side of one night's shared shop: one cart for everyone, a ready flag per machine. Any cart change clears
 /// every ready flag (everybody agrees to the final cart). Players joining / leaving update <see cref="Present" />;
 /// the ready set only counts present machines, so a player who leaves never blocks the others and a player who
-/// joins has to be ready too. Pure (verified offline, tests/OfflineTests/FreeBuyTests.cs).
+/// joins has to be ready too.
+/// The window cannot be cancelled or closed: it closes for everyone when everyone is ready. A machine whose window
+/// is lost counts as ready (<see cref="Lost" />): the window reported it was closed / failed to show
+/// (<see cref="FreeBuyOps.Lost" />), it never reported being shown within <see cref="ShowTimeout" /> seconds of
+/// unblocked shopping (no mod, failed to open), or it stopped reporting for <see cref="LostTimeout" /> seconds
+/// (crashed, the channel broke). A window that reports again (reopened) takes part again. The host's clock comes in
+/// through <see cref="Tick" />. Pure (verified offline, tests/Picker/OfflineTests/FreeBuyTests.cs).
 /// </summary>
 public sealed class FreeBuySession
 {
+	/// <summary>Seconds between a shown window's reports (<see cref="FreeBuyOps.Shown" />).</summary>
+	public const float HeartbeatInterval = 3f;
+
+	/// <summary>A present machine whose window never reported for this long (not counting blocked time) counts as ready.</summary>
+	public const float ShowTimeout = 20f;
+
+	/// <summary>A window that reported and then stayed silent for this long counts as ready.</summary>
+	public const float LostTimeout = 12f;
+
 	private readonly SortedSet<int> _ready = new SortedSet<int>();
+
+	private readonly SortedSet<int> _lost = new SortedSet<int>();
+
+	/// <summary>Host time of each machine's last window report.</summary>
+	private readonly Dictionary<int, float> _lastShown = new Dictionary<int, float>();
+
+	/// <summary>Host time since which a present machine without any report is waited for (reset while blocked).</summary>
+	private readonly Dictionary<int, float> _waitingSince = new Dictionary<int, float>();
+
+	private float _now;
+
+	/// <summary>Why the last machine counted as lost (diagnostics / self-test).</summary>
+	public string LastLostReason { get; private set; } = "";
 
 	private readonly SortedSet<int> _present = new SortedSet<int>();
 
@@ -298,10 +350,19 @@ public sealed class FreeBuySession
 
 	public IReadOnlyCollection<int> Ready => _ready;
 
+	/// <summary>Machines that count as ready because their window was lost.</summary>
+	public IReadOnlyCollection<int> Lost => _lost;
+
+	/// <summary>The machine's window reported being shown (and was not lost since).</summary>
+	public bool HasShown(int machine)
+	{
+		return _lastShown.ContainsKey(machine) && !_lost.Contains(machine);
+	}
+
 	public IReadOnlyList<int> Catalog => _catalog;
 
-	/// <summary>Every present machine is ready (and at least one is present).</summary>
-	public bool AllReady => Open && !Done && !Blocked && _present.Count > 0 && _present.All(_ready.Contains);
+	/// <summary>Every present machine is ready or lost (and at least one is present).</summary>
+	public bool AllReady => Open && !Done && !Blocked && _present.Count > 0 && _present.All((int m) => _ready.Contains(m) || _lost.Contains(m));
 
 	private void Changed()
 	{
@@ -376,7 +437,112 @@ public sealed class FreeBuySession
 		_present.Clear();
 		_present.UnionWith(now);
 		_ready.IntersectWith(_present);
+		// A machine that left and comes back starts over (its window has to report again).
+		_lost.IntersectWith(_present);
+		foreach (int gone in _waitingSince.Keys.Where((int m) => !_present.Contains(m)).ToList())
+		{
+			_waitingSince.Remove(gone);
+		}
+		foreach (int gone in _lastShown.Keys.Where((int m) => !_present.Contains(m)).ToList())
+		{
+			_lastShown.Remove(gone);
+		}
 		Changed();
+		return true;
+	}
+
+	/// <summary>Sets the host's clock (seconds, unscaled) for the next window reports without applying the fallbacks.</summary>
+	public void SetClock(float now)
+	{
+		_now = now;
+	}
+
+	/// <summary>
+	/// The host's clock (seconds, unscaled). Applies the fallbacks: a present machine whose window never reported for
+	/// <see cref="ShowTimeout" /> seconds of unblocked shopping, or stopped reporting for <see cref="LostTimeout" />
+	/// seconds, counts as ready. True when anything changed.
+	/// </summary>
+	public bool Tick(float now)
+	{
+		_now = now;
+		if (!Open || Done)
+		{
+			return false;
+		}
+		bool changed = false;
+		foreach (int machine in _present)
+		{
+			if (_lost.Contains(machine))
+			{
+				continue;
+			}
+			if (_lastShown.TryGetValue(machine, out var seen))
+			{
+				if (now - seen > LostTimeout)
+				{
+					changed |= MarkLost(machine, "no report for " + (int)(now - seen) + " s");
+				}
+				continue;
+			}
+			// The window opens by itself only while the game shows no popup / card choice: wait from then on.
+			if (Blocked || !_waitingSince.TryGetValue(machine, out var since))
+			{
+				_waitingSince[machine] = now;
+			}
+			else if (now - since > ShowTimeout)
+			{
+				changed |= MarkLost(machine, "never shown");
+			}
+		}
+		if (changed)
+		{
+			Changed();
+		}
+		return changed;
+	}
+
+	/// <summary>The machine's window is open for this session (first report or heartbeat). True when it was lost before.</summary>
+	public bool WindowShown(int machine)
+	{
+		if (!Open || Done)
+		{
+			return false;
+		}
+		_lastShown[machine] = _now;
+		_waitingSince.Remove(machine);
+		if (_lost.Remove(machine))
+		{
+			Changed();
+			return true;
+		}
+		return false;
+	}
+
+	/// <summary>The machine's window was closed unexpectedly or failed to show: it counts as ready. True when it changed.</summary>
+	public bool WindowLost(int machine)
+	{
+		if (!Open || Done)
+		{
+			return false;
+		}
+		_lastShown.Remove(machine);
+		if (MarkLost(machine, "window closed / failed to show"))
+		{
+			Changed();
+			return true;
+		}
+		return false;
+	}
+
+	private bool MarkLost(int machine, string why)
+	{
+		if (!_lost.Add(machine))
+		{
+			return false;
+		}
+		_lastShown.Remove(machine);
+		_waitingSince.Remove(machine);
+		LastLostReason = machine + ": " + why;
 		return true;
 	}
 
@@ -431,6 +597,10 @@ public sealed class FreeBuySession
 			return false;
 		case FreeBuyOps.Ready:
 			return (count == 0) ? SetReady(id, ready: false) : SetReadyFor(id, count);
+		case FreeBuyOps.Shown:
+			return count == Id && WindowShown(id);
+		case FreeBuyOps.Lost:
+			return count == Id && WindowLost(id);
 		default:
 			return false;
 		}
@@ -498,7 +668,8 @@ public sealed class FreeBuySession
 			Prices = _prices.ToList(),
 			Cart = Cart.Items,
 			Present = _present.ToList(),
-			Ready = _ready.ToList()
+			Ready = _ready.ToList(),
+			Lost = _lost.ToList()
 		};
 	}
 }

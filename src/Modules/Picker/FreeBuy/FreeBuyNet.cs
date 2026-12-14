@@ -208,17 +208,31 @@ public static class FreeBuyNet
 		return Send(FreeBuyOps.Ready, LocalMachine, ready ? cartStamp : 0);
 	}
 
-	/// <summary>Host: a request from the channel (any player, the host's own loop-back included). Returns the state as the reply.</summary>
+	/// <summary>
+	/// Host: a request from the channel (any player, the host's own loop-back included). Returns the state as the reply;
+	/// a window heartbeat that changed nothing gets an empty reply (the periodic broadcast carries the state).
+	/// </summary>
 	internal static string HostExecute(PickerRequest request)
 	{
-		HostApply(request.Op, request.Id, request.Count);
+		bool changed = HostApply(request.Op, request.Id, request.Count);
+		if (request.Op == FreeBuyOps.Shown && !changed)
+		{
+			return "";
+		}
 		return HostState()?.Encode() ?? "";
 	}
 
-	private static void HostApply(string op, int id, int count)
+	/// <summary>This machine's window is shown for <paramref name="session" /> (heartbeat) or was lost (counts as ready).</summary>
+	public static bool ReportWindow(bool shown, int session)
+	{
+		return Send(shown ? FreeBuyOps.Shown : FreeBuyOps.Lost, LocalMachine, session);
+	}
+
+	private static bool HostApply(string op, int id, int count)
 	{
 		HostHandled++;
 		bool changed;
+		Session?.SetClock(Time.unscaledTime);
 		if (op == FreeBuyOps.Open)
 		{
 			changed = TryStartManual();
@@ -235,6 +249,7 @@ public static class FreeBuyNet
 		{
 			MarkDirty();
 		}
+		return changed;
 	}
 
 	private static void MarkDirty()
@@ -271,6 +286,7 @@ public static class FreeBuyNet
 	private static void Start(int day, string why)
 	{
 		Session = new FreeBuySession(++_sessionCounter, day);
+		Session.SetClock(Time.unscaledTime);
 		_catalogFrame = -1000;
 		LastStartReason = why;
 		Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " for night " + day + " (" + why + ")");
@@ -402,6 +418,12 @@ public static class FreeBuyNet
 		}
 		bool changed = Session.SetPresent(machines);
 		changed |= Session.SetBlocked(blocked);
+		// Fallbacks: a window that never showed / stopped reporting counts as ready.
+		if (Session.Tick(Time.unscaledTime))
+		{
+			changed = true;
+			Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + ": window lost, counts as ready (" + Session.LastLostReason + ")");
+		}
 		if (!blocked && (Time.frameCount - _catalogFrame >= 60 || Session.Catalog.Count == 0 && Time.frameCount - _catalogFrame >= 10))
 		{
 			_catalogFrame = Time.frameCount;
@@ -433,7 +455,7 @@ public static class FreeBuyNet
 			LastFinishAfterNightSave = nightSaved;
 			Completed.Add(RestaurantDayKey(Session.Day), !nightSaved);
 			Finished++;
-			Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " done: everyone ready (" + string.Join(",", Session.Present.Select((int m) => m.ToString()).ToArray()) + "), " + spawned + " / " + letters.Count + " letters");
+			Debug.Log("[Dory's Appliance Picker] Night shop session " + Session.Id + " done: everyone ready (" + string.Join(",", Session.Present.Select((int m) => m.ToString()).ToArray()) + (Session.Lost.Count > 0 ? "; lost windows " + string.Join(",", Session.Lost.Select((int m) => m.ToString()).ToArray()) : "") + "), " + spawned + " / " + letters.Count + " letters");
 			changed = true;
 		}
 		if (changed)
