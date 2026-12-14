@@ -282,6 +282,11 @@ internal static class Program
 			Check("camera centring: " + f, false);
 		}
 		Check("camera centring: pure checks (all)", RestaurantFreeBuild.CameraControl.CentreMath.SelfCheck().Count == 0);
+		foreach (string f in QuickTween.SelfCheck())
+		{
+			Check("quick centring change: " + f, false);
+		}
+		Check("quick centring change: 100 ms ease-out (all)", QuickTween.SelfCheck().Count == 0 && QuickTween.Seconds == 0.1f);
 		Check("camera centring: option keys = CentreMath keys", RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Normal) == RestaurantFreeBuild.Options.OptionLayout.KeyCentrePlay && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild && RestaurantFreeBuild.CameraControl.CentreMath.Key(RestaurantFreeBuild.CameraControl.CameraMode.Editor) == RestaurantFreeBuild.Options.OptionLayout.KeyCentreEditor);
 		Check("camera centring: labels = menu labels", RestaurantFreeBuild.CameraControl.CentreMath.LabelKey(RestaurantFreeBuild.CameraControl.CameraMode.Build) == RestaurantFreeBuild.Options.OptionLayout.ToggleLabelKey(RestaurantFreeBuild.Options.OptionLayout.KeyCentreBuild));
 		List<string> fails = RestaurantFreeBuild.Crane.CraneMath.SelfCheck();
