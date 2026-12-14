@@ -57,6 +57,11 @@ public static class SettingsTree
 				order = target.Order + 0.5;
 			}
 			rows.Add((order, SettingsLayout.SectionOf(d), d));
+			if (SettingsLayout.KeyMirrors.TryGetValue(d.Key, out string mirror) && mirror != SettingsLayout.SectionOf(d))
+			{
+				// Mirror rows go first in their section (the module switch heads its facility page).
+				rows.Add((-1_000_000 + order, mirror, d));
+			}
 		}
 		foreach (SettingAction a in actions)
 		{

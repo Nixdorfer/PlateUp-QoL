@@ -66,8 +66,15 @@ public sealed class SettingDescriptor
 	/// <summary>F1 page path, "module/section" (e.g. "builder/pointer").</summary>
 	public string Page { get; internal set; }
 
-	/// <summary>Bool setting that must be on for this row to matter (row greyed otherwise), or null.</summary>
+	/// <summary>
+	/// Parent condition for this row to matter (row greyed otherwise, feature <see cref="QolSetting.Applies"/> false), or null.
+	/// Forms (<see cref="SettingRequirement"/>): <c>"key"</c> = bool parent on; <c>"key=value"</c> / <c>"key=a|b"</c> = parent's stored
+	/// value is one of them (Choice parents: <c>"builder.gameMode=longRun"</c>); <c>"key!=value"</c> = parent's value is none of them.
+	/// </summary>
 	public string Requires { get; internal set; }
+
+	/// <summary>Setting key of <see cref="Requires"/> (without the "=value" part), or null.</summary>
+	public string RequiresKey => SettingRequirement.KeyOf(Requires);
 
 	/// <summary>Old storage this came from ("PS:pointerFacing", "PP:FreeBuild.Costs", "const:FreeBuyRules.MaxPerItem", "new"). Documentation only: no import (decision 8).</summary>
 	public string Legacy { get; internal set; }
@@ -134,8 +141,8 @@ public abstract class QolSetting
 
 	public void Reset() => QolSettings.Reset(D.Key);
 
-	/// <summary>Owning module switched on (general.module.&lt;id&gt;) and the <see cref="SettingDescriptor.Requires"/> parent on.</summary>
-	public bool Applies => QolSettings.ModuleOn(D.Module) && (D.Requires == null || QolSettings.GetBool(D.Requires));
+	/// <summary>Owning module switched on (general.module.&lt;id&gt;) and the <see cref="SettingDescriptor.Requires"/> condition met.</summary>
+	public bool Applies => QolSettings.Applies(D);
 }
 
 public sealed class BoolSetting : QolSetting
@@ -309,5 +316,92 @@ public static class Def
 		};
 		QolSettings.RegisterAction(a);
 		return a;
+	}
+}
+
+/// <summary>
+/// The <see cref="SettingDescriptor.Requires"/> mini language (batch 3 contract, WP01). Pure. <c>"key"</c> = bool parent on;
+/// <c>"key=v"</c> or <c>"key=v1|v2"</c> = the parent's value (bool "true"/"false", choice name, invariant number) is one of them;
+/// <c>"key!=v"</c> = it is none of them. Whitespace around the parts is ignored.
+/// </summary>
+public static class SettingRequirement
+{
+	public static bool TryParse(string requires, out string key, out string[] values, out bool negate)
+	{
+		key = null;
+		values = null;
+		negate = false;
+		if (string.IsNullOrWhiteSpace(requires))
+		{
+			return false;
+		}
+		int eq = requires.IndexOf('=');
+		if (eq < 0)
+		{
+			key = requires.Trim();
+			return key.Length > 0;
+		}
+		int keyEnd = eq;
+		if (eq > 0 && requires[eq - 1] == '!')
+		{
+			negate = true;
+			keyEnd = eq - 1;
+		}
+		key = requires.Substring(0, keyEnd).Trim();
+		string[] parts = requires.Substring(eq + 1).Split('|');
+		List<string> list = new List<string>();
+		foreach (string part in parts)
+		{
+			string v = part.Trim();
+			if (v.Length == 0)
+			{
+				return false;
+			}
+			list.Add(v);
+		}
+		values = list.ToArray();
+		return key.Length > 0 && values.Length > 0;
+	}
+
+	/// <summary>Setting key named by <paramref name="requires"/> (null when null / malformed).</summary>
+	public static string KeyOf(string requires) => TryParse(requires, out string key, out _, out _) ? key : null;
+
+	/// <summary>Whether the condition holds for the effective values read through <paramref name="get"/>. Null condition = met; malformed = not met.</summary>
+	public static bool Met(string requires, Func<string, object> get)
+	{
+		if (requires == null)
+		{
+			return true;
+		}
+		if (!TryParse(requires, out string key, out string[] values, out bool negate))
+		{
+			return false;
+		}
+		object v = get(key);
+		if (values == null)
+		{
+			return v is bool b && b;
+		}
+		string text = Format(v);
+		bool any = Array.IndexOf(values, text) >= 0;
+		return negate ? !any : any;
+	}
+
+	/// <summary>Value as written in a condition: bool true/false, numbers invariant ("1.5"), strings as stored.</summary>
+	public static string Format(object v)
+	{
+		switch (v)
+		{
+		case null:
+			return "";
+		case bool b:
+			return b ? "true" : "false";
+		case double d:
+			return d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+		case long l:
+			return l.ToString(System.Globalization.CultureInfo.InvariantCulture);
+		default:
+			return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+		}
 	}
 }

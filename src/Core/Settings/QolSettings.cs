@@ -167,6 +167,12 @@ public static class QolSettings
 		return Find(key) == null || GetBool(key);
 	}
 
+	/// <summary>The <see cref="SettingDescriptor.Requires"/> condition (see <see cref="SettingRequirement"/>) holds for the effective values.</summary>
+	public static bool RequirementMet(string requires) => SettingRequirement.Met(requires, Get);
+
+	/// <summary>Module on and parent condition met: the row is live (F1 dims it otherwise; <see cref="QolSetting.Applies"/>).</summary>
+	public static bool Applies(SettingDescriptor d) => d != null && ModuleOn(d.Module) && RequirementMet(d.Requires);
+
 	/// <summary>Whether this machine may change the row right now (client + host setting + host forbids = no).</summary>
 	public static bool CanEdit(string key)
 	{

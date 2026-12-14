@@ -1222,7 +1222,7 @@ internal sealed class SelfTest : MonoBehaviour
 			int[] siblings = global::PlateUpQoL.Core.Net.QolChannels.All.Where(c => c.Module != global::PlateUpQoL.Core.ModuleIds.Cards).Select(c => c.Id).ToArray();
 			Assert(id == global::PlateUpQoL.Core.Net.QolChannels.StableId(CardsNet.Key) && (id & 0x40000000) != 0 && id > 0, "id " + id);
 			Assert(!siblings.Contains(id), "collides with another module's channel");
-			Assert(typeof(CardsRequestChannel).FullName != "PlateUpQoL.Picker.Net.PickerRequestChannel" && typeof(CardsRequestChannel).FullName != "PlateUpQoL.Builder.FreeBuildRequestChannel", "HandleType name");
+			Assert(typeof(CardsRequestChannel).FullName != "PlateUpQoL.Picker.Net.PickerRequestChannel" && typeof(CardsRequestChannel).FullName != "PlateUpQoL.Core.Net.QolNetRequestChannel", "HandleType name");
 			return "view type " + id + ", siblings " + string.Join(",", siblings);
 		});
 		Run("net.serializer.request", delegate

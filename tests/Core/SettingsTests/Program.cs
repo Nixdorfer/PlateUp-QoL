@@ -13,7 +13,7 @@ namespace SettingsTests;
 /// Offline checks of the Core settings library. Usage: dotnet run --project tests/Core/SettingsTests
 /// Prints PASS / FAIL per check and "TOTAL pass=N fail=M"; exit code = failures.
 /// </summary>
-public static class Program
+public static partial class Program
 {
 	private static int _pass;
 
@@ -66,6 +66,7 @@ public static class Program
 		Json();
 		Envelope();
 		Texts();
+		Batch3();
 		Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail);
 		return _fail;
 	}
@@ -93,15 +94,15 @@ public static class Program
 		Check("registry.keys unique", all.Select(d => d.Key).Distinct().Count() == all.Count);
 		Check("registry.modules known", all.All(d => QolSettingsRegistry.ModuleOrder.Contains(d.Module)), string.Join(",", all.Select(d => d.Module).Distinct()));
 		Check("registry.page under module", all.All(d => d.Page.StartsWith(d.Module + "/", StringComparison.Ordinal)));
-		List<string> badRequires = all.Where(d => d.Requires != null && QolSettings.Find(d.Requires)?.Type != SettingType.Bool).Select(d => d.Key).ToList();
-		Check("registry.requires → bool", badRequires.Count == 0, string.Join(",", badRequires));
-		Check("registry.requires same module", all.Where(d => d.Requires != null).All(d => QolSettings.Find(d.Requires).Module == d.Module));
+		List<string> badRequires = all.Where(d => d.Requires != null && !RequiresValid(d)).Select(d => d.Key + "←" + d.Requires).ToList();
+		Check("registry.requires → bool parent, or key=value with values of the parent", badRequires.Count == 0, string.Join(",", badRequires));
+		Check("registry.requires same module", all.Where(d => d.Requires != null).All(d => QolSettings.Find(d.RequiresKey).Module == d.Module));
 		Check("registry.defaults coerce", all.All(d => QolSettings.TryCoerce(d, d.Default, out object v) && QolSettings.Equal(v, d.Default)));
 		foreach (string legacy in LegacyKeys)
 		{
 			Check("registry.legacy " + legacy, all.Any(d => d.Legacy.IndexOf(legacy, StringComparison.Ordinal) >= 0));
 		}
-		Check("registry.module switches", new[] { "builder", "picker", "cards", "desks" }.All(m => QolSettings.Find(QolSettings.ModuleKeyPrefix + m)?.Scope == SettingScope.Host));
+		Check("registry.module switches", new[] { "builder", "picker", "cards", "desks", "extras", "tables", "conveyors", "takeout", "sushi", "buffet", "dishes" }.All(m => QolSettings.Find(QolSettings.ModuleKeyPrefix + m)?.Scope == SettingScope.Host && QolSettings.Find(QolSettings.ModuleKeyPrefix + m).Default is true));
 		Check("registry.newer builder options", QolSettings.Find("builder.dayEnd.manual") != null && QolSettings.Find("builder.itemSwap.enabled")?.Scope == SettingScope.PerPlayer
 			&& QolSettings.Find("builder.camera.centre.play") != null && QolSettings.Find("builder.camera.centre.editor") != null && QolSettings.Find("builder.camera.centre.build") == null);
 		Check("registry.newer picker options", QolSettings.Find("picker.nightShop.mode")?.Choices.SequenceEqual(new[] { "random", "freePurchase" }) == true
@@ -348,6 +349,31 @@ public static class Program
 		return !QolSettings.CanEdit("builder.softcore.enabled");
 	}
 
+	/// <summary>"key" → bool parent; "key=v|w" / "key!=v" → every value is a choice of a Choice parent, true/false of a Bool parent, or a number in range.</summary>
+	private static bool RequiresValid(SettingDescriptor d)
+	{
+		if (!SettingRequirement.TryParse(d.Requires, out string key, out string[] values, out _))
+		{
+			return false;
+		}
+		SettingDescriptor parent = QolSettings.Find(key);
+		if (parent == null || parent.Order >= d.Order)
+		{
+			return false;
+		}
+		if (values == null)
+		{
+			return parent.Type == SettingType.Bool;
+		}
+		return values.All(v => parent.Type switch
+		{
+			SettingType.Choice => parent.Choices.Contains(v),
+			SettingType.Bool => v == "true" || v == "false",
+			SettingType.Int or SettingType.Float => double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double n) && n >= parent.Min && n <= parent.Max,
+			_ => true
+		});
+	}
+
 	// ------------------------------------------------------------------ F1 tree
 
 	private static void Tree()
@@ -355,13 +381,13 @@ public static class Program
 		Fresh();
 		List<SettingsModuleNode> tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions);
 		int pagesOf(List<SettingsModuleNode> t, string key) => t.SelectMany(m => m.Pages).Count(p => p.Settings.Any(d => d.Key == key) || p.Actions.Any(a => a.Id == key));
-		Check("tree.tab order (user 2026-12-14)", tree.Select(m => m.Id).SequenceEqual(new[] { "system", "gameplay", "character", "build", "cards" }), string.Join(",", tree.Select(m => m.Id)));
+		Check("tree.tab order (user 2026-12-14 + batch 3 facility tab)", tree.Select(m => m.Id).SequenceEqual(new[] { "system", "gameplay", "facility", "character", "build", "cards" }), string.Join(",", tree.Select(m => m.Id)));
 		Check("tree.system first page = modules", tree[0].Pages[0].Id == "system/modules");
 		Check("layout.every page mapped (no fallback section)", QolSettings.All.Where(d => !d.Hidden).All(d => SettingsLayout.Mapped(d.Key, d.Page)) && QolSettings.Actions.All(a => SettingsLayout.Mapped(a.Id, a.Page)),
 			string.Join(",", QolSettings.All.Where(d => !d.Hidden && !SettingsLayout.Mapped(d.Key, d.Page)).Select(d => d.Key).Concat(QolSettings.Actions.Where(a => !SettingsLayout.Mapped(a.Id, a.Page)).Select(a => a.Id))));
-		Check("layout.every section known", SettingsLayout.PageSections.Values.Concat(SettingsLayout.KeySections.Values).All(s => SettingsLayout.Sections.Contains(s) && SettingsLayout.Tabs.Contains(SettingsLayout.TabOf(s))));
-		Check("layout.every setting on exactly one page", QolSettings.All.Where(d => !d.Hidden).All(d => pagesOf(tree, d.Key) == 1) && QolSettings.Actions.All(a => pagesOf(tree, a.Id) == 1));
-		Check("layout.gameplay sections", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks" }), string.Join(",", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id)));
+		Check("layout.every section known", SettingsLayout.PageSections.Values.Concat(SettingsLayout.KeySections.Values).Concat(SettingsLayout.ModuleSections.Values).Concat(SettingsLayout.KeyMirrors.Values).Concat(SettingsLayout.ModuleFallback.Values).All(s => SettingsLayout.Sections.Contains(s) && SettingsLayout.Tabs.Contains(SettingsLayout.TabOf(s))));
+		Check("layout.every setting on exactly one page (+ its mirror)", QolSettings.All.Where(d => !d.Hidden).All(d => pagesOf(tree, d.Key) == (SettingsLayout.KeyMirrors.ContainsKey(d.Key) ? 2 : 1)) && QolSettings.Actions.All(a => pagesOf(tree, a.Id) == 1));
+		Check("layout.gameplay sections", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks", "gameplay/extras" }), string.Join(",", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id)));
 		Check("layout.gameplay general = softcore + day end", SettingsTree.SectionShowing(tree, "builder.softcore.enabled") == "gameplay/general" && SettingsTree.SectionShowing(tree, "builder.dayEnd.manual") == "gameplay/general");
 		Check("layout.gameplay general has the card reroll cost (still a Cards setting)", SettingsTree.SectionShowing(tree, "cards.pick.rerollCost") == "gameplay/general" && QolSettings.Find("cards.pick.rerollCost")?.Module == "cards");
 		Check("layout.start config row order", tree.SelectMany(m => m.Pages).First(p => p.Id == "gameplay/loadout").Rows.OfType<SettingDescriptor>().Select(d => d.Key).Take(3).SequenceEqual(new[] { "picker.loadout.enabled", "picker.loadout.originalFurniture", "picker.loadout.paidBlueprints" }));
@@ -374,7 +400,7 @@ public static class Program
 		List<SettingsPage> pages = tree.SelectMany(m => m.Pages).ToList();
 		Check("tree.every page has a title", pages.All(p => QolText.Has(p.TitleKey)), string.Join(",", pages.Where(p => !QolText.Has(p.TitleKey)).Select(p => p.Id)));
 		Check("tree.every module has a title", tree.All(m => QolText.Has(m.TitleKey)));
-		Check("tree.rows == visible settings + actions", pages.Sum(p => p.RowCount) == QolSettings.All.Count(d => !d.Hidden) + QolSettings.Actions.Count);
+		Check("tree.rows == visible settings + mirrors + actions", pages.Sum(p => p.RowCount) == QolSettings.All.Count(d => !d.Hidden) + QolSettings.All.Count(d => !d.Hidden && SettingsLayout.KeyMirrors.ContainsKey(d.Key)) + QolSettings.Actions.Count);
 		Check("tree.pages <= 17 rows (fit without endless scroll)", pages.All(p => p.RowCount <= 17), string.Join(",", pages.Where(p => p.RowCount > 17).Select(p => p.Id + "=" + p.RowCount)));
 		Check("tree.character pages", tree.First(m => m.Id == "character").Pages.Select(p => p.Id).SequenceEqual(new[] { "character/pointer", "character/collision", "character/camera" }));
 		Check("search.en", SettingsTree.Search(QolSettings.All, "arm").Any(d => d.Key == "builder.pointer.armLength"));

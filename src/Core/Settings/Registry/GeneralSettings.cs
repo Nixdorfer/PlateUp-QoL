@@ -15,6 +15,27 @@ public static class GeneralSettings
 
 	public static BoolSetting Desks;
 
+	// Batch 3 modules (WP01 presets the switches; each feature WP owns its Registry/<X>Settings.cs). F1 draws the facility switches
+	// again in their own facility section (SettingsLayout.KeyMirrors).
+	public static BoolSetting Extras;
+
+	public static BoolSetting Tables;
+
+	public static BoolSetting Conveyors;
+
+	public static BoolSetting Takeout;
+
+	public static BoolSetting Sushi;
+
+	public static BoolSetting Buffet;
+
+	public static BoolSetting Dishes;
+
+	// Order HUD (WP13 reads these; preset here, design §1 / §2 G: "HUD 设置在 GeneralSettings 预置键"). Per player: each player's own bar.
+	public static BoolSetting OrderHud;
+
+	public static IntSetting OrderHudMaxCells;
+
 	// Hotkeys (KeyCode names). QolKeys refuses a binding already used by another QoL action, so F1 and F5 never clash.
 	public static KeySetting KeySettings;
 
@@ -52,6 +73,13 @@ public static class GeneralSettings
 		Picker = Def.Bool(QolSettings.ModuleKeyPrefix + "picker", true, "general/modules", Host);
 		Cards = Def.Bool(QolSettings.ModuleKeyPrefix + "cards", true, "general/modules", Host);
 		Desks = Def.Bool(QolSettings.ModuleKeyPrefix + "desks", true, "general/modules", Host);
+		Extras = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Extras, true, "general/modules", Host);
+		Tables = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Tables, true, "general/modules", Host);
+		Conveyors = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Conveyors, true, "general/modules", Host);
+		Takeout = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Takeout, true, "general/modules", Host);
+		Sushi = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Sushi, true, "general/modules", Host);
+		Buffet = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Buffet, true, "general/modules", Host);
+		Dishes = Def.Bool(QolSettings.ModuleKeyPrefix + ModuleIds.Dishes, true, "general/modules", Host);
 
 		KeySettings = Def.Key("general.hotkeys.settings", "F1", "general/hotkeys");
 		KeyDesks = Def.Key("general.hotkeys.desks", "F5", "general/hotkeys");
@@ -66,6 +94,8 @@ public static class GeneralSettings
 
 		UiScale = Def.Float("general.ui.scale", 1f, 0.8f, 1.5f, 0.05f, "general/ui", unit: "unit.times");
 		ToastSeconds = Def.Float("general.toast.seconds", 3f, 1f, 10f, 0.5f, "general/ui", legacy: "const:ToastTiming.Lifetime", unit: "unit.seconds");
+		OrderHud = Def.Bool("orderHud.enabled", true, "general/ui", PerPlayer);
+		OrderHudMaxCells = Def.Int("orderHud.maxCells", 12, 4, 24, "general/ui", PerPlayer, requires: "orderHud.enabled");
 
 		ClientsEdit = Def.Bool(QolSettings.ClientsEditKey, true, "general/net", Host);
 

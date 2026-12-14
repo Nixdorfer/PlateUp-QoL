@@ -17,7 +17,9 @@ namespace GateTests;
 /// Offline checks of the hot module gates over the built assembly's metadata and IL:
 /// <list type="bullet">
 /// <item>every type, ECS system (IModSystem / Kitchen / Unity.Entities system base) and view is in PlateUpQoL.*;</item>
-/// <item>every system's own OnUpdate reads its module's QolGate field (Desks: DesksModule.Active, which the registry wires to QolGate.Desks);</item>
+/// <item>the module table (ModuleIds.All) matches the QolGate fields and the dictionary gate (IsOpen / Set) of every id;</item>
+/// <item>every system's own OnUpdate reads its module's QolGate field, or calls QolGate.IsOpen("&lt;module id&gt;") (Desks: DesksModule.Active,
+/// which the registry wires to QolGate.Desks); modules come from ModuleIds.All (namespace → id), Core / OrderHud are ungated;</item>
 /// <item>every Harmony patch method (attribute patches, manually applied *Prefix/*Postfix/*Finalizer/*Transpiler methods and
 /// [QolPatchCallback] methods) reads its module's QolGate field, unless it carries [QolGateExempt(reason)];</item>
 /// <item>the QolChannels view-id table is distinct and in the high range.</item>
@@ -55,10 +57,10 @@ public static class Program
 		["PlateUpQoL.Picker.ReLocalisePatch::Postfix"] = "re-translates the Picker pause-menu entries; NativeMenu.cs is being replaced by the F1 settings system"
 	};
 
-	/// <summary>Module gate accessors that read QolGate indirectly (Desks keeps its own delegate, set by the registry to QolGate.Desks).</summary>
+	/// <summary>Module gate accessors that read QolGate indirectly (Desks keeps its own delegate, set by the registry to QolGate.Desks). Value = module id.</summary>
 	private static readonly Dictionary<string, string> GateAccessors = new Dictionary<string, string>
 	{
-		["PlateUpQoL.Desks.DesksModule::get_Active"] = "Desks"
+		["PlateUpQoL.Desks.DesksModule::get_Active"] = ModuleIds.Desks
 	};
 
 	private static MetadataReader _md;
@@ -83,6 +85,8 @@ public static class Program
 			PatchChecks();
 		}
 		ChannelChecks();
+		TableChecks();
+		DetectionChecks();
 		Console.WriteLine();
 		Console.WriteLine(_fail == 0 ? "ALL " + _pass + " CHECKS PASSED" : _fail + " CHECK(S) FAILED, " + _pass + " passed");
 		return _fail == 0 ? 0 : 1;
@@ -169,9 +173,9 @@ public static class Program
 				notCreated.Add(full);
 			}
 			string module = ModuleOf(full);
-			if (full.StartsWith("PlateUpQoL.Core.", StringComparison.Ordinal))
+			if (ModuleIds.IsUngated(full))
 			{
-				continue; // Core (settings channel, F1) is never switched off: no gate to read.
+				continue; // Core (settings / net channel, F1) and the Core-gated order HUD are never switched off: no gate to read.
 			}
 			foreach (MethodDefinitionHandle mh in t.GetMethods())
 			{
@@ -256,9 +260,9 @@ public static class Program
 				}
 			}
 		}
-		foreach (string m in new[] { "Builder", "Picker", "Cards", "Desks" })
+		foreach (ModuleIds.Entry e in ModuleIds.All)
 		{
-			Console.WriteLine("INFO " + m + ": " + gated.GetValueOrDefault(m) + " gated patch method(s), " + exempt.GetValueOrDefault(m) + " exempt");
+			Console.WriteLine("INFO " + e.Id + ": " + gated.GetValueOrDefault(e.Id) + " gated patch method(s), " + exempt.GetValueOrDefault(e.Id) + " exempt");
 		}
 		foreach (string e in exemptList)
 		{
@@ -266,7 +270,7 @@ public static class Program
 		}
 		Check(patchClasses >= 20, "Harmony patch classes found", patchClasses.ToString());
 		// Floors: catch a discovery that silently finds nothing (counts at the time of writing: 26 / 4 / 8 / 2 gated).
-		Check(gated.GetValueOrDefault("Builder") >= 26 && gated.GetValueOrDefault("Picker") >= 4 && gated.GetValueOrDefault("Cards") >= 8 && gated.GetValueOrDefault("Desks") >= 2, "gated patch methods found in every module");
+		Check(gated.GetValueOrDefault(ModuleIds.Builder) >= 26 && gated.GetValueOrDefault(ModuleIds.Picker) >= 4 && gated.GetValueOrDefault(ModuleIds.Cards) >= 8 && gated.GetValueOrDefault(ModuleIds.Desks) >= 2, "gated patch methods found in every module");
 		Check(bad.Count == 0, "every Harmony patch method reads its module's QolGate (or is exempt with a reason)", string.Join("; ", bad));
 	}
 
@@ -275,25 +279,95 @@ public static class Program
 	private static void ChannelChecks()
 	{
 		int[] ids = QolChannels.All.Select(c => c.Id).ToArray();
-		Check(ids.Length == 4 && ids.Distinct().Count() == ids.Length, "QolChannels: one distinct view id per module (+ core)", string.Join(",", ids));
+		Check(ids.Length == 4 && ids.Distinct().Count() == ids.Length, "QolChannels: one distinct view id per channel", string.Join(",", ids));
 		Check(ids.All(id => id > 0 && (id & 0x40000000) != 0), "QolChannels: ids positive and in the high range");
 		Check(QolChannels.All.All(c => c.Id == QolChannels.StableId(c.Key)) && QolChannels.Fnv1a("a") == 0xE40C292Cu, "QolChannels: ids are the stable FNV-1a of the keys");
-		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { ModuleIds.Builder, ModuleIds.Cards, "core", ModuleIds.Picker }.OrderBy(m => m)), "QolChannels: one entry per networked module + core (Desks has no channel)");
+		Check(QolChannels.All.Select(c => c.Module).OrderBy(m => m).SequenceEqual(new[] { QolChannels.NetModule, ModuleIds.Cards, "core", ModuleIds.Picker }.OrderBy(m => m)), "QolChannels: Core net (every module's requests, ex-Builder) + Picker + Cards + Core settings (Desks has no channel)");
+		Check(QolChannels.Net == QolChannels.StableId("PlateUpQoL.Core.Net.v1") && !QolChannels.IsOurs(QolChannels.StableId("PlateUpQoL.Builder.Channel.v1")), "QolChannels: the Builder channel moved to Core (old id retired)");
 		Check(QolChannels.IsOurs(QolChannels.Cards) && !QolChannels.IsOurs(1), "QolChannels.IsOurs");
 	}
 
 	// ---------------------------------------------------------------- metadata helpers
 
-	private static string ModuleOf(string fullName)
+	/// <summary>Module id of a type (from the ModuleIds table, by namespace), or null (Core / unknown).</summary>
+	private static string ModuleOf(string fullName) => ModuleIds.OfType(fullName)?.Id;
+
+	// ---------------------------------------------------------------- gate detection on known IL (this test assembly)
+
+	private static bool SampleIsOpen() => QolGate.IsOpen(ModuleIds.Sushi);
+
+	private static bool SampleField() => QolGate.Tables;
+
+	private static bool SampleNone() => string.IsNullOrEmpty(ModuleIds.Sushi);
+
+	private static bool SampleIsOpenVariable(string id) => QolGate.IsOpen(id);
+
+	private static void DetectionChecks()
 	{
-		foreach (string m in new[] { "Builder", "Picker", "Cards", "Desks" })
+		MetadataReader md = _md;
+		PEReader pe = _pe;
+		try
 		{
-			if (fullName.StartsWith("PlateUpQoL." + m + ".", StringComparison.Ordinal))
+			using FileStream stream = File.OpenRead(typeof(Program).Assembly.Location);
+			using (_pe = new PEReader(stream))
 			{
-				return m;
+				_md = _pe.GetMetadataReader();
+				Dictionary<string, HashSet<string>> reads = new Dictionary<string, HashSet<string>>();
+				foreach (MethodDefinitionHandle h in _md.MethodDefinitions)
+				{
+					MethodDefinition m = _md.GetMethodDefinition(h);
+					string name = _md.GetString(m.Name);
+					if (name.StartsWith("Sample", StringComparison.Ordinal))
+					{
+						reads[name] = GateReads(m);
+					}
+				}
+				Check(reads.TryGetValue("SampleIsOpen", out HashSet<string> a) && a.SetEquals(new[] { "sushi" }), "detection: QolGate.IsOpen(ModuleIds.Sushi) counts as the sushi gate", a == null ? "missing" : string.Join(",", a));
+				Check(reads.TryGetValue("SampleField", out HashSet<string> b) && b.SetEquals(new[] { "tables" }), "detection: QolGate.Tables field counts as the tables gate", b == null ? "missing" : string.Join(",", b));
+				Check(reads.TryGetValue("SampleNone", out HashSet<string> c) && c.Count == 0, "detection: an ldstr without IsOpen is no gate", c == null ? "missing" : string.Join(",", c));
+				Check(reads.TryGetValue("SampleIsOpenVariable", out HashSet<string> d) && d.Count == 0, "detection: IsOpen of a variable id is no gate (module unknown)", d == null ? "missing" : string.Join(",", d));
 			}
 		}
-		return null;
+		finally
+		{
+			_md = md;
+			_pe = pe;
+		}
+	}
+
+	// ---------------------------------------------------------------- module table / dictionary gate
+
+	private static void TableChecks()
+	{
+		List<string> ids = ModuleIds.All.Select(e => e.Id).ToList();
+		Check(ids.Distinct().Count() == ids.Count && ids.Take(4).SequenceEqual(new[] { "builder", "picker", "cards", "desks" }), "ModuleIds: distinct ids, the four first modules keep their order", string.Join(",", ids));
+		Check(new[] { "extras", "tables", "conveyors", "takeout", "sushi", "buffet", "dishes" }.All(ids.Contains), "ModuleIds: batch 3 modules extras / tables / conveyors / takeout / sushi / buffet / dishes (design §1)");
+		List<string> badField = new List<string>();
+		foreach (ModuleIds.Entry e in ModuleIds.All)
+		{
+			FieldInfo f = typeof(QolGate).GetField(e.GateField, BindingFlags.Public | BindingFlags.Static);
+			if (f == null || f.FieldType != typeof(bool) || e.Namespace != "PlateUpQoL." + e.GateField)
+			{
+				badField.Add(e.Id);
+				continue;
+			}
+			bool before = (bool)f.GetValue(null);
+			QolGate.Set(e.Id, false);
+			bool closed = !(bool)f.GetValue(null) && !QolGate.IsOpen(e.Id);
+			f.SetValue(null, true);
+			bool open = QolGate.IsOpen(e.Id);
+			QolGate.Set(e.Id, before);
+			if (!closed || !open)
+			{
+				badField.Add(e.Id + "(set/isOpen)");
+			}
+		}
+		Check(badField.Count == 0, "QolGate: one bool field per module, IsOpen / Set go through the dictionary to it", string.Join(",", badField));
+		QolGate.Set("later.module", false);
+		bool dyn = !QolGate.IsOpen("later.module") && QolGate.Ids.Contains("later.module");
+		QolGate.Set("later.module", true);
+		Check(dyn && QolGate.IsOpen("later.module") && QolGate.IsOpen("core") && QolGate.IsOpen(null), "QolGate: unknown ids are created on Set, core / null always open");
+		Check(ModuleIds.OfType("PlateUpQoL.Sushi.Net.X")?.Id == "sushi" && ModuleIds.OfType("PlateUpQoL.SushiX.Y") == null && ModuleIds.IsUngated("PlateUpQoL.Core.Net.QolNetHost") && ModuleIds.IsUngated("PlateUpQoL.OrderHud.HudSystem") && !ModuleIds.IsUngated("PlateUpQoL.Builder.X"), "ModuleIds: namespace → module, Core / OrderHud ungated");
 	}
 
 	private static string FullName(TypeDefinitionHandle h)
@@ -430,10 +504,14 @@ public static class Program
 	private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
 		.Select(f => (OpCode)f.GetValue(null)).ToDictionary(o => o.Value, o => o);
 
-	/// <summary>Names of the QolGate members (fields Builder / Picker / Cards / Desks, method IsOpen) and gate accessors the method body reads.</summary>
+	/// <summary>
+	/// Module ids whose gate the method body reads: a QolGate field (by the ModuleIds table), <c>QolGate.IsOpen</c> right after
+	/// <c>ldstr "&lt;id&gt;"</c> (ModuleIds constants compile to ldstr), or a gate accessor.
+	/// </summary>
 	private static HashSet<string> GateReads(MethodDefinition m)
 	{
 		HashSet<string> found = new HashSet<string>();
+		string lastString = null;
 		if (m.RelativeVirtualAddress == 0)
 		{
 			return found;
@@ -442,6 +520,9 @@ public static class Program
 		int i = 0;
 		while (i < il.Length)
 		{
+			// Only an ldstr immediately before the call counts as IsOpen's argument.
+			string argument = lastString;
+			lastString = null;
 			short value = il[i];
 			i++;
 			if (value == 0xFE)
@@ -455,6 +536,13 @@ public static class Program
 			}
 			switch (op.OperandType)
 			{
+			case OperandType.InlineString:
+			{
+				int token = BitConverter.ToInt32(il.AsSpan(i, 4));
+				i += 4;
+				lastString = _md.GetUserString(MetadataTokens.UserStringHandle(token & 0x00FFFFFF));
+				continue;
+			}
 			case OperandType.InlineNone:
 				break;
 			case OperandType.ShortInlineBrTarget:
@@ -486,7 +574,12 @@ public static class Program
 					FieldDefinition f = _md.GetFieldDefinition((FieldDefinitionHandle)h);
 					if (FullName(f.GetDeclaringType()) == "PlateUpQoL.Core.QolGate")
 					{
-						found.Add(_md.GetString(f.Name));
+						string field = _md.GetString(f.Name);
+						ModuleIds.Entry e = ModuleIds.All.FirstOrDefault(x => x.GateField == field);
+						if (e != null)
+						{
+							found.Add(e.Id);
+						}
 					}
 				}
 				else if (h.Kind == HandleKind.MethodDefinition)
@@ -495,7 +588,10 @@ public static class Program
 					string owner = FullName(md.GetDeclaringType());
 					if (owner == "PlateUpQoL.Core.QolGate")
 					{
-						found.Add(_md.GetString(md.Name));
+						if (_md.GetString(md.Name) == "IsOpen" && argument != null)
+						{
+							found.Add(argument);
+						}
 					}
 					else if (GateAccessors.TryGetValue(owner + "::" + _md.GetString(md.Name), out string gateModule))
 					{

@@ -9,8 +9,6 @@ namespace PlateUpQoL.Core.Net;
 /// </summary>
 public static class QolChannels
 {
-	public const string BuilderKey = "PlateUpQoL.Builder.Channel.v1";
-
 	public const string PickerKey = "PlateUpQoL.Picker.Channel.v1";
 
 	public const string CardsKey = "PlateUpQoL.Cards.Channel.v1";
@@ -18,7 +16,11 @@ public static class QolChannels
 	/// <summary>Core channel: settings sync (cfg.*), see Core/Settings/Net/CoreChannel.</summary>
 	public const string CoreKey = "PlateUpQoL.Core.Channel.v1";
 
-	public static readonly int Builder = StableId(BuilderKey);
+	/// <summary>Core request / push channel of every module (QolNet, batch 3 WP01; was Builder's NetChannel "PlateUpQoL.Builder.Channel.v1").</summary>
+	public const string NetKey = "PlateUpQoL.Core.Net.v1";
+
+	/// <summary>Module id of <see cref="NetKey"/> in <see cref="All"/> (Core: never switched off; handlers are gated per module).</summary>
+	public const string NetModule = "core.net";
 
 	public static readonly int Picker = StableId(PickerKey);
 
@@ -26,10 +28,12 @@ public static class QolChannels
 
 	public static readonly int Core = StableId(CoreKey);
 
+	public static readonly int Net = StableId(NetKey);
+
 	/// <summary>Every custom view id of the mod: (module id, channel key, view id). Ids must be distinct.</summary>
 	public static readonly IReadOnlyList<(string Module, string Key, int Id)> All = new (string, string, int)[4]
 	{
-		(ModuleIds.Builder, BuilderKey, Builder),
+		(NetModule, NetKey, Net),
 		(ModuleIds.Picker, PickerKey, Picker),
 		(ModuleIds.Cards, CardsKey, Cards),
 		("core", CoreKey, Core)

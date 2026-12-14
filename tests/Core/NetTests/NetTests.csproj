@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of the Core request / push channel QolNet (batch 3 WP01): queues, coalescing, dispatch, module gating, replies,
+       pushes, timeouts, the batch JSON and the reserved topic table. No game assemblies. Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Net\QolNet.cs" Link="QolNet.cs" />
+    <Compile Include="..\..\..\src\Core\Net\QolChannels.cs" Link="QolChannels.cs" />
+    <Compile Include="..\..\..\src\Core\QolGate.cs" Link="QolGate.cs" />
+  </ItemGroup>
+</Project>
