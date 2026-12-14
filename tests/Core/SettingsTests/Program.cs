@@ -19,6 +19,19 @@ public static class Program
 
 	private static int _fail;
 
+	private static void MigrationChecks()
+	{
+		Fresh();
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.collision.building"] = false });
+		Check("migrate.building off -> walk through walls", BuilderSettings.WalkThroughWalls.Value && QolSettings.IsDirty && !QolSettings.ExportValues().ContainsKey("builder.collision.building"));
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.collision.building"] = true });
+		Check("migrate.building on -> default, key dropped", !BuilderSettings.WalkThroughWalls.Value && !QolSettings.ExportValues().ContainsKey("builder.collision.building"));
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.collision.building"] = false, ["builder.pointer.walkThroughWalls"] = false });
+		Check("migrate.explicit new key wins", !BuilderSettings.WalkThroughWalls.Value);
+		QolSettings.LoadValues(new Dictionary<string, object> { ["builder.pointer.armLength"] = 3L });
+		Check("migrate.nothing to do = clean", !QolSettings.IsDirty && BuilderSettings.ArmLength.Value == 3);
+	}
+
 	private static void Check(string name, bool ok, string detail = "")
 	{
 		if (ok)
@@ -44,6 +57,7 @@ public static class Program
 		Registry();
 		Coercion();
 		SetResetEvents();
+		MigrationChecks();
 		ModuleGates();
 		Store();
 		Sync();
@@ -62,7 +76,7 @@ public static class Program
 	{
 		// Builder (PreferenceSystem local.restaurant.freebuild + PlayerPrefs)
 		"PS:pointerFacing", "PS:pointerArmLength", "PS:pointerObstacles", "PS:pointerWalkThroughWalls", "PS:pointerCentredCamera", "PS:pointerZoom",
-		"PS:cameraCentrePlay", "PS:cameraCentreEditor", "PS:collisionPlayers", "PS:collisionCustomers", "PS:collisionDoors", "PS:collisionBuilding",
+		"PS:cameraCentrePlay", "PS:cameraCentreEditor", "PS:collisionPlayers", "PS:collisionCustomers", "PS:collisionDoors",
 		"PS:softcoreMode", "PS:manualDayEnd", "PS:itemSwap", "PP:FreeBuild.Costs", "PP:FreeBuild.Layer.Furniture", "PP:FreeBuild.Layer.Rooms", "PP:FreeBuild.Layer.Draft",
 		// Picker (dory.plateup.appliancepicker)
 		"PS:spawnAtOriginalPrice", "PS:deleterEnabled", "PS:deleterRefund", "PS:nightShopMode",
@@ -95,7 +109,7 @@ public static class Program
 		Check("registry.defaults (old mods)", BuilderSettings.Facing.Value && BuilderSettings.ArmLength.Value == 1 && !BuilderSettings.WalkThroughWalls.Value
 			&& BuilderSettings.CentrePlay.Value == "auto" && BuilderSettings.CentreEditor.Value == "map" && BuilderSettings.ManualDayEnd.Value && !BuilderSettings.Softcore.Value
 			&& BuilderSettings.LayerFurniture.Value == "ghost" && BuilderSettings.LayerDraft.Value == "compare"
-			&& !PickerSettings.OriginalPrice.Value && !PickerSettings.Deleter.Value && PickerSettings.DeleterRefund.Value && PickerSettings.NightShopMode.Value == "random"
+			&& !PickerSettings.Deleter.Value && PickerSettings.DeleterRefund.Value && PickerSettings.NightShopMode.Value == "random"
 			&& CardsSettings.Mode.Value == "blacklist" && CardsSettings.DayInterval.Value == -1 && Math.Abs(CardsSettings.HoldEnableDisable.Value - 1.5f) < 1e-4 && Math.Abs(CardsSettings.HoldAddRemove.Value - 3f) < 1e-4);
 		bool threw = false;
 		try
@@ -165,7 +179,11 @@ public static class Program
 		Check("reset.again unchanged", QolSettings.Reset("builder.pointer.armLength") == SetResult.Unchanged);
 		BuilderSettings.ZoomMax.Set(3f);
 		BuilderSettings.TransitionMs.Set(200);
-		Check("resetPage.camera", QolSettings.ResetPage("builder/camera") == 2 && Math.Abs(BuilderSettings.ZoomMax.Value - 2.2f) < 1e-4);
+		Check("resetPage.camera", QolSettings.ResetPage("builder/camera") == 2 && Math.Abs(BuilderSettings.ZoomMax.Value - 2f) < 1e-4);
+		Check("zoom range default 0.5-2 (user 2026-12-14)", Math.Abs(BuilderSettings.ZoomMin.Value - 0.5f) < 1e-4 && Math.Abs(BuilderSettings.ZoomMax.Value - 2f) < 1e-4);
+		Check("build mode auto-enter is per player", BuilderSettings.BuildModeAutoEnter.D.Scope == SettingScope.PerPlayer && BuilderSettings.BuildModeAutoEnter.Value);
+		Check("building collision switch removed", QolSettings.Find("builder.collision.building") == null && BuilderSettings.RemovedCollideBuildingKey == "builder.collision.building");
+		Check("start config defaults: no original furniture, original-price blueprints", !PickerSettings.OriginalFurniture.Value && PickerSettings.OriginalFurniture.D.Scope == SettingScope.Host && PickerSettings.OriginalPrice.Value);
 		PickerSettings.Deleter.Set(true);
 		CardsSettings.Mode.Set("whitelist");
 		Check("resetAll", QolSettings.ResetAll() == 2 && !PickerSettings.Deleter.Value && CardsSettings.Mode.Value == "blacklist");
@@ -335,17 +353,31 @@ public static class Program
 	private static void Tree()
 	{
 		Fresh();
-		List<SettingsModuleNode> tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions, QolSettingsRegistry.ModuleOrder);
-		Check("tree.module order", tree.Select(m => m.Id).SequenceEqual(QolSettingsRegistry.ModuleOrder), string.Join(",", tree.Select(m => m.Id)));
-		Check("tree.general first page = modules", tree[0].Pages[0].Id == "general/modules");
+		List<SettingsModuleNode> tree = SettingsTree.Build(QolSettings.All, QolSettings.Actions);
+		int pagesOf(List<SettingsModuleNode> t, string key) => t.SelectMany(m => m.Pages).Count(p => p.Settings.Any(d => d.Key == key) || p.Actions.Any(a => a.Id == key));
+		Check("tree.tab order (user 2026-12-14)", tree.Select(m => m.Id).SequenceEqual(new[] { "system", "gameplay", "character", "build", "cards" }), string.Join(",", tree.Select(m => m.Id)));
+		Check("tree.system first page = modules", tree[0].Pages[0].Id == "system/modules");
+		Check("layout.every page mapped (no fallback section)", QolSettings.All.Where(d => !d.Hidden).All(d => SettingsLayout.Mapped(d.Key, d.Page)) && QolSettings.Actions.All(a => SettingsLayout.Mapped(a.Id, a.Page)),
+			string.Join(",", QolSettings.All.Where(d => !d.Hidden && !SettingsLayout.Mapped(d.Key, d.Page)).Select(d => d.Key).Concat(QolSettings.Actions.Where(a => !SettingsLayout.Mapped(a.Id, a.Page)).Select(a => a.Id))));
+		Check("layout.every section known", SettingsLayout.PageSections.Values.Concat(SettingsLayout.KeySections.Values).All(s => SettingsLayout.Sections.Contains(s) && SettingsLayout.Tabs.Contains(SettingsLayout.TabOf(s))));
+		Check("layout.every setting on exactly one page", QolSettings.All.Where(d => !d.Hidden).All(d => pagesOf(tree, d.Key) == 1) && QolSettings.Actions.All(a => pagesOf(tree, a.Id) == 1));
+		Check("layout.gameplay sections", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks" }), string.Join(",", tree.First(m => m.Id == "gameplay").Pages.Select(p => p.Id)));
+		Check("layout.gameplay general = softcore + day end", SettingsTree.SectionShowing(tree, "builder.softcore.enabled") == "gameplay/general" && SettingsTree.SectionShowing(tree, "builder.dayEnd.manual") == "gameplay/general");
+		Check("layout.start config row order", tree.SelectMany(m => m.Pages).First(p => p.Id == "gameplay/loadout").Rows.OfType<SettingDescriptor>().Select(d => d.Key).Take(3).SequenceEqual(new[] { "picker.loadout.enabled", "picker.loadout.originalFurniture", "picker.spawn.originalPrice" }));
+		Check("layout.start config has original furniture + original price", SettingsTree.SectionShowing(tree, "picker.loadout.originalFurniture") == "gameplay/loadout" && SettingsTree.SectionShowing(tree, "picker.spawn.originalPrice") == "gameplay/loadout");
+		Check("layout.walk through walls in collision", SettingsTree.SectionShowing(tree, "builder.pointer.walkThroughWalls") == "character/collision" && SettingsTree.SectionShowing(tree, "builder.collision.players") == "character/collision");
+		Check("layout.left-click swap in pointer & interaction", SettingsTree.SectionShowing(tree, "builder.itemSwap.enabled") == "character/pointer" && SettingsTree.SectionShowing(tree, "builder.pointer.facing") == "character/pointer");
+		Check("layout.modules + hotkeys in system", SettingsTree.SectionShowing(tree, "general.module.picker") == "system/modules" && SettingsTree.SectionShowing(tree, "general.hotkeys.picker") == "system/hotkeys");
+		Check("layout.build + cards", SettingsTree.SectionShowing(tree, "builder.buildMode.autoEnter") == "build/buildMode" && SettingsTree.SectionShowing(tree, "picker.deleter.enabled") == "build/deleter" && SettingsTree.SectionShowing(tree, "cards.mode") == "cards/rules");
+		Check("layout.tab titles zh", QolText.T("page.system", QolLang.ZhHans) == "系统设置" && QolText.T("page.gameplay", QolLang.ZhHans) == "游戏玩法" && QolText.T("page.character", QolLang.ZhHans) == "人物设置" && QolText.T("page.build", QolLang.ZhHans) == "建造设置" && QolText.T("page.cards", QolLang.ZhHans) == "卡片设置");
 		List<SettingsPage> pages = tree.SelectMany(m => m.Pages).ToList();
 		Check("tree.every page has a title", pages.All(p => QolText.Has(p.TitleKey)), string.Join(",", pages.Where(p => !QolText.Has(p.TitleKey)).Select(p => p.Id)));
 		Check("tree.every module has a title", tree.All(m => QolText.Has(m.TitleKey)));
 		Check("tree.rows == visible settings + actions", pages.Sum(p => p.RowCount) == QolSettings.All.Count(d => !d.Hidden) + QolSettings.Actions.Count);
 		Check("tree.pages <= 17 rows (fit without endless scroll)", pages.All(p => p.RowCount <= 17), string.Join(",", pages.Where(p => p.RowCount > 17).Select(p => p.Id + "=" + p.RowCount)));
-		Check("tree.builder pages", tree.First(m => m.Id == "builder").Pages.Select(p => p.Id).SequenceEqual(new[] { "builder/pointer", "builder/itemSwap", "builder/camera", "builder/collision", "builder/softcore", "builder/dayEnd", "builder/editor", "builder/buildMode" }));
+		Check("tree.character pages", tree.First(m => m.Id == "character").Pages.Select(p => p.Id).SequenceEqual(new[] { "character/pointer", "character/collision", "character/camera" }));
 		Check("search.en", SettingsTree.Search(QolSettings.All, "arm").Any(d => d.Key == "builder.pointer.armLength"));
-		Check("search.zh", SettingsTree.Search(QolSettings.All, "碰撞").Count(d => d.Module == "builder" && d.Page == "builder/collision") >= 4);
+		Check("search.zh", SettingsTree.Search(QolSettings.All, "碰撞").Count(d => d.Module == "builder" && SettingsLayout.SectionOf(d) == "character/collision") >= 4);
 		Check("search.key", SettingsTree.Search(QolSettings.All, "nightShop.maxTotal").Single().Key == "picker.nightShop.maxTotal");
 		Check("search.choice name", SettingsTree.Search(QolSettings.All, "whitelist").Any(d => d.Key == "cards.mode"));
 		Check("search.all words", SettingsTree.Search(QolSettings.All, "hold auto").Single().Key == "cards.hold.autoAdd");

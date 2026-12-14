@@ -257,7 +257,7 @@ public sealed class DeskWindow : MonoBehaviour
 
 	// ------------------------------------------------------------------ open / close / build
 
-	private void Open()
+	internal void Open()
 	{
 		EnsureEventSystem();
 		if (_root == null)

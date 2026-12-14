@@ -360,6 +360,14 @@ public sealed class LocalPointer : MonoBehaviour
 			{
 				Debug.LogWarning("[FreeBuild] Item swap option publish failed: " + ex.Message);
 			}
+			try
+			{
+				Crane.CraneAutoPref.PublishLocal(LocalPlayers.PlayerId(view));
+			}
+			catch (System.Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Build mode option publish failed: " + ex.Message);
+			}
 		}
 	}
 

@@ -68,7 +68,7 @@ public static class QolCoreSelfTest
 		check("f1.window.opens", sheet.IsOpen && QolWindowStack.Top == sheet && QolInputBlocker.IsBlocking, "open=" + sheet.IsOpen + " top=" + (QolWindowStack.Top?.Id ?? "none") + " blocking=" + QolInputBlocker.IsBlocking);
 		string selected = sheet.SelectedPage;
 		List<string> empty = new List<string>();
-		List<string> pages = QolSettings.All.Where(d => d.Module == module).Select(d => d.Page).Distinct().ToList();
+		List<string> pages = QolSettings.All.Where(d => d.Module == module && !d.Hidden).Select(SettingsLayout.SectionOf).Distinct().ToList();
 		foreach (string page in pages)
 		{
 			sheet.Select(page);

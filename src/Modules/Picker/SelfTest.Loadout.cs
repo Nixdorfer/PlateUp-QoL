@@ -33,7 +33,8 @@ public partial class SelfTest
 		HashSet<int> generic = TrimOriginalFurniture.GenericFurniture();
 		_loadoutTable = ApplianceRegistry.Entries.FirstOrDefault((PickerEntry e) => e.Appliance != null && !generic.Contains(e.Id) && e.Appliance.GetProperty<CApplianceTable>(out var t) && !t.IsWaitingTable && t.MaxSeats >= 2);
 		Info("loadout modes: generic furniture = " + string.Join(", ", generic.Select(TrimOriginalFurniture.Name).ToArray()) + "; test table = " + ((_loadoutTable == null) ? "none" : ApplianceRegistry.AssetName(_loadoutTable.Appliance)));
-		Check("loadout modes: defaults (original furniture on, blueprint mode off)", StartingLoadout.OriginalFurniture && !StartingLoadout.IsBlueprint(hob.Id) && !StartingLoadout.IsBlueprint(belt.Id), StartingLoadout.Current.Encode());
+		// Default since 2026-12-14 (user): no original furniture; the switch is also F1 picker.loadout.originalFurniture.
+		Check("loadout modes: defaults (original furniture off, blueprint mode off)", !StartingLoadout.OriginalFurniture && !global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && !StartingLoadout.IsBlueprint(hob.Id) && !StartingLoadout.IsBlueprint(belt.Id), StartingLoadout.Current.Encode());
 		if (_gui != null && ApplianceGUI.IsOpen)
 		{
 			_gui.TestSelect(PickerCategories.StartLoadout);
@@ -43,13 +44,13 @@ public partial class SelfTest
 			Rect clear = _gui.ClearButtonRect;
 			Check("window: \"Original furniture\" button in the Starting loadout header (top right)", _gui.OriginalFurnitureButton != null && _gui.OriginalFurnitureButton.gameObject.activeSelf && original.y < 64f && original.x > 600f, original.ToString());
 			Check("window: header controls do not overlap (search | original furniture | clear | close)", search.xMax < original.xMin && original.xMax < clear.xMin && clear.xMax < 1160f - 60f, search + " " + original + " " + clear);
-			Check("window: \"Original furniture\" shows its state", _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On"), _gui.OriginalFurnitureLabel);
+			Check("window: \"Original furniture\" shows its state", _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off"), _gui.OriginalFurnitureLabel);
 			_gui.OriginalFurnitureButton.onClick.Invoke();
 			_gui.TestUpdateLoadoutHeader();
-			bool offOk = !StartingLoadout.OriginalFurniture && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off") && StartingLoadout.SavedText.Contains("orig:0");
+			bool onOk = StartingLoadout.OriginalFurniture && global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On") && !StartingLoadout.SavedText.Contains("orig:0");
 			_gui.OriginalFurnitureButton.onClick.Invoke();
 			_gui.TestUpdateLoadoutHeader();
-			Check("window: clicking \"Original furniture\" toggles off / on (saved)", offOk && StartingLoadout.OriginalFurniture && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: On") && !StartingLoadout.SavedText.Contains("orig:0"), StartingLoadout.SavedText);
+			Check("window: clicking \"Original furniture\" toggles on / off (saved, F1 setting follows)", onOk && !StartingLoadout.OriginalFurniture && !global::PlateUpQoL.Core.Settings.Registry.PickerSettings.OriginalFurniture.Value && _gui.OriginalFurnitureLabel == LoadoutText.T("Original furniture: Off") && StartingLoadout.SavedText.Contains("orig:0"), StartingLoadout.SavedText);
 			ApplianceGUI.Card hobCard = _gui.Cards.FirstOrDefault((ApplianceGUI.Card c) => c.Entry == hob);
 			ApplianceGUI.Card wallCard = (wallpaper == null) ? null : _gui.Cards.FirstOrDefault((ApplianceGUI.Card c) => c.Entry == wallpaper);
 			Check("window: appliance cards in Starting loadout have a blueprint-mode switch, wallpapers / floors none", hobCard != null && hobCard.BlueprintButton != null && hobCard.BlueprintButton.gameObject.activeSelf && hobCard.BlueprintText.text == LoadoutText.T("Blueprint mode: Off") && (wallCard == null || wallCard.BlueprintButton == null));

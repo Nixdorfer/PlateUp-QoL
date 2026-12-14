@@ -120,6 +120,12 @@ public static class CollisionSync
 			req.Reply(ok: false, null, "bad collision request");
 			return;
 		}
+		if (kind == CollisionKind.Building && !collide)
+		{
+			// The "walls & appliances" switch was removed (2026-12-14, overlapped with walk through walls): always on.
+			req.Reply(ok: false, null, "building collision is always on");
+			return;
+		}
 		Session.Fallback = Session.Fallback.With(kind, collide);
 		PointerOptions.SetCollisionPref(kind, collide);
 		CollisionFlags flags = SharedFlags();

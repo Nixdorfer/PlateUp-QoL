@@ -5,23 +5,27 @@ using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Core.Settings;
 
-/// <summary>One F1 page ("builder/camera"): its rows (settings + action buttons) in registration order.</summary>
+/// <summary>One F1 section ("gameplay/loadout", see <see cref="SettingsLayout"/>): its rows (settings + action buttons) in registration order.</summary>
 public sealed class SettingsPage
 {
 	public string Id;
 
+	/// <summary>Top-level tab of this section ("gameplay").</summary>
 	public string Module;
 
 	public readonly List<SettingDescriptor> Settings = new List<SettingDescriptor>();
 
 	public readonly List<SettingAction> Actions = new List<SettingAction>();
 
+	/// <summary>Settings and actions in drawing order (registration order, <see cref="SettingsLayout.KeyAfter"/> applied).</summary>
+	public readonly List<object> Rows = new List<object>();
+
 	public string TitleKey => "page." + Id;
 
 	public int RowCount => Settings.Count + Actions.Count;
 }
 
-/// <summary>Top level of the F1 tree: a module and its pages.</summary>
+/// <summary>Top level of the F1 tree: a tab (system / gameplay / character / build / cards) and its sections.</summary>
 public sealed class SettingsModuleNode
 {
 	public string Id;
@@ -32,46 +36,44 @@ public sealed class SettingsModuleNode
 }
 
 /// <summary>
-/// The F1 tree (merge-plan §3.3) built from the registry, and the search. Pure (offline-tested): the
-/// sheet draws exactly this. Modules in <paramref name="moduleOrder"/> order, pages in order of their
-/// first registered row, rows in registration order; hidden settings (lists) are left out.
+/// The F1 tree built from the registry through <see cref="SettingsLayout"/>, and the search. Pure
+/// (offline-tested): the sheet draws exactly this. Tabs in <see cref="SettingsLayout.Tabs"/> order, sections in
+/// <see cref="SettingsLayout.Sections"/> order (unknown ones last), rows in registration order; hidden settings
+/// (lists) are left out; empty sections are not shown.
 /// </summary>
 public static class SettingsTree
 {
-	public static List<SettingsModuleNode> Build(IEnumerable<SettingDescriptor> settings, IEnumerable<SettingAction> actions, IList<string> moduleOrder)
+	public static List<SettingsModuleNode> Build(IEnumerable<SettingDescriptor> settings, IEnumerable<SettingAction> actions, IList<string> tabOrder = null)
 	{
-		List<SettingsModuleNode> modules = new List<SettingsModuleNode>();
+		tabOrder = tabOrder ?? SettingsLayout.Tabs;
 		Dictionary<string, SettingsPage> pages = new Dictionary<string, SettingsPage>(StringComparer.Ordinal);
-		List<(int order, string page, string module, object row)> rows = new List<(int, string, string, object)>();
-		foreach (SettingDescriptor d in settings.Where(s => !s.Hidden))
+		List<(double order, string section, object row)> rows = new List<(double, string, object)>();
+		List<SettingDescriptor> shown = settings.Where(s => !s.Hidden).ToList();
+		foreach (SettingDescriptor d in shown)
 		{
-			rows.Add((d.Order, d.Page, d.Module, d));
+			double order = d.Order;
+			if (SettingsLayout.KeyAfter.TryGetValue(d.Key, out string after) && shown.FirstOrDefault(x => x.Key == after) is SettingDescriptor target)
+			{
+				order = target.Order + 0.5;
+			}
+			rows.Add((order, SettingsLayout.SectionOf(d), d));
 		}
 		foreach (SettingAction a in actions)
 		{
-			rows.Add((a.Order, a.Page, a.Module, a));
+			rows.Add((a.Order, SettingsLayout.SectionOf(a), a));
 		}
-		foreach ((int _, string pageId, string moduleId, object row) in rows.OrderBy(r => r.order))
+		foreach ((double _, string sectionId, object row) in rows.OrderBy(r => r.order))
 		{
-			SettingsModuleNode module = modules.FirstOrDefault(m => m.Id == moduleId);
-			if (module == null)
-			{
-				module = new SettingsModuleNode
-				{
-					Id = moduleId
-				};
-				modules.Add(module);
-			}
-			if (!pages.TryGetValue(pageId, out SettingsPage page))
+			if (!pages.TryGetValue(sectionId, out SettingsPage page))
 			{
 				page = new SettingsPage
 				{
-					Id = pageId,
-					Module = moduleId
+					Id = sectionId,
+					Module = SettingsLayout.TabOf(sectionId)
 				};
-				pages[pageId] = page;
-				module.Pages.Add(page);
+				pages[sectionId] = page;
 			}
+			page.Rows.Add(row);
 			if (row is SettingDescriptor d)
 			{
 				page.Settings.Add(d);
@@ -81,15 +83,38 @@ public static class SettingsTree
 				page.Actions.Add((SettingAction)row);
 			}
 		}
-		if (moduleOrder != null)
+		List<SettingsModuleNode> modules = new List<SettingsModuleNode>();
+		foreach (SettingsPage page in pages.Values.OrderBy(p => SettingsLayout.SectionIndex(p.Id)).ThenBy(p => p.Id, StringComparer.Ordinal))
 		{
-			modules = modules.OrderBy(m =>
+			SettingsModuleNode module = modules.FirstOrDefault(m => m.Id == page.Module);
+			if (module == null)
 			{
-				int i = moduleOrder.IndexOf(m.Id);
-				return i < 0 ? int.MaxValue : i;
-			}).ToList();
+				module = new SettingsModuleNode
+				{
+					Id = page.Module
+				};
+				modules.Add(module);
+			}
+			module.Pages.Add(page);
 		}
-		return modules;
+		return modules.OrderBy(m =>
+		{
+			int i = tabOrder.IndexOf(m.Id);
+			return i < 0 ? int.MaxValue : i;
+		}).ToList();
+	}
+
+	/// <summary>The section of the tree that shows <paramref name="key"/> (setting key or action id), or null.</summary>
+	public static string SectionShowing(List<SettingsModuleNode> tree, string key)
+	{
+		foreach (SettingsPage p in tree.SelectMany(m => m.Pages))
+		{
+			if (p.Settings.Any(d => d.Key == key) || p.Actions.Any(a => a.Id == key))
+			{
+				return p.Id;
+			}
+		}
+		return null;
 	}
 
 	/// <summary>
@@ -118,6 +143,10 @@ public static class SettingsTree
 			yield return s.ToLowerInvariant();
 		}
 		foreach (string s in QolText.AllLanguages("page." + d.Page))
+		{
+			yield return s.ToLowerInvariant();
+		}
+		foreach (string s in QolText.AllLanguages("page." + SettingsLayout.SectionOf(d)))
 		{
 			yield return s.ToLowerInvariant();
 		}

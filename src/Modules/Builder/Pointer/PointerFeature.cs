@@ -50,6 +50,7 @@ public static class PointerFeature
 		}
 		PointerNet.RegisterHandler();
 		ItemSwap.ItemSwapSettings.RegisterHandler();
+		Crane.CraneAutoPref.RegisterHandler();
 		LocalPointer.Create();
 		UiBlockers.Extra.Add(() => EditMode.CapturesMouse);
 		Debug.Log("[FreeBuild] Pointer facing, reach, walk-through and camera features loaded.");

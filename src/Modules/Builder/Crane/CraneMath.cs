@@ -62,10 +62,13 @@ public static class CraneMath
 		return isDown && !wasDown;
 	}
 
-	/// <summary>Camera pan speed (world units per second) for a camera at <paramref name="distance"/>: about one screen in 1.5 s.</summary>
+	/// <summary>
+	/// Build-mode WASD camera pan speed (world units per second) for a camera at <paramref name="distance"/>: about one
+	/// screen in 3 s (user 2026-12-14: half of the earlier 0.7 × distance, min 4).
+	/// </summary>
 	public static float PanSpeed(float distance)
 	{
-		return Math.Max(4f, distance * 0.7f);
+		return Math.Max(2f, distance * 0.35f);
 	}
 
 	/// <summary>
@@ -263,7 +266,10 @@ public static class CraneMath
 		Check("ids round trip", FormatIds(new[] { 3, -17, 42 }) == "3,-17,42" && string.Join("|", ParseIds("3,-17,42")) == "3|-17|42");
 		Check("ids skip junk and duplicates", string.Join("|", ParseIds(" 5, x,5,,7 ")) == "5|7" && ParseIds(null).Count == 0 && ParseIds("").Count == 0);
 		Check("press edge", PressEdge(false, true) && !PressEdge(true, true) && !PressEdge(false, false) && !PressEdge(true, false));
-		Check("pan speed grows with distance", PanSpeed(1f) == 4f && PanSpeed(20f) > PanSpeed(10f));
+		Check("pan speed grows with distance, half of the old speed", PanSpeed(1f) == 2f && PanSpeed(20f) > PanSpeed(10f) && Math.Abs(PanSpeed(20f) - 7f) < 1e-4f);
+		Check("auto-enter pref: format / parse round trip", AutoEnterPref.TryParse(AutoEnterPref.Format(3, false), out int apId, out bool apOn) && apId == 3 && !apOn && AutoEnterPref.TryParse(AutoEnterPref.Format(-2, true), out apId, out apOn) && apId == -2 && apOn);
+		Check("auto-enter pref: bad payloads refused", !AutoEnterPref.TryParse("FBA1|x|1", out _, out _) && !AutoEnterPref.TryParse("FBS1|3|1", out _, out _) && !AutoEnterPref.TryParse("FBA1|3|2", out _, out _) && !AutoEnterPref.TryParse(null, out _, out _));
+		Check("auto-enter pref: known value wins, unknown waits then defaults on", AutoEnterPref.Decide(true, false, 0f) == false && AutoEnterPref.Decide(true, true, 0f) == true && AutoEnterPref.Decide(false, false, 1f) == null && AutoEnterPref.Decide(false, false, AutoEnterPref.UnknownGrace) == true);
 		// Screen right = +x, screen up = +z, 10 units/s for 0.5 s.
 		var p = Pan(0f, 0f, 0f, 0f, 1f, 0f, 2f, 0f, 0f, 3f, 10f, 0.5f, -100f, 100f, -100f, 100f);
 		Check("pan right", Math.Abs(p.x - 5f) < 1e-4f && Math.Abs(p.z) < 1e-4f);
@@ -469,6 +475,58 @@ public sealed class KeyboardRegistry
 /// night). Bound to the day number (<c>SDay</c>) and reset whenever the restaurant is left or entered
 /// again (e.g. a save reloaded at night), so a new or reloaded night always starts in build mode.
 /// </summary>
+/// <summary>
+/// Per-player "start preparation in build mode" (user 2026-12-14): each game instance reports its own setting for each
+/// of its local players to the host ("FBA1|3|0" = player 3 does not want it), which decides per player.
+/// </summary>
+public static class AutoEnterPref
+{
+	public const string Op = "crane.auto";
+
+	public const string Tag = "FBA1";
+
+	/// <summary>Seconds between repeats of an unchanged value (a host still learns it after a lost message).</summary>
+	public const float RepeatSeconds = 1f;
+
+	/// <summary>A player the host has not heard from is decided after this many seconds (then the default: on).</summary>
+	public const float UnknownGrace = 3f;
+
+	public const bool Default = true;
+
+	public static string Format(int playerId, bool on)
+	{
+		return Tag + "|" + playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + (on ? "1" : "0");
+	}
+
+	public static bool TryParse(string text, out int playerId, out bool on)
+	{
+		playerId = 0;
+		on = Default;
+		if (string.IsNullOrEmpty(text) || text.Length > 40)
+		{
+			return false;
+		}
+		string[] p = text.Split('|');
+		if (p.Length != 3 || p[0] != Tag || (p[2] != "0" && p[2] != "1") || !int.TryParse(p[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out playerId))
+		{
+			playerId = 0;
+			return false;
+		}
+		on = p[2] == "1";
+		return true;
+	}
+
+	/// <summary>Host: enter build mode for this player now (true), not this phase (false), or wait for its value (null).</summary>
+	public static bool? Decide(bool known, bool value, float secondsSinceFirstSeen)
+	{
+		if (known)
+		{
+			return value;
+		}
+		return secondsSinceFirstSeen >= UnknownGrace ? Default : (bool?)null;
+	}
+}
+
 public sealed class AutoEntry
 {
 	private readonly HashSet<int> Done = new HashSet<int>();
@@ -490,6 +548,12 @@ public sealed class AutoEntry
 			Night = night;
 		}
 		return Done.Add(playerId);
+	}
+
+	/// <summary>True while <see cref="ShouldEnter"/> would still answer true for this player and phase (no side effect).</summary>
+	public bool Pending(int playerId, bool preparation, int night = 0)
+	{
+		return preparation && !(night == Night && Done.Contains(playerId));
 	}
 
 	/// <summary>Called whenever the preparation phase is over (day, outside the restaurant, restaurant entered again).</summary>
