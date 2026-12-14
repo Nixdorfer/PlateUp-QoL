@@ -31,6 +31,9 @@ public static class ReceiveLayoutPatch
 			}
 			return true;
 		}
+		// Module off: vanilla handles later layout updates. (The first-build navigation fit above stays on: it only matters
+		// for a lot this module enlarged, which vanilla's navmesh would not cover.)
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		LayoutBlueprint floorplan = __0.Floorplan;
 		if (floorplan == null || LayoutNetwork.SamePlan(__instance.Builder.Blueprint, floorplan))
 		{
@@ -56,6 +59,7 @@ public static class ReceiveLayoutPatch
 
 	/// <summary>Runs after every other mod's patches: drops our geometry if another mod replaced the builder.</summary>
 	[HarmonyPriority(HarmonyLib.Priority.Last)]
+	[global::PlateUpQoL.Core.QolGateExempt("Bookkeeping only: drops this module's own geometry when another mod replaced the builder; never touches vanilla objects.")]
 	public static void Postfix(LayoutView __instance)
 	{
 		try

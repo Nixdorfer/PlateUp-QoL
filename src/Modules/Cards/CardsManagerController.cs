@@ -326,6 +326,8 @@ public partial class CardsManagerController : GameSystemBase
 						});
 						Set<CSkipShowingRecipe>(entity);
 						Set<SAddingByCardsManager>(entity);
+						// Temporary marker entity: never written into a save (a reload mid-add would otherwise keep it forever).
+						Set<CDoNotPersist>(entity);
 						Set<CProgressionOption.Selected>(entity);
 						AddingEntity = entity;
 						AddingID = num;

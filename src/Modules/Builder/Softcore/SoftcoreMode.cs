@@ -60,8 +60,10 @@ public static class SoftcoreMode
 	public static bool PopupSoftcore => NetChannel.IsAuthority ? Enabled : FreshHostValue ?? false;
 
 	/// <summary>Called by the patched <c>RescuedByDay</c> instead of the constant 3.</summary>
+	[global::PlateUpQoL.Core.QolPatchCallback]
 	public static int LastRetryDay()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return SoftcoreRules.VanillaLastRetryDay;
 		try
 		{
 			return SoftcoreRules.LastRetryDay(Enabled);
@@ -267,6 +269,7 @@ public static class DayLimitPatch
 		}
 	}
 
+	[global::PlateUpQoL.Core.QolGateExempt("Runs once at patch time; the call it inserts (SoftcoreMode.LastRetryDay) checks the gate on every use.")]
 	public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
 	{
 		List<CodeInstruction> code = new List<CodeInstruction>(instructions);

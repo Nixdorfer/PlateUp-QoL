@@ -17,6 +17,7 @@ internal static class HandleNewParameterChange_Patch
 	[HarmonyPrefix]
 	private static void OriginalLambdaBody_Prefix(CNewParameterChange change)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Cards) return;
 		CardsModule.LogInfo("HandleNewParameterChange Patch");
 		if (GameData.Main.TryGet<UnlockCard>(change.ID, out var output) && output.Effects.Count > change.Index && output.Effects[change.Index] is ParameterEffect parameterEffect)
 		{

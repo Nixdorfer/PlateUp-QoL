@@ -10,6 +10,8 @@
   <ItemGroup>
     <Compile Include="..\..\..\src\Modules\Cards\Modal\CardRules.cs" Link="CardRules.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Net\CardsChannelCodec.cs" Link="CardsChannelCodec.cs" />
+    <Compile Include="..\..\..\src\Core\Net\QolChannels.cs" Link="QolChannels.cs" />
+    <Compile Include="..\..\..\src\Core\QolGate.cs" Link="QolGate.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Modal\CategorySnapshot.cs" Link="CategorySnapshot.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Modal\CardGreyscale.cs" Link="CardGreyscale.cs" />
     <Compile Include="..\..\..\src\Modules\Cards\Helpers\EssentialsPlanner.cs" Link="EssentialsPlanner.cs" />

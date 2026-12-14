@@ -80,6 +80,7 @@ public static class DayEndBanner
 
 	public static void UpdateDataPostfix(StartDayWarningView __instance, StartDayWarningView.ViewData view_data)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (DayEndRules.IsClosedBanner((int)view_data.WarningLevel))
 		{
 			// Vanilla just rebuilt the key row ("<sprite …K>"): remember the key, then write the hint.
@@ -99,6 +100,7 @@ public static class DayEndBanner
 
 	public static void SetNextWarningPostfix(StartDayWarningView __instance)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		if (IsClosed(__instance))
 		{
 			Apply(__instance);

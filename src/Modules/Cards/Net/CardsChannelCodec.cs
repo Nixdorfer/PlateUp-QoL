@@ -476,42 +476,6 @@ internal static class CardsChannelCodec
 		return op != CardsRequest.OpSync;
 	}
 
-	/// <summary>FNV-1a of the channel key, kept positive and forced into a high range away from vanilla ViewType values.</summary>
-	internal static int StableId(string s)
-	{
-		return (int)((Fnv1a(s) & 0x3FFFFFFFu) | 0x40000000u);
-	}
-
-	/// <summary>32-bit FNV-1a over the UTF-16 code units (the hash the sibling mods' channel ids use too).</summary>
-	internal static uint Fnv1a(string s)
-	{
-		unchecked
-		{
-			uint h = 2166136261u;
-			foreach (char c in s ?? "")
-			{
-				h ^= c;
-				h *= 16777619u;
-			}
-			return h;
-		}
-	}
-
-	/// <summary>Channel keys of the sibling mods; their view ids must differ from ours.</summary>
-	internal const string AppliancePickerKey = "PlateUpQoL.Picker.Channel.v1";
-
-	internal const string FreeBuildKey = "PlateUpQoL.Builder.Channel.v1";
-
-	/// <summary>AppliancePicker's id formula (no mask) and RestaurantFreeBuild's (same as <see cref="StableId" />).</summary>
-	internal static int[] SiblingChannelIds()
-	{
-		return new int[2]
-		{
-			(int)(Fnv1a(AppliancePickerKey) | 0x40000000u),
-			StableId(FreeBuildKey)
-		};
-	}
-
 	internal static string Encode(CardsRequest r)
 	{
 		return Join(new List<KeyValuePair<string, string>>

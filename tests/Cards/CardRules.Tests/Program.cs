@@ -4,6 +4,8 @@ using System.Linq;
 using PlateUpQoL.Cards;
 using PlateUpQoL.Cards.Helpers;
 using PlateUpQoL.Cards.Net;
+using PlateUpQoL.Core;
+using PlateUpQoL.Core.Net;
 
 internal static class Program
 {
@@ -271,13 +273,13 @@ internal static class Program
 	/// <summary>Request channel: ids, codec, validation, mirror, two-language messages.</summary>
 	private static void ChannelChecks()
 	{
-		// Channel id: high range, positive, distinct from AppliancePicker's and RestaurantFreeBuild's.
-		int id = CardsChannelCodec.StableId("PlateUpQoL.Cards.Channel.v1");
-		int[] siblings = CardsChannelCodec.SiblingChannelIds();
+		// Channel id (from the shared QolChannels table): high range, positive, distinct from the other modules' channels.
+		int id = QolChannels.Cards;
+		int[] siblings = QolChannels.All.Where(c => c.Module != ModuleIds.Cards).Select(c => c.Id).ToArray();
 		Check(id > 0 && (id & 0x40000000) != 0, "channel id in the high range (" + id + ")");
-		Check(!siblings.Contains(id) && siblings[0] != siblings[1], "channel id differs from sibling mods (" + string.Join(",", siblings) + ")");
-		Check(CardsChannelCodec.Fnv1a("a") == 0xE40C292Cu, "FNV-1a reference value");
-		Check(CardsChannelCodec.StableId("PlateUpQoL.Cards.Channel.v1") == id, "channel id is stable");
+		Check(!siblings.Contains(id) && siblings[0] != siblings[1], "channel id differs from the other modules (" + string.Join(",", siblings) + ")");
+		Check(QolChannels.Fnv1a("a") == 0xE40C292Cu, "FNV-1a reference value");
+		Check(QolChannels.StableId("PlateUpQoL.Cards.Channel.v1") == id, "channel id is stable");
 
 		// Request round trip with characters the format uses.
 		CardsRequest request = new CardsRequest

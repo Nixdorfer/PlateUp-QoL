@@ -533,6 +533,7 @@ public static class PointerReach
 	// Harmony entry points (patched manually in PointerFeature).
 	public static bool CanReachPrefix(TileManager __instance, IntVector3 __0, IntVector3 __1, ref bool __result)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return true;
 		try
 		{
 			if (TryOverride(__instance, __0, __1, out var result))
@@ -549,11 +550,13 @@ public static class PointerReach
 
 	public static void ScopePrefix()
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return;
 		ScopeDepth++;
 	}
 
 	public static Exception ScopeFinalizer(Exception __exception)
 	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder) return __exception;
 		if (ScopeDepth > 0)
 		{
 			ScopeDepth--;
