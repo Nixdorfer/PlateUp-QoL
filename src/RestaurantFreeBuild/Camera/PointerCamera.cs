@@ -196,6 +196,13 @@ public sealed class PointerCamera : MonoBehaviour
 	/// <summary>Shown focus minus follow point when the running change started (scaled down by the ease).</summary>
 	private Vector3 FocusOffset;
 
+	/// <summary>
+	/// The running quick change goes to the chef after a view swap / leaving build mode: its end point is
+	/// the live chef, not the smoothed follow point (the new chef view can still be nudged ~0.3 m by the
+	/// physics in its first frames; following that with the slow smoothing made the change end late).
+	/// </summary>
+	private bool FocusTrack;
+
 	private readonly QuickTween FocusQuick = new QuickTween();
 
 	/// <summary>Kind of the gameplay target: -1 none yet, 0 map, 1 player, 2 build-mode pan.</summary>
@@ -836,7 +843,8 @@ public sealed class PointerCamera : MonoBehaviour
 	/// When the target changes kind (X, entering / leaving build mode, the day start leaving build mode)
 	/// or the player position jumps (chef / crane view swap), the view goes from where it is to the
 	/// follow point in <see cref="QuickTween.Seconds"/>, eased out; the follow point keeps following the
-	/// live player meanwhile, so the hand-over at the end is seamless.
+	/// live player meanwhile (after a mode change into the chef: exactly, <see cref="FocusTrack"/>), so the
+	/// hand-over at the end is seamless.
 	/// </summary>
 	private void UpdateFocus(float dt, Vector3 wanted, Vector3 player, int source)
 	{
@@ -857,16 +865,27 @@ public sealed class PointerCamera : MonoBehaviour
 			{
 				FocusOffset = shown - Follow;
 				FocusQuick.Start();
+				FocusTrack = source == 1 && LastXFrame != Time.frameCount;
 				NoteQuick(LastXFrame == Time.frameCount ? "x" : (jump ? "jump" : "mode"), Time.unscaledTime - Mathf.Min(dt, QuickTween.MaxFirstStep));
 			}
 			else
 			{
 				FocusQuick.Stop();
+				FocusTrack = false;
 			}
 		}
 		FocusSource = source;
 		FocusPlayer = player;
-		Follow = Vector3.Lerp(Follow, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		if (FocusTrack && FocusQuick.Active && source == 1)
+		{
+			// Into the chef after a mode change: end exactly on the live chef (see FocusTrack).
+			Follow = wanted;
+		}
+		else
+		{
+			FocusTrack = false;
+			Follow = Vector3.Lerp(Follow, wanted, PointerMath.Damp(0f, 1f, 8f, dt));
+		}
 		// Shown = follow point + what is left of the offset it started with (eased out to zero).
 		Focus = Follow + FocusOffset * (1f - FocusQuick.Step(dt));
 	}
