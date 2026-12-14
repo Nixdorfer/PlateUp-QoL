@@ -595,7 +595,8 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 			Check("sim.before.ids", Id(probe) == QolGdoProbeAppliance.Countertop && bpId == QolGdoProbeAppliance.Countertop && QolGdoSaveSwap.Stats.LastSwapped == 2, "appliance " + Id(probe) + ", blueprint " + bpId + ", swapped " + QolGdoSaveSwap.Stats.LastSwapped);
 			Check("sim.before.stripped", !_em.HasComponent<CQolGdoProbe>(probe) && QolGdoSaveSwap.Stats.LastStripped == 1 && QolGdoSaveSwap.Stats.LastExtras == 1, "stripped " + QolGdoSaveSwap.Stats.LastStripped + ", extras " + QolGdoSaveSwap.Stats.LastExtras);
 			Check("sim.before.vanilla-only", QolGdoSaveSwap.Stats.LastCustomLeft == 0 && QolGdoSaveSwap.Stats.LastQolTypesSaved.Count == 0, "custom left " + QolGdoSaveSwap.Stats.LastCustomLeft + " " + string.Join(", ", QolGdoSaveSwap.Stats.LastCustomLeftWhere) + ", QoL types " + string.Join(", ", QolGdoSaveSwap.Stats.LastQolTypesSaved));
-			Check("sim.before.scanner-independent", QolGdoSaveSwap.Stats.LastCustomRebuilt == 1, "custom ids in rebuilt-after-load components " + QolGdoSaveSwap.Stats.LastCustomRebuilt + " (the probe shop option, outside the swap's slot kinds)");
+			int otherOptions = CountOtherCustomShopOptions();
+			Check("sim.before.scanner-independent", QolGdoSaveSwap.Stats.LastCustomRebuilt == 1 + otherOptions, "custom ids in rebuilt-after-load components " + QolGdoSaveSwap.Stats.LastCustomRebuilt + " (the probe shop option, outside the swap's slot kinds, + " + otherOptions + " shop options of purchasable QoL appliances)");
 			System.AfterSaving(SaveSystemType.FullWorld);
 			bpId = _em.GetComponentData<CApplianceBlueprint>(bp).Appliance;
 			Check("sim.after.ids", Id(probe) == _probeId && bpId == _probeId && QolGdoSaveSwap.Stats.LastRestoredAfterSave == 2, "appliance " + Id(probe) + ", blueprint " + bpId);
@@ -701,6 +702,15 @@ internal sealed class QolModelPreviewSelfTest : MonoBehaviour
 		Entity e = _em.CreateEntity(typeof(CShopBuilderOption));
 		_em.SetComponentData(e, new CShopBuilderOption(GameData.Main.Get<Appliance>(_probeId)));
 		return e;
+	}
+
+	/// <summary>Shop options of other QoL appliances in the shop (WP12: the smart corner grabber is purchasable); they are
+	/// rebuilt-after-load components too.</summary>
+	private int CountOtherCustomShopOptions()
+	{
+		using EntityQuery q = _em.CreateEntityQuery(typeof(CShopBuilderOption));
+		using NativeArray<CShopBuilderOption> options = q.ToComponentDataArray<CShopBuilderOption>(Allocator.Temp);
+		return options.Count(o => o.Appliance != _probeId && o.Appliance != 0 && QolGdoSaveSwap.IsCustom(o.Appliance));
 	}
 
 	private int CountProbeShopOptions()
