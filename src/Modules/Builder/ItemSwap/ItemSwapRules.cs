@@ -74,6 +74,9 @@ public struct SwapFacts
 
 	/// <summary>The target refuses transfers or use outright (locked, in use, preview, on fire, crate inbox).</summary>
 	public bool TargetBlocked;
+
+	/// <summary>The hand portion can be put back into the target's splittable item (conveniences module, "put it back", WP05).</summary>
+	public bool CanPutBack;
 }
 
 /// <summary>
@@ -156,6 +159,10 @@ public static class ItemSwapRules
 		if (f.VanillaPerformed)
 		{
 			return "game handled it";
+		}
+		if (f.CanPutBack)
+		{
+			return "put back";
 		}
 		if (f.LostConflict)
 		{
