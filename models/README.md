@@ -50,3 +50,14 @@ dotnet run --project tests/Models/ModelAssetTests -c Release       # CI version 
 In game: start PlateUp with `--qol-models-selftest --qol-models-selftest-dir=<repo>/models --qol-models-selftest-out=<dir>
 [--qol-models-selftest-quit]` (runner `_test/QoL-models/run.sh`): resolves the whitelist, exports `palette-game.json`,
 measures the vanilla hosts, renders every model alone and mounted on its host with the game's snapshot camera.
+
+## Runtime API (WP03, src/Core/Models + src/Core/Gdo)
+
+| Call | Use |
+|---|---|
+| `QolObjLoader.Load("takeout_shelf")` | cached `QolModel` (Mesh with one submesh per `usemtl`, `MaterialNames`, `Anchors`, `Bounds`), null when missing; `--qol-models-dir=DIR` overrides the embedded copies while iterating |
+| `model.Instantiate(parent)` / `QolPrefabKit.Attach(go, "name", pos, yaw)` | GameObject with vanilla materials + one empty child per anchor (named as the key, position + yaw) |
+| `QolMaterials.Get("Plastic - Yellow")` / `Tinted(basis, colour)` | vanilla material by exact name (magenta fallback, logged) / cached recoloured copy (`_Color0`) |
+| `QolPrefabKit.CloneVanilla(id)` / `Graft(src, path, dst)` / `SetPrivate(view, "SmartActive", go)` / `HideRenderers(root, keep...)` | prefab building blocks under a hidden store; usable while KitchenLib builds game data |
+| `QolGdoSaveSwap.Register(customId, vanillaId, "owner.key")` | custom GDO saved as its vanilla stand-in (also in blueprints / letters / crates); optional `SaveExtra` / `LoadExtra` hooks on the returned entry |
+| `QolGdoSaveSwap.AfterLoadRestored += em => ...` | runs after every full-world load once custom ids are back. Hook order is NOT defined between the swap system and other systems' `BeforeSaving` / `AfterLoading`: they may see vanilla stand-in ids and stripped QoL components. Do all save / load work of a custom appliance in `SaveExtra` / `LoadExtra` (or this event), never in an own IPersist hook keyed on the custom id |

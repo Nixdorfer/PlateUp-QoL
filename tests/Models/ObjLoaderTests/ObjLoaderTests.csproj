@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the shipped OBJ reader (src/Core/Models/QolObjData.cs: QolObjParser + QolAnchors, no Unity types):
+       index forms, fans, submeshes, normals, the right-handed -> Unity contract (X negated + winding flipped) on synthetic data and
+       on the asymmetric probe models/tools/fixtures/axis_probe.obj (with mutation checks: a loader that skips either half of the
+       contract fails), and every models/out/*.obj through the real reader against models/tools/specs.json.
+       Run: dotnet run -c Release (optional argument: repo root) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Models\QolObjData.cs" Link="QolObjData.cs" />
+    <Compile Include="..\..\..\src\Core\Settings\MiniJson.cs" Link="MiniJson.cs" />
+  </ItemGroup>
+</Project>

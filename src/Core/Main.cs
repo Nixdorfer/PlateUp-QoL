@@ -32,6 +32,7 @@ public class Main : BaseMod
 		Sushi.Geometry.Game.SushiGeoSelfTest.StartIfRequested();
 		Core.Models.QolModelAssetsSelfTest.StartIfRequested();
 		Core.L10n.QolL10nSelfTest.StartIfRequested();
+		Core.UI.QolModelPreviewSelfTest.StartIfRequested(this);
 	}
 
 	protected override void OnInitialise()

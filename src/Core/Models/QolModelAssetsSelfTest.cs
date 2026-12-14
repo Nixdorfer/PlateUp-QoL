@@ -21,13 +21,13 @@ namespace PlateUpQoL.Core.Models;
 ///     (palette-game.json, for the Blender previews);
 /// (2) measures the vanilla reference prefabs the models attach to (corner / smart conveyor, ordering terminal, counter,
 ///     customer view) -> refs.json;
-/// (3) builds every model with a test-only OBJ reader that uses the loader contract (X negated, winding flipped, one
+/// (3) builds every model with the shipped loader QolObjLoader (WP03; X negated, winding flipped, one
 ///     submesh per usemtl, vanilla materials), checks triangle budget / bounds / materials, and renders it with the game's
 ///     own <see cref="Snapshot" /> camera, alone and mounted on its vanilla host (stripe on the corner conveyor, topper on
 ///     the ordering terminal, rider next to a vanilla customer, shelf with its four riders) -> PNG files;
 /// (4) checks the fit against the vanilla hosts (stripe on the base sides, topper on the terminal top, rider vs customer
 ///     height) and the axis convention with an asymmetric probe (Unity +X must show on the viewer's left in a front view).
-/// This is test tooling only: the shipped loader is QolObjLoader (WP03).
+/// Model reading goes through QolObjLoader.FromText, so this suite also checks the shipped loader in game.
 /// </summary>
 internal sealed class QolModelAssetsSelfTest : MonoBehaviour
 {
@@ -408,101 +408,19 @@ internal sealed class QolModelAssetsSelfTest : MonoBehaviour
 		public Dictionary<string, float[]> Anchors = new Dictionary<string, float[]>();
 	}
 
+	/// <summary>Reads a model with the shipped loader (QolObjLoader.FromText: X negated, winding flipped, one submesh per usemtl).</summary>
 	private Model Read(string objPath)
 	{
-		List<Vector3> v = new List<Vector3>();
-		List<Vector3> vn = new List<Vector3>();
-		List<Vector3> pos = new List<Vector3>();
-		List<Vector3> nrm = new List<Vector3>();
-		Dictionary<long, int> index = new Dictionary<long, int>();
-		Dictionary<string, List<int>> sub = new Dictionary<string, List<int>>();
-		Model model = new Model();
-		List<int> cur = null;
-		foreach (string raw in File.ReadAllLines(objPath))
+		string anchorsPath = Path.ChangeExtension(objPath, null) + ".anchors.json";
+		QolModel loaded = QolObjLoader.FromText(Path.GetFileNameWithoutExtension(objPath), File.ReadAllText(objPath), File.Exists(anchorsPath) ? File.ReadAllText(anchorsPath) : null);
+		_trash.Add(loaded.Mesh);
+		Model model = new Model { Mesh = loaded.Mesh, Triangles = loaded.Triangles };
+		model.MaterialNames.AddRange(loaded.MaterialNames);
+		foreach (KeyValuePair<string, QolAnchor> kv in loaded.Anchors)
 		{
-			string line = raw.Trim();
-			if (line.Length == 0 || line[0] == '#')
-			{
-				continue;
-			}
-			int sp = line.IndexOf(' ');
-			string tag = sp < 0 ? line : line.Substring(0, sp);
-			string rest = sp < 0 ? "" : line.Substring(sp + 1).Trim();
-			string[] p = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-			switch (tag)
-			{
-			case "v":
-				v.Add(new Vector3(-Fl(p[0]), Fl(p[1]), Fl(p[2])));
-				break;
-			case "vn":
-				vn.Add(new Vector3(-Fl(p[0]), Fl(p[1]), Fl(p[2])));
-				break;
-			case "usemtl":
-				if (!sub.TryGetValue(rest, out cur))
-				{
-					cur = new List<int>();
-					sub[rest] = cur;
-					model.MaterialNames.Add(rest);
-				}
-				break;
-			case "f":
-			{
-				if (cur == null)
-				{
-					cur = new List<int>();
-					sub[""] = cur;
-					model.MaterialNames.Add("");
-				}
-				int[] tri = new int[3];
-				for (int k = 0; k < 3; k++)
-				{
-					string[] q = p[k].Split('/');
-					int vi = int.Parse(q[0], CultureInfo.InvariantCulture) - 1;
-					int ni = q.Length >= 3 && q[2].Length > 0 ? int.Parse(q[2], CultureInfo.InvariantCulture) - 1 : -1;
-					long key = ((long)vi << 32) | (uint)(ni + 1);
-					if (!index.TryGetValue(key, out int at))
-					{
-						at = pos.Count;
-						pos.Add(v[vi]);
-						nrm.Add(ni >= 0 ? vn[ni] : Vector3.up);
-						index[key] = at;
-					}
-					tri[k] = at;
-				}
-				// right-handed CCW -> Unity (X mirrored) needs the opposite order
-				cur.Add(tri[0]);
-				cur.Add(tri[2]);
-				cur.Add(tri[1]);
-				model.Triangles++;
-				break;
-			}
-			}
-		}
-		Mesh mesh = new Mesh { name = Path.GetFileNameWithoutExtension(objPath) };
-		if (pos.Count > 65000)
-		{
-			mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-		}
-		mesh.SetVertices(pos);
-		mesh.SetNormals(nrm);
-		mesh.subMeshCount = model.MaterialNames.Count;
-		for (int i = 0; i < model.MaterialNames.Count; i++)
-		{
-			mesh.SetTriangles(sub[model.MaterialNames[i]], i);
-		}
-		mesh.RecalculateBounds();
-		model.Mesh = mesh;
-		_trash.Add(mesh);
-		string anchors = Path.ChangeExtension(objPath, null) + ".anchors.json";
-		if (File.Exists(anchors) && MiniJson.Parse(File.ReadAllText(anchors)) is Dictionary<string, object> a)
-		{
-			foreach (KeyValuePair<string, object> kv in a)
-			{
-				if (kv.Value is List<object> list)
-				{
-					model.Anchors[kv.Key] = list.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray();
-				}
-			}
+			model.Anchors[kv.Key] = kv.Value.HasYaw
+				? new[] { kv.Value.Position.X, kv.Value.Position.Y, kv.Value.Position.Z, kv.Value.Yaw }
+				: new[] { kv.Value.Position.X, kv.Value.Position.Y, kv.Value.Position.Z };
 		}
 		return model;
 	}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the custom GDO save swap core (src/Core/Gdo/QolGdoSwapCore.cs, pure C#): swap table rules, position keys,
+       world signature, side file (capacity, exact / near match, JSON round trip, damaged files), record matching, and save / load
+       round trips over simulated worlds (same world, older save, other restaurant, near match). Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Gdo\QolGdoSwapCore.cs" Link="QolGdoSwapCore.cs" />
+    <Compile Include="..\..\..\src\Core\Settings\MiniJson.cs" Link="MiniJson.cs" />
+  </ItemGroup>
+</Project>
