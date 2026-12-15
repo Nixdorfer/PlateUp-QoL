@@ -209,6 +209,9 @@ public static class LongRunPatches
 
 	public static int QueueLeaves;
 
+	/// <summary>The group the last queue timeout sent away (self-test).</summary>
+	public static Entity LastQueueLeaver;
+
 	public static int PopupsFixed;
 
 	private static AccessTools.FieldRef<HandleLifeLoseEvent, EntityQuery> LifeQuery;
@@ -380,6 +383,7 @@ public static class LongRunPatches
 				{
 					em.AddComponent<CGroupStartLeaving>(group);
 					QueueLeaves++;
+					LastQueueLeaver = group;
 					LongRunPenaltySystem.Enqueue(group, LeaveReason.Queue);
 					break;
 				}

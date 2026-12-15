@@ -479,19 +479,41 @@ public partial class SelfTest
 	// ---------------------------------------------------------------- blueprint desk (night 5)
 
 	/// <summary>Letters (CLetterBlueprint) of <paramref name="appliance" /> now.</summary>
+	/// <summary>
+	/// Unopened blueprint letters for the appliance, plus letters already opened at the door (a third-party "auto open
+	/// envelopes" mod turns a CLetterBlueprint into a CApplianceBlueprint + CForSale + CShopEntity in the same night).
+	/// </summary>
 	private static List<Entity> LettersOf(EntityManager em, int appliance)
 	{
 		List<Entity> list = new List<Entity>();
-		using EntityQuery q = em.CreateEntityQuery(typeof(CLetterBlueprint));
-		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
-		foreach (Entity e in all)
+		using (EntityQuery q = em.CreateEntityQuery(typeof(CLetterBlueprint)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
 		{
-			if (em.GetComponentData<CLetterBlueprint>(e).ApplianceID == appliance)
+			foreach (Entity e in all)
 			{
-				list.Add(e);
+				if (em.GetComponentData<CLetterBlueprint>(e).ApplianceID == appliance)
+				{
+					list.Add(e);
+				}
+			}
+		}
+		using (EntityQuery q = em.CreateEntityQuery(typeof(CApplianceBlueprint), typeof(CForSale), typeof(CShopEntity)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in all)
+			{
+				if (em.GetComponentData<CApplianceBlueprint>(e).Appliance == appliance)
+				{
+					list.Add(e);
+				}
 			}
 		}
 		return list;
+	}
+
+	private static int LetterPrice(EntityManager em, Entity e)
+	{
+		return em.HasComponent<CLetterBlueprint>(e) ? em.GetComponentData<CLetterBlueprint>(e).Price : em.GetComponentData<CForSale>(e).Price;
 	}
 
 	/// <summary>
@@ -525,7 +547,7 @@ public partial class SelfTest
 		foreach (Entity e in LettersOf(em, appliance).Where((Entity e) => !before.Contains(e)))
 		{
 			created.Add(e);
-			prices.Add(em.GetComponentData<CLetterBlueprint>(e).Price);
+			prices.Add(LetterPrice(em, e));
 		}
 	}
 

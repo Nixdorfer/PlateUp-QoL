@@ -86,7 +86,7 @@ internal static class F1LayoutSelfTest
 		List<string> pages = sheet.PageIds.ToList();
 		List<string> expected = SettingsLayout.Sections.Where(s => pages.Contains(s)).ToList();
 		Check(scene + ".sections-in-layout-order", pages.SequenceEqual(expected) && pages.Count >= 18 && pages.All(p => SettingsLayout.Sections.Contains(p)), string.Join(",", pages));
-		Check(scene + ".gameplay-sections", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal)).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/loadout", "gameplay/desks", "gameplay/extras" }), string.Join(",", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal))));
+		Check(scene + ".gameplay-sections", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal)).SequenceEqual(new[] { "gameplay/general", "gameplay/nightShop", "gameplay/renovation", "gameplay/loadout", "gameplay/desks", "gameplay/extras" }), string.Join(",", pages.Where(p => p.StartsWith("gameplay/", StringComparison.Ordinal))));
 		Check(scene + ".opens-on-system-modules", sheet.SelectedPage == "system/modules", sheet.SelectedPage);
 		Dictionary<string, List<string>> where = new Dictionary<string, List<string>>();
 		Canvas canvas = sheet.WindowCanvas;

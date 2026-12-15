@@ -376,7 +376,7 @@ internal sealed class DishSelfTest : MonoBehaviour
 	{
 		Appliance c = Cabinet;
 		GameObject prefab = c?.Prefab;
-		Check("prefab.built", prefab != null && prefab.GetComponentInChildren<ApplianceView>(true) != null, DishCabinetPrefab.Problem);
+		Check("prefab.built", prefab != null && prefab.GetComponentInChildren<ApplianceView>(true) != null, DishCabinetPrefab.Problem + " gdo prefab " + (prefab != null ? prefab.name + " views " + prefab.GetComponentsInChildren<ApplianceView>(true).Length + " same-as-built " + ReferenceEquals(prefab, DishCabinetPrefab.Get()) : "null"));
 		if (prefab == null)
 		{
 			yield break;
@@ -848,10 +848,18 @@ internal sealed class DishSelfTest : MonoBehaviour
 
 	private IEnumerator StartDay()
 	{
-		_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+		// Night 0: the starting parcels (CPreventStartDayPost) block vanilla StartNewDay even with the trigger (batch test: day 0 -> 0).
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
 		{
+			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
+			{
+				_em.RemoveComponent<CPreventStartDayPost>(prevent);
+			}
+			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
+			{
+				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+			}
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(3f);

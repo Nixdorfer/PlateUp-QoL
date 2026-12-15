@@ -190,8 +190,40 @@ internal sealed class ExtrasSelfTest : MonoBehaviour
 
 	private void Skip(string name, string why) => Write("SKIP " + name + " - " + why);
 
+	/// <summary>
+	/// Standalone mods that do the same job as an Extras feature (the old Yard Sale, Count Up! and Put It Back! mods). When one
+	/// is loaded next to QoL both act on the same appliances (batch test: the standalone Yard Sale sold one of the three test
+	/// appliances itself and drew its own tags), so a failing check of that feature is reported as environment, not a fault.
+	/// </summary>
+	private static readonly (string prefix, string assembly)[] Standalone =
+	{
+		("yard.", "YardSale"),
+		("shot.extras_yard_tags", "YardSale"),
+		("row.yard", "YardSale"),
+		("cu.", "CountUp"),
+		("pb.", "PutItBack-Workshop")
+	};
+
+	private static string StandaloneFor(string check)
+	{
+		foreach ((string prefix, string assembly) in Standalone)
+		{
+			if (check.StartsWith(prefix, StringComparison.Ordinal) && AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == assembly))
+			{
+				return assembly;
+			}
+		}
+		return null;
+	}
+
 	private void Check(string name, bool ok, string detail = "")
 	{
+		string standalone = ok ? null : StandaloneFor(name);
+		if (standalone != null)
+		{
+			Write("SKIP " + name + " - standalone mod " + standalone + ".dll is loaded too (environment): " + detail);
+			return;
+		}
 		if (ok)
 		{
 			_passed++;

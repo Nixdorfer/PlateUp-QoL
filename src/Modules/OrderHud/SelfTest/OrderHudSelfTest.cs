@@ -434,10 +434,20 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 	private IEnumerator DayChecks()
 	{
 		int day = Day();
-		_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
-		float until = Time.realtimeSinceStartup + 45f;
+		// Night 0 has the starting parcels at the door (CPreventStartDayPost) and may show popups (cards): the trigger alone
+		// does not start the day then (batch test: day 0 -> 0). Same loop as the extras / desks self-tests.
+		float until = Time.realtimeSinceStartup + 60f;
 		while (!(Count(typeof(SIsDayTime)) > 0 && Day() == day + 1) && Time.realtimeSinceStartup < until)
 		{
+			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
+			{
+				_em.RemoveComponent<CPreventStartDayPost>(prevent);
+			}
+			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
+			{
+				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+			}
+			AcceptPopups();
 			yield return new WaitForSecondsRealtime(0.5f);
 		}
 		yield return new WaitForSecondsRealtime(1f);
@@ -450,6 +460,7 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		until = Time.realtimeSinceStartup + 240f;
 		while (group == Entity.Null && Time.realtimeSinceStartup < until)
 		{
+			TakeReadyOrders();
 			group = OrderingGroup();
 			if (group == Entity.Null)
 			{
@@ -785,6 +796,75 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 
 	/// <summary>Pixel at GUI coordinates (y down); the texture is bottom-up.</summary>
 	private static Color Pixel(Texture2D t, float x, float y) => t.GetPixel(Mathf.Clamp((int)x, 0, t.width - 1), Mathf.Clamp(t.height - 1 - (int)y, 0, t.height - 1));
+
+	/// <summary>
+	/// Takes the order of every seated group that is ready to order, as a player pressing interact at its table does
+	/// (vanilla GroupPromptForOrder adds CGroupPromptedForOrder). Without it nobody orders and the group's patience runs
+	/// out (batch test: no group ordered, then a life was lost and the day restarted).
+	/// </summary>
+	private int TakeReadyOrders()
+	{
+		int n = 0;
+		try
+		{
+			using (EntityQuery q = _em.CreateEntityQuery(ComponentType.ReadOnly<CGroupReadyToOrder>(), ComponentType.Exclude<CGroupPromptedForOrder>()))
+			using (NativeArray<Entity> ready = q.ToEntityArray(Allocator.Temp))
+			{
+				foreach (Entity g in ready)
+				{
+					_em.AddComponent<CGroupPromptedForOrder>(g);
+					n++;
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return n;
+	}
+
+	/// <summary>Accepts generic choice popups and picks the first card of a card popup, so the day can start.</summary>
+	private void AcceptPopups()
+	{
+		try
+		{
+			using (EntityQuery q = _em.CreateEntityQuery(typeof(CPopup)))
+			using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+			{
+				foreach (Entity e in all)
+				{
+					if (_em.HasComponent<CGenericChoicePopup>(e))
+					{
+						CGenericChoicePopup c = _em.GetComponentData<CGenericChoicePopup>(e);
+						if (c.Decision == GenericChoiceDecision.None)
+						{
+							c.Decision = GenericChoiceDecision.Accept;
+							_em.SetComponentData(e, c);
+						}
+					}
+				}
+			}
+			using (EntityQuery cards = _em.CreateEntityQuery(typeof(CUnlockSelectPopup)))
+			using (NativeArray<Entity> popups = cards.ToEntityArray(Allocator.Temp))
+			{
+				foreach (Entity e in popups)
+				{
+					if (!_em.HasComponent<CUnlockSelectPopupResult>(e) && _em.HasComponent<CUnlockSelectPopupOption>(e))
+					{
+						DynamicBuffer<CUnlockSelectPopupOption> options = _em.GetBuffer<CUnlockSelectPopupOption>(e);
+						if (options.Length > 0)
+						{
+							_em.AddComponentData(e, new CUnlockSelectPopupResult { Selection = options[0].Entity });
+						}
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Info("popups not closed: " + ex.Message);
+		}
+	}
 
 	private static OrderHudBand? Classify(Color c)
 	{

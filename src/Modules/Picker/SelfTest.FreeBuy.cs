@@ -97,14 +97,15 @@ public partial class SelfTest
 			yield return null;
 			if (InRestaurant(out em))
 			{
-				// The run's first night (day 0) is the vanilla start: nothing to open from the sidebar.
+				// The run's first night (day 0) is the vanilla start: nothing to open from the sidebar (no state at all, or one
+				// that cannot start: both refuse).
 				int day0 = FreeBuyShop.DayOf(em);
 				PickerResult refused = null;
 				yield return SendAndWait(FbRequest(FreeBuyOps.Open, 0, 0), delegate(PickerResult r)
 				{
 					refused = r;
 				});
-				Check("night shop: fb_open over the channel is refused on the run's first night", day0 >= 1 || (refused != null && FreeBuyNet.Session == null && FreeBuyNet.State != null && !FreeBuyNet.State.CanStart), "day " + day0 + ", reply " + (refused != null) + ", session " + (FreeBuyNet.Session != null));
+				Check("night shop: fb_open over the channel is refused on the run's first night", day0 >= 1 || (refused != null && FreeBuyNet.Session == null && (FreeBuyNet.State == null || !FreeBuyNet.State.CanStart)), "day " + day0 + ", reply " + (refused != null) + ", session " + (FreeBuyNet.Session != null) + ", state " + (FreeBuyNet.State == null ? "none (no shop tonight)" : "can start " + FreeBuyNet.State.CanStart));
 				FreeBuyNet.TestStart(day0);
 				yield return ShopSession("night0", openThroughChannel: false);
 			}

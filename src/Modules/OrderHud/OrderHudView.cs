@@ -430,8 +430,11 @@ public sealed class OrderHudView : MonoBehaviour
 				{
 					case HudOpKind.Fill:
 					{
-						// Graphics.DrawTexture: colour (0.5, 0.5, 0.5, 0.5) is neutral.
-						Color c = ToColor(op.Colour) * 0.5f;
+						// Graphics.DrawTexture: colour (0.5, 0.5, 0.5, 0.5) is neutral. The vertex colour is not gamma-converted
+						// (IMGUI's GUI.color is), so in a linear-space project pass the linear value or the picture comes out
+						// lighter than the bar on screen (batch test: red 0.24 → 0.53).
+						Color src = ToColor(op.Colour);
+						Color c = (QualitySettings.activeColorSpace == ColorSpace.Linear ? src.linear : src) * 0.5f;
 						Graphics.DrawTexture(ToRect(op.Rect), White, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, c);
 						break;
 					}

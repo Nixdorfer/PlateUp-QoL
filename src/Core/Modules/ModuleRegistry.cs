@@ -107,8 +107,53 @@ public static class ModuleRegistry
 		Debug.Log("[QoL] Loaded " + QolInfo.ModName + " " + QolInfo.Version);
 	}
 
+	/// <summary>The game data the module hooks last ran on, and one of its vanilla objects (Countertop).</summary>
+	private static GameData _built;
+
+	private static object _builtSample;
+
+	private const int SampleApplianceId = -1248669347;
+
+	private static object Sample(GameData data)
+	{
+		try
+		{
+			return data != null && data.TryGet<KitchenData.Appliance>(SampleApplianceId, out KitchenData.Appliance a, warn_if_fail: false) ? a : null;
+		}
+		catch
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// Called every frame (Application.onBeforeRender): the game builds its data a second time after every mod is injected
+	/// (batch test: OnInitialise ran on the first build, so the dish cabinet and smart corner upgrade links, set on the old
+	/// objects, were gone). When GameData.Main (or its objects) changed since the hooks ran, run them again on the new data.
+	/// </summary>
+	public static void WatchGameData()
+	{
+		if (_built == null)
+		{
+			return;
+		}
+		GameData main = GameData.Main;
+		if (main == null)
+		{
+			return;
+		}
+		if (ReferenceEquals(main, _built) && ReferenceEquals(Sample(main), _builtSample))
+		{
+			return;
+		}
+		Debug.Log("[QoL] game data rebuilt: module game data hooks run again");
+		OnGameDataBuilt(main);
+	}
+
 	public static void OnGameDataBuilt(GameData data)
 	{
+		_built = data;
+		_builtSample = Sample(data);
 		foreach (IQolModule module in All)
 		{
 			try

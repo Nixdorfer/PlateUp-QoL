@@ -221,7 +221,8 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			return;
 		}
 		// A new restaurant waiting for its extra ground waits for its layout view too (the job needs it), at most StartPadding.ViewWaitSeconds.
-		if (Pending == null && AutoChecked != LayoutEntity && !(StartPadding.Wants(LayoutEntity) && LayoutViews.FindRestaurant() == null))
+		// It also waits until exactly one view shows the layout: during the scene change a second one exists for a moment.
+		if (Pending == null && AutoChecked != LayoutEntity && !(StartPadding.Wants(LayoutEntity) && (LayoutViews.FindRestaurant() == null || LayoutViews.CountMatching(Read()) != 1)))
 		{
 			AutoChecked = LayoutEntity;
 			LayoutBlueprint current = Read();

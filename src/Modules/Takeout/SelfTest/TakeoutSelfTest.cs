@@ -453,9 +453,11 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		Check("validator.turns-back-to-wall", SideOf(_shelf) == _wallSide, "side " + SideOf(_shelf));
 		Entity lost = Entity.Null;
 		yield return Spawn(TakeoutShelfGdo.Id, _middle, TakeoutSide.Up, e => lost = e);
+		HashSet<Entity> shelvesBefore = new HashSet<Entity>(ShelfEntities());
 		int parcelled = TakeoutNightValidator.Parcelled;
 		validator.CheckAll(immediate: true);
 		yield return Frames(3);
+		yield return new WaitForSecondsRealtime(1f);
 		Entity letter = Entity.Null;
 		using (EntityQuery q = _em.CreateEntityQuery(typeof(CLetterAppliance)))
 		using (NativeArray<Entity> letters = q.ToEntityArray(Allocator.Temp))
@@ -468,11 +470,34 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 				}
 			}
 		}
-		Check("validator.no-wall-parcelled", !_em.Exists(lost) && letter != Entity.Null && TakeoutNightValidator.Parcelled == parcelled + 1, "shelf exists " + _em.Exists(lost) + " letter " + letter);
+		// A third-party "auto open envelopes" mod opens the parcel at once: then a new shelf appliance stands at the door.
+		Entity unpacked = ShelfEntities().FirstOrDefault(e => !shelvesBefore.Contains(e) && e != _shelf && e != lost);
+		Check("validator.no-wall-parcelled", !_em.Exists(lost) && (letter != Entity.Null || unpacked != Entity.Null) && TakeoutNightValidator.Parcelled == parcelled + 1, "shelf exists " + _em.Exists(lost) + " letter " + letter + " unpacked " + unpacked);
 		if (letter != Entity.Null)
 		{
 			_spawned.Add(letter);
 		}
+		if (unpacked != Entity.Null)
+		{
+			_spawned.Add(unpacked);
+		}
+	}
+
+	private List<Entity> ShelfEntities()
+	{
+		List<Entity> list = new List<Entity>();
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CAppliance)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in all)
+			{
+				if (_em.GetComponentData<CAppliance>(e).ID == TakeoutShelfGdo.Id)
+				{
+					list.Add(e);
+				}
+			}
+		}
+		return list;
 	}
 
 	private void ShopChecks()
@@ -543,10 +568,18 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		TakeoutSettings.Rate?.Set(0.25f);
 		TakeoutSettings.PatienceSec?.Set(300);
 		int day = Day();
-		_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+		// Night 0: the starting parcels (CPreventStartDayPost) block vanilla StartNewDay even with the trigger (batch test: day 0 -> 0).
 		float until = Time.realtimeSinceStartup + 45f;
 		while (!(Count(typeof(SIsDayTime)) > 0 && Day() == day + 1) && Time.realtimeSinceStartup < until)
 		{
+			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
+			{
+				_em.RemoveComponent<CPreventStartDayPost>(prevent);
+			}
+			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
+			{
+				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+			}
 			yield return new WaitForSecondsRealtime(0.5f);
 		}
 		yield return new WaitForSecondsRealtime(1f);

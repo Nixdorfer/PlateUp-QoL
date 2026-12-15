@@ -436,13 +436,30 @@ public sealed class GameModeSelfTest
 		int lives = Lives();
 		int leaves = LongRunPatches.QueueLeaves;
 		EntityManager em = GameWorld.EntityManager;
-		using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadWrite<SQueueMarker>()))
+		// Vanilla only runs the queue's patience down (and fires the life event) while a queued group stands within 3 tiles
+		// of the outside door tile; otherwise it resets the patience every frame. The front group can still be walking up
+		// the street (CQueuePosition already set), so keep the patience at -1 until vanilla fires (≤ 30 s).
+		float fireUntil = Time.realtimeSinceStartup + 30f;
+		while (LongRunPatches.QueueLeaves == leaves && Time.realtimeSinceStartup < fireUntil)
 		{
-			Entity marker = q.GetSingletonEntity();
-			CPatience p = em.GetComponentData<CPatience>(marker);
-			p.Active = true;
-			p.RemainingTime = -1f;
-			em.SetComponentData(marker, p);
+			using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadWrite<SQueueMarker>()))
+			{
+				if (q.CalculateEntityCount() != 1)
+				{
+					break;
+				}
+				Entity marker = q.GetSingletonEntity();
+				CPatience p = em.GetComponentData<CPatience>(marker);
+				p.Active = true;
+				p.RemainingTime = -1f;
+				em.SetComponentData(marker, p);
+			}
+			yield return null;
+		}
+		if (LongRunPatches.QueueLeaves > leaves)
+		{
+			// The patch sends the first queued group that is not leaving yet away: that is the group to check.
+			front = LongRunPatches.LastQueueLeaver != Entity.Null ? LongRunPatches.LastQueueLeaver : front;
 		}
 		yield return new WaitForSecondsRealtime(1f);
 		bool frontCharged = LongRunPenaltySystem.ByGroup.TryGetValue(front, out LongRunCharge c) && c.Reason == LeaveReason.Queue && !c.Ordered;

@@ -242,12 +242,13 @@ public sealed class PingSelfTest
 
 		// 5. Option off: vanilla ping (marker near the chef, target = what the chef faces, far handler not reached).
 		PointerOptions.TestPingAtPointer = false;
-		yield return new WaitForSecondsRealtime(0.4f);
+		// Step 4 left a far marker (and info card) behind: wait it out, or it counts as one of this press's markers.
+		yield return WaitNoCard(em);
 		opened = High.Opened;
 		Press p5 = default(Press);
 		yield return PressL(em, r => p5 = r);
 		Vector3 chef = new Vector3(ChefTile.x, 0f, ChefTile.y);
-		SelfTest.Check("ping.option-off-vanilla", !p5.Decided && !p5.Released && High.Opened == opened && p5.Markers.Count > 0 && p5.Markers.All(m => Flat(m, chef) < 1.5f), Describe(p5) + " opened " + opened + " -> " + High.Opened);
+		SelfTest.Check("ping.option-off-vanilla", !p5.Decided && !p5.Released && High.Opened == opened && p5.Markers.Count > 0 && p5.Markers.All(m => Flat(m, chef) < 1.5f), Describe(p5) + " dist " + string.Join("/", p5.Markers.Select(m => Flat(m, chef).ToString("0.0")).ToArray()) + " opened " + opened + " -> " + High.Opened);
 		PointerOptions.TestPingAtPointer = true;
 
 		// 6. Builder module off: vanilla ping as well (the pointer postfix does nothing). The far-appliance handler now belongs to

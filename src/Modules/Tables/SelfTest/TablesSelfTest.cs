@@ -904,6 +904,14 @@ internal sealed class TablesSelfTest : MonoBehaviour
 
 	private IEnumerator Capture(string name, Vector3 focus, float spread, (Vector2Int Tile, TableAxis Axis)[] lines)
 	{
+		// A table that was just dropped: its view glides to the tile and the overlay scans 4×/s, so wait (≤ 2 s) until
+		// every table to check has a view on its tile and a placed line (batch test: tables_drop_middle had none yet).
+		float settle = Time.realtimeSinceStartup + 2f;
+		while (Time.realtimeSinceStartup < settle && !lines.All(l => TablesAxisOverlay.Instance != null && TablesAxisOverlay.Instance.TryGetLine(ViewAt(l.Tile), out _, out _)))
+		{
+			yield return null;
+		}
+		yield return Frames(2);
 		yield return new WaitForEndOfFrame();
 		Camera main = Camera.main;
 		if (main == null)
@@ -943,7 +951,7 @@ internal sealed class TablesSelfTest : MonoBehaviour
 				ApplianceView view = ViewAt(tile);
 				if (ov == null || !ov.TryGetLine(view, out Vector3 p0, out Vector3 p1))
 				{
-					Check("overlay.pixels." + name + "." + tile.x + "_" + tile.y, ok: false, "no line on the table");
+					Check("overlay.pixels." + name + "." + tile.x + "_" + tile.y, ok: false, "no line on the table (view " + (view != null ? view.transform.position.ToString() : "none on the tile") + ", marks " + (ov != null ? ov.MarkCount : -1) + ")");
 					continue;
 				}
 				int hits = 0;

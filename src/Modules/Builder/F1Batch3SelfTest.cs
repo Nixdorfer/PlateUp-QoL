@@ -145,7 +145,9 @@ internal static class F1Batch3SelfTest
 		canvas = sheet.WindowCanvas;
 		sheet.Select("facility/sushi");
 		yield return null;
-		Check("requires.rows-on-facility-page", sheet.VisibleKeys.SequenceEqual(new[] { "general.module.sushi", TestMode, TestChild }), string.Join(",", sheet.VisibleKeys));
+		List<string> facilityKeys = sheet.VisibleKeys.ToList();
+		// The module switch first, the two test rows somewhere on the page; every other row is a real sushi.* setting (WP14 added sushi/belt + sushi/price).
+		Check("requires.rows-on-facility-page", facilityKeys.Count >= 3 && facilityKeys[0] == "general.module.sushi" && facilityKeys.Contains(TestMode) && facilityKeys.Contains(TestChild) && facilityKeys.Skip(1).All(k => k.StartsWith("sushi.", StringComparison.Ordinal)), string.Join(",", facilityKeys));
 		Check("requires.rebuilt-sheet-on-top", sheet.WindowCanvas != null && sheet.WindowCanvas.sortingOrder > 0, "order=" + (sheet.WindowCanvas != null ? sheet.WindowCanvas.sortingOrder : -1));
 		float greyed = RowAlpha(TestChild);
 		Check("requires.child-greyed-while-parent-slow", QolSettings.GetString(TestMode) == "slow" && greyed < 0.5f && !QolSettings.Applies(QolSettings.Find(TestChild)), "alpha=" + greyed);

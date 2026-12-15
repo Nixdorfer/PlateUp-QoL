@@ -597,6 +597,14 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			yield break;
 		}
 		night.Enabled = false;
+		// Vanilla DestroyItemsOvernight runs every night frame and deletes any item on a holder (batch test: the test items
+		// vanished at once, "empty | empty | empty"): paused for the functional checks too.
+		DestroyItemsOvernight overnight = _world.GetExistingSystem<DestroyItemsOvernight>();
+		bool overnightWas = overnight != null && overnight.Enabled;
+		if (overnight != null)
+		{
+			overnight.Enabled = false;
+		}
 		try
 		{
 			foreach (Entity e in new[] { _smart, _corner, _smartCorner })
@@ -640,6 +648,10 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		}
 		finally
 		{
+			if (overnight != null)
+			{
+				overnight.Enabled = overnightWas;
+			}
 			night.Enabled = true;
 		}
 		yield return Frames(3);

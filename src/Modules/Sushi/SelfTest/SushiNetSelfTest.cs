@@ -553,10 +553,18 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 
 	private IEnumerator Day()
 	{
-		_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+		// Night 0: the starting parcels (CPreventStartDayPost) block vanilla StartNewDay even with the trigger (batch test: day 0 -> 0).
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
 		{
+			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
+			{
+				_em.RemoveComponent<CPreventStartDayPost>(prevent);
+			}
+			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
+			{
+				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
+			}
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(3f);

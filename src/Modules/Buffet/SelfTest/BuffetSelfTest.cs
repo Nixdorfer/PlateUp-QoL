@@ -424,7 +424,12 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		Check("platter.vanilla-before-saving", Maximum(_platterSlice) == BuffetRules.VanillaPlatterMax, "max " + Maximum(_platterSlice));
 		Check("platter.saved-not-overfull", Available(_platterSlice) == BuffetRules.VanillaPlatterMax, "5 portions saved as " + Available(_platterSlice));
 		yield return new WaitForSecondsRealtime(0.8f);
-		Check("platter.reapplied-after-save", Maximum(_platterSlice) == 6 && Available(_platterSlice) == 5, "max " + Maximum(_platterSlice) + " portions " + Available(_platterSlice) + " (5 given back)");
+		// At night vanilla ReplaceLimitedProvidersAtNight rewrites every limited provider each frame (EmptyAtNight → 0, else the
+		// maximum), so the 5 portions cannot survive the night anyway (batch test: 0): there the check is size 6 + vanilla's value.
+		bool night = Count(typeof(SIsNightTime)) > 0;
+		bool emptyAtNight = Ok(_platterSlice) && _em.GetComponentData<CItemProvider>(_platterSlice).EmptyAtNight;
+		int wantPortions = night ? (emptyAtNight ? 0 : 6) : 5;
+		Check("platter.reapplied-after-save", Maximum(_platterSlice) == 6 && Available(_platterSlice) == wantPortions, "max " + Maximum(_platterSlice) + " portions " + Available(_platterSlice) + " want " + wantPortions + (night ? " (night: vanilla refills/empties)" : " (5 given back)"));
 		SetProvider(_platterSlice, BuffetRuleChecks.TurkeySlice, new ItemList(), 0);
 		QolGate.Buffet = false;
 		yield return new WaitForSecondsRealtime(0.8f);
@@ -548,12 +553,39 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		Check("r5.plate-left-on-table", QolBuffetPlateDrop.Dropped == dropped0 + 1, "dropped " + (QolBuffetPlateDrop.Dropped - dropped0));
 	}
 
+	/// <summary>
+	/// Takes the order of every seated group that is ready to order, as a player pressing interact at its table does
+	/// (vanilla GroupPromptForOrder adds CGroupPromptedForOrder). Without it nobody orders and the group's patience runs
+	/// out (batch test: no group ordered, then a life was lost and the day restarted).
+	/// </summary>
+	private int TakeReadyOrders()
+	{
+		int n = 0;
+		try
+		{
+			using (EntityQuery q = _em.CreateEntityQuery(ComponentType.ReadOnly<CGroupReadyToOrder>(), ComponentType.Exclude<CGroupPromptedForOrder>()))
+			using (NativeArray<Entity> ready = q.ToEntityArray(Allocator.Temp))
+			{
+				foreach (Entity g in ready)
+				{
+					_em.AddComponent<CGroupPromptedForOrder>(g);
+					n++;
+				}
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return n;
+	}
+
 	private IEnumerator FindGroup()
 	{
 		float until = Time.realtimeSinceStartup + 120f;
 		while (Time.realtimeSinceStartup < until)
 		{
 			ClosePopups();
+			TakeReadyOrders();
 			using EntityQuery q = _em.CreateEntityQuery(typeof(CCustomerGroup), typeof(CWaitingForItem), typeof(CAssignedTable), typeof(CGroupMember));
 			using NativeArray<Entity> groups = q.ToEntityArray(Allocator.Temp);
 			foreach (Entity g in groups)

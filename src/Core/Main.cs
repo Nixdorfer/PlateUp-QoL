@@ -27,6 +27,7 @@ public class Main : BaseMod
 		// Settings first: module start-up and the gates read them.
 		Core.Settings.QolSettingsRuntime.Init();
 		ModuleRegistry.PostActivate(this, mod);
+		UnityEngine.Application.onBeforeRender += ModuleRegistry.WatchGameData;
 		Core.Settings.Runtime.QolSettingsBindings.Install();
 		Core.UI.QolUiHost.Ensure();
 		Sushi.Geometry.Game.SushiGeoSelfTest.StartIfRequested();
