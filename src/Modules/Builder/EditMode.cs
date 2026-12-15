@@ -58,6 +58,12 @@ public static class EditMode
 	/// <summary>True when the editor (or its HUD) owns the mouse, including the scroll wheel.</summary>
 	public static bool CapturesMouse => IsActive || EditHud.PointerOverUi(EditInput.MousePosition);
 
+	/// <summary>The open non-layout document (WP14: the sushi belt), or null while the layout is edited / the editor is closed.</summary>
+	public static IEditDocument Document { get; private set; }
+
+	/// <summary>The document the next <see cref="Enter"/> opens (set by <see cref="RequestEnter(IEditDocument)"/>).</summary>
+	private static IEditDocument _pendingDocument;
+
 	public static EditSession Session { get; private set; }
 
 	public static LayoutView View { get; private set; }
@@ -187,6 +193,24 @@ public static class EditMode
 			}
 			SyncBaseline(force: false);
 			ScanOccupancy(force: false);
+			if (Document != null)
+			{
+				// WP14 document mode: the document owns keys, mouse and its panel; the map layers still follow the layout.
+				try
+				{
+					Document.Tick();
+				}
+				catch (Exception ex)
+				{
+					Debug.LogError("[FreeBuild] Edit document " + Document?.Id + " error: " + ex);
+				}
+				if (!IsActive)
+				{
+					return;
+				}
+				UpdateLayers();
+				return;
+			}
 			HandleKeys();
 			if (!IsActive)
 			{
@@ -254,10 +278,20 @@ public static class EditMode
 	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
 	public static void RequestEnter()
 	{
+		RequestEnter(null);
+	}
+
+	/// <summary>
+	/// Tries to enter edit mode on <paramref name="document"/> (null = the restaurant layout, as F8). Same rules and messages as F8
+	/// (night only, host state needed); the document's <see cref="IEditDocument.Enter"/> runs once the editor is open.
+	/// </summary>
+	public static void RequestEnter(IEditDocument document)
+	{
 		if (IsActive)
 		{
 			return;
 		}
+		_pendingDocument = document;
 		if (!NetChannel.Connected)
 		{
 			bool client = Session_IsClient();
@@ -319,6 +353,8 @@ public static class EditMode
 			Session.Rebase(bp);
 		}
 		SeenBlueprint = bp;
+		Document = _pendingDocument;
+		_pendingDocument = null;
 		IsActive = true;
 		EditContext.Occupied = IsOccupiedForTools;
 		Buttons.Reset();
@@ -330,11 +366,25 @@ public static class EditMode
 		LayersVersion = -1;
 		FurnitureLayer.Set(Furniture);
 		EditHud.Ensure();
-		EditHud.SetEditVisible(visible: true);
+		// A document (WP14) draws its own panel: the layout tools / actions stay hidden.
+		EditHud.SetEditVisible(visible: Document == null);
 		FreeBuildService.RequestState();
 		UpdateLayers();
 		EditHud.Refresh(force: true);
-		Debug.Log("[FreeBuild] Edit mode entered; role=" + (NetChannel.IsAuthority ? "host" : "client"));
+		if (Document != null)
+		{
+			try
+			{
+				Document.Enter();
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("[FreeBuild] Edit document " + Document.Id + " enter failed: " + ex);
+				Exit("msg.ended");
+				return;
+			}
+		}
+		Debug.Log("[FreeBuild] Edit mode entered; role=" + (NetChannel.IsAuthority ? "host" : "client") + (Document != null ? "; document=" + Document.Id : ""));
 	}
 
 	/// <summary>Leaves edit mode and restores every renderer/overlay. The draft is kept for next time.</summary>
@@ -345,6 +395,20 @@ public static class EditMode
 			return;
 		}
 		IsActive = false;
+		IEditDocument document = Document;
+		Document = null;
+		_pendingDocument = null;
+		if (document != null)
+		{
+			try
+			{
+				document.Exit();
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("[FreeBuild] Edit document " + document.Id + " exit failed: " + ex);
+			}
+		}
 		Stroking = false;
 		Gesture = null;
 		GestureArea = null;
@@ -517,7 +581,8 @@ public static class EditMode
 
 	public static bool Dragging => Stroking;
 
-	private static bool GroundPoint(Vector2 screen, out Vector2 point)
+	/// <summary>Layout-space floor point (x, z) under a screen point (documents read the mouse with it too).</summary>
+	public static bool GroundPoint(Vector2 screen, out Vector2 point)
 	{
 		point = default;
 		Camera cam = Camera.main;
