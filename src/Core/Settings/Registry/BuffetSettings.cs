@@ -6,6 +6,10 @@ namespace PlateUpQoL.Core.Settings.Registry;
 /// F1 settings of the buffet override (WP18, design §2 K.4 with the user's K-U1..K-U6): Facilities › Buffet (the page lands there
 /// through <see cref="SettingsLayout.ModuleSections"/>; the module switch general.module.buffet is mirrored at its top). All host:
 /// the buffet runs in host ECS. K-U3 replaced the design's <c>buffet.plateRadius</c>: only plate stacks in the customer's room count.
+/// The design's <c>buffet.requireClearTable</c> (R6) is not a setting (review WP18): the Buffet Counter's SeatWithoutClear table
+/// modifier has a table-set range, which only ever reaches the entity itself (DetermineSelf) and only counts on a table set's first
+/// part (ApplyTableModifiers); table parts are CApplianceTable only, so it never reaches a table and the game already makes tables
+/// next to a buffet be cleared.
 /// </summary>
 [QolSettingsTable(85)]
 public static class BuffetSettings
@@ -17,8 +21,6 @@ public static class BuffetSettings
 	public const string SelfCleaningKey = "buffet.selfCleaningStacks";
 
 	public const string PlatterMaxKey = "buffet.platterMax";
-
-	public const string RequireClearTableKey = "buffet.requireClearTable";
 
 	public const string AlwaysInShopKey = "buffet.alwaysInShop";
 
@@ -34,9 +36,6 @@ public static class BuffetSettings
 	/// <summary>Portions a Buffet Platter holds (host, 3–8, vanilla 3).</summary>
 	public static IntSetting PlatterMax;
 
-	/// <summary>Tables next to a buffet must be cleared before new customers sit (vanilla Buffet lets them sit at dirty tables).</summary>
-	public static BoolSetting RequireClearTable;
-
 	/// <summary>The Buffet Counter is sold in the normal shop without the Christmas card (host, default off).</summary>
 	public static BoolSetting AlwaysInShop;
 
@@ -44,7 +43,6 @@ public static class BuffetSettings
 	{
 		SelfCleaningStacks = Def.Bool(SelfCleaningKey, true, PlatesPage, Host);
 		PlatterMax = Def.Int(PlatterMaxKey, PlatterMaxDefault, PlatterMaxMin, PlatterMaxMax, CountersPage, Host);
-		RequireClearTable = Def.Bool(RequireClearTableKey, true, CountersPage, Host);
 		AlwaysInShop = Def.Bool(AlwaysInShopKey, false, CountersPage, Host);
 	}
 
@@ -53,8 +51,6 @@ public static class BuffetSettings
 	public static bool SelfCleaningOn => SelfCleaningStacks == null || SelfCleaningStacks.Value;
 
 	public static int PlatterMaxNow => PlatterMax == null ? PlatterMaxDefault : PlatterMax.Value;
-
-	public static bool RequireClearTableOn => RequireClearTable == null || RequireClearTable.Value;
 
 	public static bool AlwaysInShopOn => AlwaysInShop != null && AlwaysInShop.Value;
 }

@@ -122,18 +122,22 @@ public class QolBuffetPlateProposals : GameSystemBase, IModSystem
 			{
 				bool needsPlate = false;
 				bool holding = false;
+				bool vanillaPiecemeal = false;
 				foreach (CWaitingForItem o in orders)
 				{
 					if (o.MemberIndex != m || o.Satisfied)
 					{
 						continue;
 					}
+					vanillaPiecemeal |= BuffetEcs.IsVanillaPiecemeal(o.ItemID);
 					PlatePhase phase = BuffetEcs.Phase(EntityManager, o);
 					needsPlate |= phase == PlatePhase.NeedsPlate;
 					holding |= phase == PlatePhase.Holding;
 				}
 				int member = m;
-				if (needsPlate && !holding)
+				// A plate proposal would also be taken by vanilla piecemeal acceptance for a piecemeal order whose next piece is a
+				// plate (it does not look at K-U5): no plate trips for such a member until that order is done.
+				if (needsPlate && !holding && !vanillaPiecemeal)
 				{
 					foreach ((Entity stack, int stackRoom, int _) in _usable)
 					{
@@ -364,6 +368,12 @@ public class QolBuffetPieceAccept : TransferAcceptSystem, IModSystem
 				}
 				if (Has<CProvidesBuffet>(p.Source))
 				{
+					if (BuffetEcs.IsWholeSplittable(EntityManager, p.Item))
+					{
+						// Vanilla TakeFromHolder offers the whole dish of a Buffet Counter too (a whole pizza has the components of
+						// its slice): never a piece of one order, as vanilla AcceptIntoOrderSatisfaction (portions come as split proposals).
+						continue;
+					}
 					w.Buffets.Add((e, p));
 					long src = p.Source.Index;
 					if (!units.ContainsKey(src))

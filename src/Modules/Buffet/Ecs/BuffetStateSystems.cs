@@ -146,106 +146,19 @@ public class QolBuffetCleanup : GameSystemBase, IModSystem
 }
 
 /// <summary>
-/// R6 (host): vanilla buffets give the tables around them <c>SeatWithoutClear</c>, so new customers sit at dirty tables and the
-/// dirty plates of a buffet day pile up. With F1 "clear tables before seating" the flag is computed again right after vanilla
-/// ApplyTableModifiers from every active table modifier except the buffets' (decorations add theirs afterwards, untouched). Nothing is
-/// written to the buffet entities (the modifier is recomputed every frame, so module off = vanilla at once).
-/// </summary>
-[UpdateInGroup(typeof(ApplyEffectsGroup))]
-[UpdateAfter(typeof(ApplyTableModifiers))]
-[UpdateBefore(typeof(ApplyDecorationModifiers))]
-public class QolBuffetClearTable : GameSystemBase, IModSystem
-{
-	private EntityQuery _tables;
-
-	/// <summary>Table sets whose SeatWithoutClear this system cleared since the game started (self-test).</summary>
-	public static int Cleared { get; private set; }
-
-	protected override void Initialise()
-	{
-		base.Initialise();
-		_tables = GetEntityQuery(typeof(CTableSet), typeof(CTableSetModifier), typeof(CTableSetParts));
-	}
-
-	protected override void OnUpdate()
-	{
-		if (!QolGate.Buffet || !BuffetSettings.RequireClearTableOn || _tables.IsEmpty)
-		{
-			return;
-		}
-		using NativeArray<Entity> tables = _tables.ToEntityArray(Allocator.Temp);
-		foreach (Entity table in tables)
-		{
-			CTableSetModifier modifier = GetComponent<CTableSetModifier>(table);
-			if (!modifier.OrderingModifiers.SeatWithoutClear)
-			{
-				continue;
-			}
-			bool fromBuffet;
-			bool keep = SeatWithoutClearWithoutBuffets(table, out fromBuffet);
-			if (keep || !fromBuffet)
-			{
-				continue;
-			}
-			modifier.OrderingModifiers.SeatWithoutClear = false;
-			SetComponent(table, modifier);
-			Cleared++;
-		}
-	}
-
-	/// <summary>The flag from the table modifiers of everything affecting the set except buffet counters (same walk as vanilla).</summary>
-	private bool SeatWithoutClearWithoutBuffets(Entity table, out bool fromBuffet)
-	{
-		fromBuffet = false;
-		bool flag = false;
-		HashSet<Entity> affecting = new HashSet<Entity>();
-		DynamicBuffer<CTableSetParts> parts = GetBuffer<CTableSetParts>(table);
-		Entity first = parts.Length > 0 ? parts[0].Entity : Entity.Null;
-		for (int i = 0; i < parts.Length; i++)
-		{
-			Entity part = parts[i].Entity;
-			if (part == Entity.Null || !EntityManager.Exists(part) || !Has<CAffectedBy.Marker>(part) || !HasBuffer<CAffectedBy>(part))
-			{
-				continue;
-			}
-			DynamicBuffer<CAffectedBy> by = GetBuffer<CAffectedBy>(part);
-			for (int j = 0; j < by.Length; j++)
-			{
-				affecting.Add(by[j].Entity);
-			}
-		}
-		foreach (Entity e in affecting)
-		{
-			if (e == Entity.Null || !EntityManager.Exists(e) || (e != first && Has<CEffectRangeTableSet>(e)))
-			{
-				continue;
-			}
-			bool active = Require(e, out CAppliesEffect applies) && applies.IsActive;
-			if (!active || !Has<CTableModifier>(e))
-			{
-				continue;
-			}
-			bool seat = GetComponent<CTableModifier>(e).OrderingModifiers.SeatWithoutClear;
-			if (Has<CProvidesBuffet>(e))
-			{
-				fromBuffet |= seat;
-				continue;
-			}
-			flag |= seat;
-		}
-		return flag;
-	}
-}
-
-/// <summary>
 /// <c>buffet.platterMax</c> (host): every Buffet Platter holds the F1 number of portions (3–8); module off = vanilla 3. Before a save
-/// the vanilla 3 is written back, so the number never outlives QoL in a save file; the next frame applies the setting again.
+/// the vanilla 3 is written back and a platter holding more than 3 portions is saved with 3 (a save without QoL never meets an
+/// overfull platter); the portions above 3 are given back right after the save, so nothing is lost in the running game. Module or
+/// setting lowered mid-day: portions already on a platter stay (it only takes new ones once below the new size).
 /// </summary>
 public class QolBuffetPlatterCapacity : GameSystemBase, IModSystem
 {
 	private EntityQuery _platters;
 
 	private float _next;
+
+	/// <summary>Portions held back from the save per platter, given back on the next update.</summary>
+	private readonly Dictionary<Entity, int> _heldBack = new Dictionary<Entity, int>();
 
 	protected override void Initialise()
 	{
@@ -255,6 +168,10 @@ public class QolBuffetPlatterCapacity : GameSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
+		if (_heldBack.Count > 0)
+		{
+			GiveBack();
+		}
 		bool open = QolGate.Buffet;
 		if (_platters.IsEmpty || UnityEngine.Time.realtimeSinceStartup < _next)
 		{
@@ -287,10 +204,64 @@ public class QolBuffetPlatterCapacity : GameSystemBase, IModSystem
 		return changed;
 	}
 
+	/// <summary>Vanilla size and at most vanilla portions on every platter (the excess is remembered); returns the portions held back.</summary>
+	internal int ClampForSave()
+	{
+		int held = 0;
+		int max = BuffetRules.VanillaPlatterMax;
+		Apply(max);
+		using NativeArray<Entity> entities = _platters.ToEntityArray(Allocator.Temp);
+		foreach (Entity e in entities)
+		{
+			if (GetComponent<CAppliance>(e).ID != BuffetRules.BuffetPlatter)
+			{
+				continue;
+			}
+			CItemProvider provider = GetComponent<CItemProvider>(e);
+			if (provider.Available <= max)
+			{
+				continue;
+			}
+			int saved = BuffetRules.SavedPortions(provider.Available);
+			int extra = provider.Available - saved;
+			_heldBack[e] = (_heldBack.TryGetValue(e, out int before) ? before : 0) + extra;
+			provider.Available = saved;
+			SetComponent(e, provider);
+			held += extra;
+		}
+		return held;
+	}
+
+	/// <summary>Gives the held-back portions back (platter size from F1 first, so they fit again); returns how many.</summary>
+	internal int GiveBack()
+	{
+		int given = 0;
+		Apply(BuffetRules.PlatterMaximum(QolGate.Buffet, BuffetSettings.PlatterMaxNow));
+		foreach (KeyValuePair<Entity, int> kv in _heldBack)
+		{
+			Entity e = kv.Key;
+			if (!EntityManager.Exists(e) || !Has<CItemProvider>(e))
+			{
+				continue;
+			}
+			CItemProvider provider = GetComponent<CItemProvider>(e);
+			int back = BuffetRules.PortionsGivenBack(provider.Available, kv.Value);
+			if (back <= 0)
+			{
+				continue;
+			}
+			provider.Available += back;
+			SetComponent(e, provider);
+			given += back;
+		}
+		_heldBack.Clear();
+		return given;
+	}
+
 	public override void BeforeSaving(SaveSystemType system_type)
 	{
 		base.BeforeSaving(system_type);
-		Apply(BuffetRules.VanillaPlatterMax);
+		ClampForSave();
 		_next = 0f;
 	}
 }

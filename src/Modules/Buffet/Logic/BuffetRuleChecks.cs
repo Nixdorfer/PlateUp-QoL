@@ -160,6 +160,8 @@ public static class BuffetRuleChecks
 	private static void Misc(Action<string, bool, string> check)
 	{
 		check("platter.range", BuffetRules.PlatterMaximum(true, 5) == 5 && BuffetRules.PlatterMaximum(true, 1) == 3 && BuffetRules.PlatterMaximum(true, 40) == 8 && BuffetRules.PlatterMaximum(false, 8) == BuffetRules.VanillaPlatterMax, "");
+		check("platter.save-clamp", BuffetRules.SavedPortions(7) == 3 && BuffetRules.SavedPortions(2) == 2 && BuffetRules.SavedPortions(-1) == 0, "an overfull platter is saved with the vanilla 3");
+		check("platter.give-back", BuffetRules.PortionsGivenBack(3, 4) == 4 && BuffetRules.PortionsGivenBack(0, 4) == 0 && BuffetRules.PortionsGivenBack(2, -1) == 0, "held-back portions come back unless the platter was emptied");
 		check("key.member", BuffetRules.MemberKey(7, 2) == 114 && BuffetRules.MemberKey(7, 99) == 127 && BuffetRules.MemberKey(0, -1) == 0, "");
 		string s = BuffetRules.EncodePlates(new[] { 30, 4, 30, 0, -7 });
 		check("codec.encode", s == "BP1|-7,4,30", s);

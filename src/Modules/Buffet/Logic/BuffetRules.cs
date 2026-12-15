@@ -475,6 +475,15 @@ public static class BuffetRules
 		return Math.Max(3, Math.Min(8, setting));
 	}
 
+	/// <summary>Portions a platter holds in a save: at most the vanilla 3 (the rest is held back and given back after the save).</summary>
+	public static int SavedPortions(int available) => Math.Max(0, Math.Min(VanillaPlatterMax, available));
+
+	/// <summary>
+	/// Portions given back after a save: all held-back ones while the platter still holds its food (<paramref name="available"/> &gt; 0);
+	/// an emptied platter may hold another food by then, so nothing.
+	/// </summary>
+	public static int PortionsGivenBack(int available, int heldBack) => available > 0 ? Math.Max(0, heldBack) : 0;
+
 	/// <summary>The member key of the planner.</summary>
 	public static long MemberKey(int groupIndex, int memberIndex) => (long)groupIndex * 16L + Math.Max(0, Math.Min(15, memberIndex));
 

@@ -18,10 +18,6 @@ public static partial class QolText
 		Def("set." + "buffet.platterMax", "Portions on a Buffet Platter", "自助拼盘容量", "Portionen auf der Büfettplatte");
 		Def("set." + "buffet.platterMax.info", "How many portions of one food a Buffet Platter holds (the game: 3).",
 			"一个自助拼盘最多放几份同种食物（原版 3）。", "Wie viele Portionen eines Essens eine Büfettplatte fasst (Spiel: 3).");
-		Def("set." + "buffet.requireClearTable", "Clear tables before seating", "清理桌子后才入座", "Tische vor dem Platznehmen abräumen");
-		Def("set." + "buffet.requireClearTable.info", "The game lets new customers sit at a dirty table next to a buffet, so dirty plates pile up. On = such a table must be cleared first, like any other table.",
-			"原版允许新顾客坐到自助台旁的脏桌子上，脏盘子会越堆越多。开 = 这种桌子也要先清理，和普通桌子一样。",
-			"Das Spiel lässt neue Gäste an einem schmutzigen Tisch neben einem Büfett Platz nehmen, sodass sich Teller stapeln. An = so ein Tisch muss erst abgeräumt werden.");
 		Def("set." + "buffet.alwaysInShop", "Buffet in the shop", "商店常驻自助台", "Büfett im Laden");
 		Def("set." + "buffet.alwaysInShop.info", "The Buffet Counter can be offered by the shop without the Christmas buffet card. The heated counter and the platter stay upgrades.",
 			"不拿圣诞自助餐卡也能在商店里买到自助台。保温台和拼盘仍然只能升级得到。",

@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 957;
+	public const int HantSourceCount = 955;
 
-	public const string HantSourceHash = "97608fb59cfbec819f6ffa03da796bec857adf863e43436dd0e32b364c189bf7";
+	public const string HantSourceHash = "bffb37cbffe64e3a16ffc2dcfcdbc554dba84f3a5e6f50fec42dff83c56972b0";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(792, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(790, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -182,7 +182,6 @@ public static partial class QolText
 		["原本家具：关"] = "原本家具：關",
 		["原本家具：开"] = "原本家具：開",
 		["原样"] = "原樣",
-		["原版允许新顾客坐到自助台旁的脏桌子上，脏盘子会越堆越多。开 = 这种桌子也要先清理，和普通桌子一样。"] = "原版允許新顧客坐到自助臺旁的髒桌子上，髒盤子會越堆越多。開 = 這種桌子也要先清理，和普通桌子一樣。",
 		["原版无反应时，抓取会交换\n手上与目标的物品。"] = "原版無反應時，抓取會交換\n手上與目標的物品。",
 		["原版：第 1–3 天失败可重来；软核：每天都可重来。\n长线运营：没服务好的顾客只会离开，不结束、不重来。"] = "原版：第 1–3 天失敗可重來；軟核：每天都可重來。\n長線運營：沒服務好的顧客只會離開，不結束、不重來。",
 		["厨师能触及多远。\n1 = 厨师身边 8 格。"] = "廚師能觸及多遠。\n1 = 廚師身邊 8 格。",
@@ -543,7 +542,6 @@ public static partial class QolText
 		["洗碗柜清洗速度"] = "洗碗櫃清洗速度",
 		["浏览方式"] = "瀏覽方式",
 		["清凉卡"] = "清涼卡",
-		["清理桌子后才入座"] = "清理桌子後才入座",
 		["清空开局配置"] = "清空開局配置",
 		["清除筛选"] = "清除篩選",
 		["游戏中居中方式"] = "遊戲中居中方式",

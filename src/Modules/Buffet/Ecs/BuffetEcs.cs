@@ -19,11 +19,14 @@ public static class BuffetEcs
 
 	private static readonly Dictionary<int, bool> SplittableCache = new Dictionary<int, bool>();
 
+	private static readonly Dictionary<int, bool> PiecemealCache = new Dictionary<int, bool>();
+
 	/// <summary>Game data was rebuilt: drop the caches.</summary>
 	public static void ResetCaches()
 	{
 		MandatoryCache.Clear();
 		SplittableCache.Clear();
+		PiecemealCache.Clear();
 	}
 
 	public static int[] Arr(ItemList list)
@@ -58,10 +61,45 @@ public static class BuffetEcs
 		}
 	}
 
+	/// <summary>
+	/// The order's plate phase. Dishes the game itself serves piece by piece (<c>Item.CanBeOrderedPiecemeal</c>, e.g. breakfast:
+	/// vanilla AcceptIntoPiecemealSatisfaction hands out their plate first) stay vanilla: always <see cref="PlatePhase.NotPlated"/>,
+	/// so a chef-served piecemeal plate is never read as a buffet plate (no hand plate, no extra dirty plate, no plate trip).
+	/// </summary>
 	public static PlatePhase Phase(EntityManager em, CWaitingForItem order)
 	{
+		if (IsVanillaPiecemeal(order.ItemID))
+		{
+			return PlatePhase.NotPlated;
+		}
 		OrderLists(em, order.Item, out int[] original, out int[] current, out _);
 		return BuffetRules.PhaseOf(original, current, order.Satisfied);
+	}
+
+	/// <summary>The game serves this dish piece by piece itself (<c>Item.CanBeOrderedPiecemeal</c>), cached per id.</summary>
+	public static bool IsVanillaPiecemeal(int itemId)
+	{
+		if (PiecemealCache.TryGetValue(itemId, out bool v))
+		{
+			return v;
+		}
+		v = false;
+		try
+		{
+			v = GameData.Main != null && GameData.Main.TryGet<Item>(itemId, out Item item, warn_if_fail: false) && item.CanBeOrderedPiecemeal;
+		}
+		catch (Exception)
+		{
+			v = false;
+		}
+		PiecemealCache[itemId] = v;
+		return v;
+	}
+
+	/// <summary>The proposal moves a whole dish that is served in portions (vanilla AcceptIntoOrderSatisfaction never accepts it).</summary>
+	public static bool IsWholeSplittable(EntityManager em, Entity item)
+	{
+		return item != Entity.Null && em.Exists(item) && em.HasComponent<CSplittableItem>(item);
 	}
 
 	/// <summary>Mandatory components of the ordered item group (its sets with Min &gt; 0), cached per id.</summary>

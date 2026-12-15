@@ -31,9 +31,10 @@ namespace PlateUpQoL.Buffet.SelfTest;
 /// <item>platter.* / shop.*: platter size from F1, vanilla 3 before saving and with the gate off; the counter in the shop pool;</item>
 /// <item>day 1: one seated customer's order is rewritten to Turkey - Plated + Cranberry Sauce; no food = no plate trip (K-U5); with
 /// slices and sauce on the platters the plate is fetched first, the food taken away = back with the plate and no second plate (K-U6),
-/// food back = slice, then sauce, then the order is complete with the plate restored (K-U2); buffet.plates / the drawn plate (R7,
-/// offscreen shot); R6 table modifier (SKIP when no table is affected by the counter); gate off gives a held plate back to its order;
-/// a leaving group leaves its held plate on the table (R5).</item>
+/// food back = slice, then sauce, then the order is complete with the plate restored and one dirty plate on the table (K-U2);
+/// buffet.plates / the drawn plate (R7, offscreen shot); big.*: two more plated orders of that member served from whole dishes on the
+/// Buffet Counter (a turkey by explicit split, a pizza by copy split: one portion each, the whole dish stays, one dirty plate each);
+/// gate off gives a held plate back to its order; a leaving group leaves its held plate on the table (R5).</item>
 /// </list>
 /// Writes PASS / FAIL / SKIP / INFO lines and "SELFTEST DONE" to result.txt. Settings and the gate are restored.
 /// </summary>
@@ -93,6 +94,17 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 
 	private static readonly int[] FullOrder = { BuffetRuleChecks.TurkeySlice, BuffetRules.Plate, BuffetRuleChecks.Cranberry };
 
+	/// <summary>A plated cheese pizza order (Pizza - Plated sets: crust + tomato sauce, plate, cheese).</summary>
+	private static readonly int[] PizzaOrder = { BuffetRuleChecks.PizzaCrust, BuffetRuleChecks.TomatoSauce, BuffetRules.Plate, BuffetRuleChecks.CheeseWrapped };
+
+	/// <summary>The components of a whole cooked cheese pizza (its copy-split slice carries the same).</summary>
+	private static readonly int[] PizzaWhole = { BuffetRuleChecks.PizzaCrust, BuffetRuleChecks.TomatoSauce, BuffetRuleChecks.CheeseWrapped };
+
+	/// <summary>Two more plated orders of the same member (Buffet Counter walks); pizza while no pizza is out = never fetched early.</summary>
+	private int _turkeyOrder = -1;
+
+	private int _pizzaOrder = -1;
+
 	private struct Saved
 	{
 		public bool Gate;
@@ -100,8 +112,6 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		public bool SelfCleaning;
 
 		public int PlatterMax;
-
-		public bool ClearTable;
 
 		public bool Shop;
 	}
@@ -215,7 +225,6 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 			Gate = QolGate.Buffet,
 			SelfCleaning = BuffetSettings.SelfCleaningStacks?.Value ?? true,
 			PlatterMax = BuffetSettings.PlatterMax?.Value ?? BuffetSettings.PlatterMaxDefault,
-			ClearTable = BuffetSettings.RequireClearTable?.Value ?? true,
 			Shop = BuffetSettings.AlwaysInShop?.Value ?? false
 		};
 		IEnumerator body = Run();
@@ -239,7 +248,7 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		}
 		Restore();
 		yield return Frames(3);
-		Check("cleanup.settings-restored", QolGate.Buffet == _saved.Gate && BuffetSettings.PlatterMaxNow == _saved.PlatterMax && BuffetSettings.AlwaysInShopOn == _saved.Shop && BuffetSettings.RequireClearTableOn == _saved.ClearTable
+		Check("cleanup.settings-restored", QolGate.Buffet == _saved.Gate && BuffetSettings.PlatterMaxNow == _saved.PlatterMax && BuffetSettings.AlwaysInShopOn == _saved.Shop
 			&& BuffetShop.Applied == (_saved.Gate && _saved.Shop), "gate " + QolGate.Buffet + " platter " + BuffetSettings.PlatterMaxNow + " shop " + BuffetSettings.AlwaysInShopOn + " applied " + BuffetShop.Applied);
 		Write("SELFTEST DONE pass=" + _passed + " fail=" + _failed);
 		_finished = true;
@@ -255,7 +264,6 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		QolGate.Buffet = _saved.Gate;
 		BuffetSettings.SelfCleaningStacks?.Set(_saved.SelfCleaning);
 		BuffetSettings.PlatterMax?.Set(_saved.PlatterMax);
-		BuffetSettings.RequireClearTable?.Set(_saved.ClearTable);
 		BuffetSettings.AlwaysInShop?.Set(_saved.Shop);
 	}
 
@@ -264,7 +272,6 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		QolGate.Buffet = true;
 		BuffetSettings.SelfCleaningStacks?.Set(true);
 		BuffetSettings.PlatterMax?.Set(BuffetSettings.PlatterMaxDefault);
-		BuffetSettings.RequireClearTable?.Set(true);
 		BuffetSettings.AlwaysInShop?.Set(false);
 	}
 
@@ -329,17 +336,16 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		yield return PlatterChecks();
 		yield return ShopChecks();
 		yield return StartDay();
-		yield return TableModifierChecks();
 		yield return CustomerWalk();
 		yield return Cleanup();
 	}
 
 	private void SetupChecks()
 	{
-		Type[] systems = { typeof(QolBuffetPlacePrune), typeof(QolBuffetPlateProposals), typeof(QolBuffetPieceAccept), typeof(QolBuffetPlateDrop), typeof(QolBuffetCleanup), typeof(QolBuffetClearTable), typeof(QolBuffetPlatterCapacity), typeof(QolBuffetShopPool), typeof(QolBuffetPlatesBroadcast) };
+		Type[] systems = { typeof(QolBuffetPlacePrune), typeof(QolBuffetPlateProposals), typeof(QolBuffetPieceAccept), typeof(QolBuffetPlateDrop), typeof(QolBuffetCleanup), typeof(QolBuffetPlatterCapacity), typeof(QolBuffetShopPool), typeof(QolBuffetPlatesBroadcast) };
 		List<string> missing = systems.Where(t => _world.GetExistingSystem(t) == null).Select(t => t.Name).ToList();
 		Check("setup.systems", missing.Count == 0, missing.Count == 0 ? systems.Length + " systems" : "missing: " + string.Join(", ", missing));
-		Check("setup.settings-registered", BuffetSettings.SelfCleaningStacks != null && BuffetSettings.PlatterMax != null && BuffetSettings.RequireClearTable != null && BuffetSettings.AlwaysInShop != null, "");
+		Check("setup.settings-registered", BuffetSettings.SelfCleaningStacks != null && BuffetSettings.PlatterMax != null && BuffetSettings.AlwaysInShop != null, "");
 		Check("setup.texts", QolText.T("page.buffet/plates") != "page.buffet/plates" && QolText.T("set.buffet.platterMax") != "set.buffet.platterMax" && QolText.T("buffet.refuse.plate") != "buffet.refuse.plate", QolText.T("page.buffet/plates"));
 		Check("setup.gate", QolGate.IsOpen(ModuleIds.Buffet) == QolGate.Buffet, "open " + QolGate.Buffet);
 	}
@@ -413,10 +419,13 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		BuffetSettings.PlatterMax?.Set(6);
 		yield return new WaitForSecondsRealtime(0.8f);
 		Check("platter.setting-applied", Maximum(_platterSlice) == 6 && Maximum(_platterSauce) == 6, "max " + Maximum(_platterSlice));
+		SetProvider(_platterSlice, BuffetRuleChecks.TurkeySlice, new ItemList(), 5);
 		capacity?.BeforeSaving(SaveSystemType.FullWorld);
 		Check("platter.vanilla-before-saving", Maximum(_platterSlice) == BuffetRules.VanillaPlatterMax, "max " + Maximum(_platterSlice));
+		Check("platter.saved-not-overfull", Available(_platterSlice) == BuffetRules.VanillaPlatterMax, "5 portions saved as " + Available(_platterSlice));
 		yield return new WaitForSecondsRealtime(0.8f);
-		Check("platter.reapplied-after-save", Maximum(_platterSlice) == 6, "max " + Maximum(_platterSlice));
+		Check("platter.reapplied-after-save", Maximum(_platterSlice) == 6 && Available(_platterSlice) == 5, "max " + Maximum(_platterSlice) + " portions " + Available(_platterSlice) + " (5 given back)");
+		SetProvider(_platterSlice, BuffetRuleChecks.TurkeySlice, new ItemList(), 0);
 		QolGate.Buffet = false;
 		yield return new WaitForSecondsRealtime(0.8f);
 		Check("platter.gate-off-vanilla", Maximum(_platterSlice) == BuffetRules.VanillaPlatterMax, "max " + Maximum(_platterSlice));
@@ -458,32 +467,6 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		yield return new WaitForSecondsRealtime(2f);
 		ClosePopups();
 		Check("setup.day-started", Count(typeof(SIsDayTime)) > 0, "day " + day + " -> " + Day());
-	}
-
-	/// <summary>R6: a table whose SeatWithoutClear comes from the counter is cleared with F1 on and vanilla with it off.</summary>
-	private IEnumerator TableModifierChecks()
-	{
-		int before = QolBuffetClearTable.Cleared;
-		yield return new WaitForSecondsRealtime(1.5f);
-		if (QolBuffetClearTable.Cleared == before)
-		{
-			Skip("r6.cleared", "no table set is affected by the buffet counter in this layout");
-			Skip("r6.vanilla-when-off", "same");
-			yield break;
-		}
-		Check("r6.cleared", !AnySeatWithoutClear(), "cleared " + (QolBuffetClearTable.Cleared - before) + " times");
-		BuffetSettings.RequireClearTable?.Set(false);
-		yield return Frames(4);
-		Check("r6.vanilla-when-off", AnySeatWithoutClear(), "");
-		BuffetSettings.RequireClearTable?.Set(true);
-		yield return Frames(4);
-	}
-
-	private bool AnySeatWithoutClear()
-	{
-		using EntityQuery q = _em.CreateEntityQuery(typeof(CTableSet), typeof(CTableSetModifier));
-		using NativeArray<CTableSetModifier> all = q.ToComponentDataArray<CTableSetModifier>(Allocator.Temp);
-		return all.Any(m => m.OrderingModifiers.SeatWithoutClear);
 	}
 
 	private IEnumerator CustomerWalk()
@@ -530,6 +513,7 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 
 		// K-U2: food back = slice (main) first, then the sauce, then complete.
 		int completed0 = QolBuffetPieceAccept.Completed;
+		int dirt0 = DirtyPlates();
 		Fill(true);
 		yield return WaitFor(() => !Items().Contains(BuffetRuleChecks.TurkeySlice) || Satisfied(), 45f);
 		Check("ku2.main-first", QolBuffetPieceAccept.PiecesTaken == pieces0 + 1 && !Items().Contains(BuffetRuleChecks.TurkeySlice) && Items().Contains(BuffetRuleChecks.Cranberry) && QolBuffetPieceAccept.PlatesTaken == plates0 + 1,
@@ -537,7 +521,10 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		yield return WaitFor(Satisfied, 45f);
 		Check("ku2.completed", Satisfied(), "satisfied " + Satisfied() + " completed by the override " + (QolBuffetPieceAccept.Completed - completed0) + " pieces " + (QolBuffetPieceAccept.PiecesTaken - pieces0));
 		Check("ku2.order-restored", Satisfied() && BuffetRules.IsSubMultiset(FullOrder, Items().ToList()) && QolBuffetPieceAccept.PlatesTaken == plates0 + 1, "items " + Items() + " one plate in all");
+		Check("ku2.dirty-plate", QolBuffetPieceAccept.Completed == completed0 + 1 && DirtyPlates() == dirt0 + 1, "completed by the override +" + (QolBuffetPieceAccept.Completed - completed0) + " dirty plates " + dirt0 + " -> " + DirtyPlates());
 		Fill(false);
+
+		yield return CounterWalks();
 
 		// Gate off: a held plate goes back to its order (and onto the table, dirty).
 		MakeHolding();
@@ -614,6 +601,194 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		{
 			_em.RemoveComponent<COriginalOrderBeforePiecemeal>(o.Item);
 		}
+		// Both start as pizza: nothing on the counter yet, so neither is fetched (K-U5) and the group keeps waiting after the first.
+		_turkeyOrder = AppendOrder(BuffetRuleChecks.PizzaPlated, PizzaOrder, o.MemberIndex, o.Reward, o.SourceMenuItem);
+		_pizzaOrder = AppendOrder(BuffetRuleChecks.PizzaPlated, PizzaOrder, o.MemberIndex, o.Reward, o.SourceMenuItem);
+		Info("added 2 plated orders for member " + o.MemberIndex + " at " + _turkeyOrder + " / " + _pizzaOrder);
+	}
+
+	/// <summary>Appends an order for <paramref name="member"/> as vanilla AssignMenuRequests.OrderItem does; returns its index.</summary>
+	private int AppendOrder(int itemId, int[] items, int member, int reward, int sourceMenuItem)
+	{
+		EntityContext ctx = new EntityContext(_em);
+		Entity item = ctx.CreateItemGroup(itemId, new ItemList(new List<int>(items)));
+		CItem made = _em.GetComponentData<CItem>(item);
+		made.ID = itemId;
+		made.IsGroup = true;
+		made.Items = new ItemList(new List<int>(items));
+		_em.SetComponentData(item, made);
+		ctx.Set(item, new CRequestItemOf { Group = _group });
+		DynamicBuffer<CWaitingForItem> orders = _em.GetBuffer<CWaitingForItem>(_group);
+		orders.Add(new CWaitingForItem
+		{
+			ItemID = itemId,
+			Item = item,
+			Reward = reward,
+			MemberIndex = member,
+			IsSide = false,
+			DirtItem = BuffetRules.PlateDirty,
+			SourceMenuItem = sourceMenuItem,
+			Satisfied = false
+		});
+		return orders.Length - 1;
+	}
+
+	/// <summary>Order <paramref name="index"/> becomes <paramref name="itemId"/> with <paramref name="items"/>, nothing taken yet.</summary>
+	private void SetOrder(int index, int itemId, int[] items)
+	{
+		if (!_em.Exists(_group) || index < 0)
+		{
+			return;
+		}
+		DynamicBuffer<CWaitingForItem> orders = _em.GetBuffer<CWaitingForItem>(_group);
+		CWaitingForItem o = orders[index];
+		o.ItemID = itemId;
+		o.Satisfied = false;
+		orders[index] = o;
+		CItem item = _em.GetComponentData<CItem>(o.Item);
+		item.ID = itemId;
+		item.IsGroup = true;
+		item.Items = new ItemList(new List<int>(items));
+		_em.SetComponentData(o.Item, item);
+		if (_em.HasComponent<COriginalOrderBeforePiecemeal>(o.Item))
+		{
+			_em.RemoveComponent<COriginalOrderBeforePiecemeal>(o.Item);
+		}
+	}
+
+	private void MarkSatisfied(int index)
+	{
+		if (!_em.Exists(_group) || index < 0)
+		{
+			return;
+		}
+		DynamicBuffer<CWaitingForItem> orders = _em.GetBuffer<CWaitingForItem>(_group);
+		CWaitingForItem o = orders[index];
+		o.Satisfied = true;
+		orders[index] = o;
+	}
+
+	private void ResetPatience()
+	{
+		if (_em.Exists(_group) && _em.HasComponent<CPatience>(_group))
+		{
+			CPatience patience = _em.GetComponentData<CPatience>(_group);
+			patience.ResetTime();
+			_em.SetComponentData(_group, patience);
+		}
+	}
+
+	/// <summary>Dirty plates waiting on the table set (vanilla AddDirtItems / QoL plate drop; SpawnTableDirt empties it after eating).</summary>
+	private int DirtyPlates()
+	{
+		if (_table == Entity.Null || !_em.Exists(_table) || !_em.HasComponent<CDirtItem>(_table))
+		{
+			return -1;
+		}
+		DynamicBuffer<CDirtItem> dirt = _em.GetBuffer<CDirtItem>(_table);
+		int n = 0;
+		for (int i = 0; i < dirt.Length; i++)
+		{
+			if (dirt[i].ID == BuffetRules.PlateDirty)
+			{
+				n++;
+			}
+		}
+		return n;
+	}
+
+	private Entity CounterHeld()
+	{
+		Entity held = Ok(_counter) && _em.HasComponent<CItemHolder>(_counter) ? _em.GetComponentData<CItemHolder>(_counter).HeldItem : Entity.Null;
+		return held != Entity.Null && _em.Exists(held) ? held : Entity.Null;
+	}
+
+	private int CounterItemId()
+	{
+		Entity held = CounterHeld();
+		return held != Entity.Null && _em.HasComponent<CItem>(held) ? _em.GetComponentData<CItem>(held).ID : 0;
+	}
+
+	private int CounterPortions()
+	{
+		Entity held = CounterHeld();
+		return held != Entity.Null && _em.HasComponent<CSplittableItem>(held) ? _em.GetComponentData<CSplittableItem>(held).RemainingCount : -1;
+	}
+
+	/// <summary>A whole dish onto the Buffet Counter (as a player would put it down; R2 lets whole dishes on).</summary>
+	private void PutOnCounter(int itemId, int[] components)
+	{
+		ClearCounter();
+		if (!Ok(_counter))
+		{
+			return;
+		}
+		EntityContext ctx = new EntityContext(_em);
+		Entity item = components == null ? ctx.CreateItem(itemId) : ctx.CreateItemGroup(itemId, new ItemList(new List<int>(components)));
+		ctx.UpdateHolder(item, _counter);
+	}
+
+	private void ClearCounter()
+	{
+		Entity held = CounterHeld();
+		if (held == Entity.Null)
+		{
+			return;
+		}
+		new EntityContext(_em).UpdateHolder(held, Entity.Null);
+		_em.DestroyEntity(held);
+	}
+
+	/// <summary>
+	/// Design self-test ①: whole dishes on the Buffet Counter served one portion per order. A whole turkey (vanilla explicit split)
+	/// and then a whole pizza (split by copying: the QoL copy-split proposal; the vanilla whole-pizza proposal must never fill one
+	/// order) — each order fetches its plate, takes one portion, completes and leaves one dirty plate.
+	/// </summary>
+	private IEnumerator CounterWalks()
+	{
+		int mainOrder = _order;
+		if (_turkeyOrder < 0 || _pizzaOrder < 0 || !_em.Exists(_group))
+		{
+			Check("big.turkey-portion", ok: false, "no extra orders");
+			Check("big.pizza-portion", ok: false, "no extra orders");
+			Check("big.pizza-copy-split", ok: false, "no extra orders");
+			yield break;
+		}
+
+		// Turkey: one slice from the counter, sauce from the platter.
+		_order = _turkeyOrder;
+		SetOrder(_order, BuffetRuleChecks.TurkeyPlated, FullOrder);
+		SetProvider(_platterSlice, BuffetRuleChecks.TurkeySlice, new ItemList(), 0);
+		SetProvider(_platterSauce, BuffetRuleChecks.Cranberry, new ItemList(new List<int> { 163163953, -849164789 }), 3);
+		PutOnCounter(BuffetRuleChecks.TurkeyCooked, null);
+		ResetPatience();
+		yield return Frames(2);
+		int portions0 = CounterPortions();
+		int dirt0 = DirtyPlates();
+		int plates0 = QolBuffetPieceAccept.PlatesTaken;
+		yield return WaitFor(Satisfied, 90f);
+		Check("big.turkey-portion", Satisfied() && CounterItemId() == BuffetRuleChecks.TurkeyCooked && CounterPortions() == portions0 - 1 && QolBuffetPieceAccept.PlatesTaken == plates0 + 1 && DirtyPlates() == dirt0 + 1,
+			"satisfied " + Satisfied() + " counter " + Name(CounterItemId()) + " portions " + portions0 + " -> " + CounterPortions() + " plates +" + (QolBuffetPieceAccept.PlatesTaken - plates0) + " dirty " + dirt0 + " -> " + DirtyPlates() + " items " + Items());
+		MarkSatisfied(_order);
+
+		// Pizza: one copy-split slice, the whole pizza stays on the counter.
+		SetProvider(_platterSauce, BuffetRuleChecks.Cranberry, new ItemList(), 0);
+		_order = _pizzaOrder;
+		SetOrder(_order, BuffetRuleChecks.PizzaPlated, PizzaOrder);
+		PutOnCounter(BuffetRuleChecks.PizzaCooked, PizzaWhole);
+		ResetPatience();
+		yield return Frames(2);
+		portions0 = CounterPortions();
+		dirt0 = DirtyPlates();
+		int copy0 = QolBuffetPlateProposals.CopyProposals;
+		yield return WaitFor(Satisfied, 90f);
+		Check("big.pizza-portion", Satisfied() && CounterItemId() == BuffetRuleChecks.PizzaCooked && CounterPortions() == portions0 - 1 && DirtyPlates() == dirt0 + 1,
+			"satisfied " + Satisfied() + " counter " + Name(CounterItemId()) + " portions " + portions0 + " -> " + CounterPortions() + " dirty " + dirt0 + " -> " + DirtyPlates() + " items " + Items());
+		Check("big.pizza-copy-split", QolBuffetPlateProposals.CopyProposals > copy0, (QolBuffetPlateProposals.CopyProposals - copy0) + " copy-split proposals");
+		MarkSatisfied(_order);
+		ClearCounter();
+		_order = mainOrder;
+		yield return Frames(2);
 	}
 
 	/// <summary>The order as if the plate and the slice were taken (sauce still to fetch).</summary>
@@ -722,6 +897,12 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		{
 			yield break;
 		}
+		if (_em.Exists(_group))
+		{
+			MarkSatisfied(_turkeyOrder);
+			MarkSatisfied(_pizzaOrder);
+		}
+		ClearCounter();
 		int removed = 0;
 		foreach (Entity e in _spawned)
 		{
