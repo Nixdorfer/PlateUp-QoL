@@ -242,8 +242,16 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 	}
 
 	/// <summary>
+	/// The rules a restored / re-enabled track is checked with: the hard conflicts only (an appliance, a wall, the front door,
+	/// the entrance / street, outside the lot or outdoors). Reachability is the editor's rule at apply time; the restaurant may
+	/// change afterwards (a parcel unpacked at day start, appliances moved at night) and a belt that was paid for is not
+	/// thrown away because some floor behind it is no longer walkable (vanilla lets a player box himself in too).
+	/// </summary>
+	public static SushiRuleOptions RevalidateOptions => new SushiRuleOptions { CheckReachability = false, CheckAppliances = false };
+
+	/// <summary>
 	/// A restored / re-enabled track must still fit the live restaurant (appliances placed meanwhile, another layout): checked
-	/// with the editor's rules; a track that fails is dropped (never built on top of something).
+	/// with the hard rules (<see cref="RevalidateOptions"/>); a track that fails is dropped (never built on top of something).
 	/// </summary>
 	private void ValidateTrack()
 	{
@@ -256,19 +264,20 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		try
 		{
 			SushiSite site = SushiSiteReader.ReadLive(EntityManager, TileManager, e => SushiEcs.IsOwn(EntityManager, e));
-			v = SushiRules.Validate(track, site);
+			v = SushiRules.Validate(track, site, RevalidateOptions);
 		}
 		catch (Exception ex)
 		{
 			SushiModule.Warn("belt not validated (" + ex.Message + "): dropped");
 			v = null;
 		}
-		if (v != null && v.Ok)
+		// a door put on a crossed edge while the module was off (no F8 guard then) is not converted here: the belt is dropped
+		if (v != null && v.Ok && v.DoorsToHatch.Count == 0)
 		{
 			return;
 		}
 		Dropped++;
-		SushiModule.Warn("belt dropped: it no longer fits the restaurant (" + (v?.First != null ? v.First.Key + " at " + v.First.Tile : "no site") + ")");
+		SushiModule.Warn("belt dropped: it no longer fits the restaurant (" + (v?.First != null ? v.First.Key + " at " + v.First.Tile : v != null && v.DoorsToHatch.Count > 0 ? "door on a crossed edge" : "no site") + ")");
 		SushiHost.Set(new SushiTrack());
 	}
 
@@ -764,6 +773,9 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 	/// <summary>Grab points added in the last frame (self-test).</summary>
 	public static int LastAdded;
 
+	/// <summary>Diagnostics (self-test): frames run, occupied sets seen, belt tiles next to a part, full plates offered.</summary>
+	public static int Runs, OccupiedSets, BeltNeighbours, FullSeen;
+
 	protected override void Initialise()
 	{
 		base.Initialise();
@@ -778,6 +790,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 		{
 			return;
 		}
+		Runs++;
 		SushiRunLayout layout = SushiHost.Layout;
 		using NativeArray<Entity> parts = _parts.ToEntityArray(Allocator.Temp);
 		foreach (Entity part in parts)
@@ -788,6 +801,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 			{
 				continue;
 			}
+			OccupiedSets++;
 			Vector3 p = EntityManager.GetComponentData<CPosition>(part).Position;
 			foreach (Vector3 d in Around)
 			{
@@ -797,6 +811,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 				{
 					continue;
 				}
+				BeltNeighbours++;
 				foreach (SushiLane lane in layout.LanesIn(tile))
 				{
 					_slots.Clear();
@@ -805,6 +820,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 					{
 						if (SushiEcs.Full(EntityManager, s))
 						{
+							FullSeen++;
 							Add(set, SushiHost.Carriers[s]);
 						}
 					}
@@ -910,9 +926,19 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 
 	protected override InteractionType RequiredType => InteractionType.Grab;
 
+	/// <summary>Diagnostics (self-test): runs of the system, IsPossible calls at a belt tile, the last answer and why.</summary>
+	public static int Runs, Calls, Performed;
+
+	public static string LastWhy = "-";
+
 	protected override bool BeforeRun()
 	{
-		return QolGate.Sushi && !SushiHost.Layout.IsEmpty;
+		bool run = QolGate.Sushi && !SushiHost.Layout.IsEmpty;
+		if (run)
+		{
+			Runs++;
+		}
+		return run;
 	}
 
 	protected override bool IsPossible(ref InteractionData data)
@@ -923,22 +949,33 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 		{
 			return false;
 		}
+		Calls++;
 		try
 		{
-			return Decide(EntityManager, data.Target, HandPoint(EntityManager, data.Interactor), SushiEcs.HeldItem(EntityManager, data.Interactor), out _carrier, out _item, out _take);
+			Entity proxy = data.Target;
+			bool ok = Decide(EntityManager, proxy, HandPoint(EntityManager, data.Interactor, SushiEcs.TileOf(EntityManager.GetComponentData<CPosition>(proxy).Position)), SushiEcs.HeldItem(EntityManager, data.Interactor), out _carrier, out _item, out _take, out string why);
+			LastWhy = (data.ShouldAct ? "press " : "look ") + data.Attempt.Type + ": " + why;
+			return ok;
 		}
 		catch (Exception ex)
 		{
+			LastWhy = "exception " + ex.Message;
 			SushiModule.WarnOnce("take/place", ex);
 			return false;
 		}
 	}
 
+	public static bool Decide(EntityManager em, Entity proxy, SushiVec2 point, Entity hand, out Entity carrier, out Entity item, out bool take)
+	{
+		return Decide(em, proxy, point, hand, out carrier, out item, out take, out _);
+	}
+
 	/// <summary>
 	/// The take / place at belt tile <paramref name="proxy"/> for a hand at <paramref name="point"/> holding <paramref name="hand"/>
-	/// (Entity.Null = empty): the plate and the item that would move, and whether it is a take. False = nothing to do.
+	/// (Entity.Null = empty): the plate and the item that would move, and whether it is a take. False = nothing to do
+	/// (<paramref name="why"/> says which step refused).
 	/// </summary>
-	public static bool Decide(EntityManager em, Entity proxy, SushiVec2 point, Entity hand, out Entity carrier, out Entity item, out bool take)
+	public static bool Decide(EntityManager em, Entity proxy, SushiVec2 point, Entity hand, out Entity carrier, out Entity item, out bool take, out string why)
 	{
 		carrier = Entity.Null;
 		item = Entity.Null;
@@ -947,6 +984,7 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 		SushiRunLayout layout = SushiHost.Layout;
 		if (!layout.NearestLane(tile, point, out SushiLane lane))
 		{
+			why = "no lane in " + tile;
 			return false;
 		}
 		if (hand == Entity.Null)
@@ -954,40 +992,58 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 			SushiSlotRef full = layout.PickSlot(lane, point, SushiRunLayout.HandMargin, r => SushiEcs.Full(em, r));
 			if (!full.Valid)
 			{
+				why = "take: no full plate on " + lane;
 				return false;
 			}
 			take = true;
 			carrier = SushiHost.Carriers[full];
 			item = SushiEcs.HeldItem(em, carrier);
+			why = "take " + full + " on " + lane;
 			return item != Entity.Null;
 		}
 		if (!em.HasComponent<CItem>(hand) || em.GetComponentData<CItem>(hand).Category != ItemCategory.Generic)
 		{
+			why = "place: the hand item is no plain item";
 			return false;
 		}
 		SushiSlotRef empty = layout.PickSlot(lane, point, SushiRunLayout.HandMargin, r => SushiEcs.Empty(em, r));
 		if (!empty.Valid)
 		{
+			why = "place: no empty plate on " + lane;
 			return false;
 		}
 		carrier = SushiHost.Carriers[empty];
 		item = hand;
+		why = "place " + empty + " on " + lane;
 		return true;
 	}
 
-	/// <summary>The pointer's floor point when the player aims with the QoL pointer (U9), else the player's own position.</summary>
-	public static SushiVec2 HandPoint(EntityManager em, Entity player)
+	/// <summary>
+	/// The point that chooses the lane (U9). With the QoL pointer aiming: where the pointer meets the belt tile - the counter-top
+	/// plane hit (the belt surface is at table height) when it lies in that tile, else the floor hit when that does, else the
+	/// player (the pointer aims elsewhere; vanilla fallback target). Vanilla control: the player's own position (nearest lane).
+	/// </summary>
+	public static SushiVec2 HandPoint(EntityManager em, Entity player, SushiTile tile)
 	{
 		if (em.HasComponent<CPlayer>(player))
 		{
 			int id = em.GetComponentData<CPlayer>(player).ID;
 			if (PointerRegistry.TryGetFresh(id, UnityEngine.Time.realtimeSinceStartup, out PointerState s) && s.Active)
 			{
-				return new SushiVec2(s.GroundX, s.GroundZ);
+				if (Inside(tile, s.TopX, s.TopZ))
+				{
+					return new SushiVec2(s.TopX, s.TopZ);
+				}
+				if (Inside(tile, s.GroundX, s.GroundZ))
+				{
+					return new SushiVec2(s.GroundX, s.GroundZ);
+				}
 			}
 		}
 		return SushiEcs.Flat(em.GetComponentData<CPosition>(player).Position);
 	}
+
+	private static bool Inside(SushiTile t, float x, float z) => Math.Abs(x - t.X) <= 0.5f && Math.Abs(z - t.Y) <= 0.5f;
 
 	protected override void Perform(ref InteractionData data)
 	{
@@ -996,6 +1052,7 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 			return;
 		}
 		data.Context.UpdateHolder(_item, _take ? data.Interactor : _carrier);
+		Performed++;
 		if (_take)
 		{
 			SushiHost.Stats.Taken++;
@@ -1004,6 +1061,39 @@ public class SushiTakePlaceInteraction : ItemInteractionSystem, IModSystem
 		{
 			SushiHost.Stats.Placed++;
 		}
+	}
+}
+
+/// <summary>
+/// U9, QoL pointer: a target behind belt tiles is reached over them. The belt tiles on the line from the chef to the target
+/// (target excluded) add their count to the arm length while they hold at most <see cref="MaxLanes"/> lanes in all ("the
+/// pointer may pass over two belts"); more lanes = no bonus. Vanilla control is unaffected (the pointer only).
+/// </summary>
+public static class SushiReach
+{
+	public const int MaxLanes = 2;
+
+	public static int Bonus(int px, int pz, int tx, int tz)
+	{
+		SushiRunLayout layout = SushiHost.Layout;
+		if (!QolGate.Sushi || layout.IsEmpty || px == tx && pz == tz)
+		{
+			return 0;
+		}
+		List<(int x, int y)> line = PointerMath.LineTiles(px, pz, tx, tz, biasHigh: true);
+		int tiles = 0;
+		int lanes = 0;
+		for (int i = 0; i < line.Count - 1; i++)
+		{
+			SushiTile t = new SushiTile(line[i].x, line[i].y);
+			if (!layout.Occupies(t))
+			{
+				continue;
+			}
+			tiles++;
+			lanes += layout.LanesIn(t).Count;
+		}
+		return lanes > 0 && lanes <= MaxLanes ? tiles : 0;
 	}
 }
 

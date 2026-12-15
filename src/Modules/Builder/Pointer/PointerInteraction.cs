@@ -220,7 +220,10 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 				if (picked != Entity.Null)
 				{
 					Vector3 tp = em.GetComponentData<CPosition>(picked).Position;
-					if (PointerMath.CanReachTile(px, pz, PointerMath.RoundTile(tp.x), PointerMath.RoundTile(tp.z), state.Arm, state.Obstacles, step))
+					int tx = PointerMath.RoundTile(tp.x);
+					int tz = PointerMath.RoundTile(tp.z);
+					// U9: belt lanes between the chef and the target do not count against the arm length (ReachOver hook)
+					if (PointerMath.CanReachTile(px, pz, tx, tz, state.Arm + ReachOverBonus(em, px, pz, tx, tz), state.Obstacles, step))
 					{
 						reachable = true;
 						pointerTarget = Redirect(em, picked);
@@ -344,6 +347,29 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 	/// returns false while it is switched off.
 	/// </summary>
 	public static Func<EntityManager, Entity, bool> TopTransparent;
+
+	/// <summary>
+	/// Extra arm length for a pointer target behind tiles the player may reach over (set by a module, e.g. Sushi: up to two belt
+	/// lanes between the player and the target do not count, U9). Arguments: player tile x / z, target tile x / z. Null = none;
+	/// the module returns 0 while it is switched off.
+	/// </summary>
+	public static Func<EntityManager, int, int, int, int, int> ReachOver;
+
+	public static int ReachOverBonus(EntityManager em, int px, int pz, int tx, int tz)
+	{
+		if (ReachOver == null)
+		{
+			return 0;
+		}
+		try
+		{
+			return Math.Max(0, ReachOver(em, px, pz, tx, tz));
+		}
+		catch (Exception)
+		{
+			return 0;
+		}
+	}
 
 	/// <summary>The interactive under the pointer: a table-height appliance on the counter-top hit tile, else anything on the floor hit tile.</summary>
 	public static Entity Pick(EntityManager em, NativeArray<Entity> interactives, PointerState state)

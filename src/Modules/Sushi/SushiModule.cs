@@ -64,6 +64,7 @@ public sealed class SushiModule : IQolModule
 			QolPingRouter.Register(ModuleIds.Sushi, PingKind, 50, PingMatches, (ctx, player, target, t) => "");
 			QolPingRouter.Listen(ModuleIds.Sushi, PingKind, _ => SushiEditorDocument.Open());
 			PointerInteractionSystem.TopTransparent = (em, e) => QolGate.Sushi && SushiHost.IsProxy(e);
+			PointerInteractionSystem.ReachOver = (em, px, pz, tx, tz) => Ecs.SushiReach.Bonus(px, pz, tx, tz);
 		}
 		catch (Exception ex)
 		{
