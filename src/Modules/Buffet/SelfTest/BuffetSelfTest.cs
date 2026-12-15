@@ -1015,29 +1015,38 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 
 	private int RoomAt(Vector3 p) => _layout != null && _layout.TryGetValue((Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.z)), out CLayoutRoomTile t) ? t.RoomID : 0;
 
+	private bool DiningAt(Vector3 p) => _layout != null && _layout.TryGetValue((Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.z)), out CLayoutRoomTile t) && t.RoomID != 0 && t.Type == RoomType.Dining;
+
+	/// <summary>
+	/// A table in a dining room first (a table opened on the street in front of the door, where vanilla drops parcels, is no
+	/// dining table for this test), else any table in a room; a table set first, else the table appliance itself.
+	/// </summary>
 	private Entity FirstTable(out Vector3 position)
 	{
-		position = Vector3.zero;
-		using (EntityQuery q = _em.CreateEntityQuery(typeof(CTableSet), typeof(CTableSetParts)))
-		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		foreach (bool diningOnly in new[] { true, false })
 		{
-			foreach (Entity t in all)
+			Func<Vector3, bool> ok = p => diningOnly ? DiningAt(p) : RoomAt(p) != 0;
+			using (EntityQuery q = _em.CreateEntityQuery(typeof(CTableSet), typeof(CTableSetParts)))
+			using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
 			{
-				if (BuffetEcs.TablePosition(_em, t, out position) && RoomAt(position) != 0)
+				foreach (Entity t in all)
 				{
-					return t;
+					if (BuffetEcs.TablePosition(_em, t, out position) && ok(position))
+					{
+						return t;
+					}
 				}
 			}
-		}
-		// No table set yet (vanilla builds them in its table update): the table appliance itself.
-		using (EntityQuery q = _em.CreateEntityQuery(typeof(CApplianceTable), typeof(CPosition)))
-		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
-		{
-			foreach (Entity t in all)
+			// No table set yet (vanilla builds them in its table update): the table appliance itself.
+			using (EntityQuery q = _em.CreateEntityQuery(typeof(CApplianceTable), typeof(CPosition)))
+			using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
 			{
-				if (BuffetEcs.TablePosition(_em, t, out position) && RoomAt(position) != 0)
+				foreach (Entity t in all)
 				{
-					return t;
+					if (!_em.HasComponent<CHeldBy>(t) && BuffetEcs.TablePosition(_em, t, out position) && ok(position))
+					{
+						return t;
+					}
 				}
 			}
 		}

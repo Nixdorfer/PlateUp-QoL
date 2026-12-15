@@ -783,7 +783,7 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		// The whole appliance count is no measure across a day start (vanilla removes the shop blueprints, opens parcels).
 		int after = Count(typeof(CAppliance));
 		int shelvesAfter = ShelfEntities().Count;
-		Check("cleanup.no-test-appliance-left", shelvesAfter == _shelvesBefore && removed > 0, "takeout shelves " + _shelvesBefore + " -> " + shelvesAfter + ", removed " + removed + " (appliances " + _appliancesBefore + " -> " + after + ")");
+		Check("cleanup.no-test-appliance-left", shelvesAfter == _shelvesBefore && (removed > 0 || _shelf == Entity.Null), "takeout shelves " + _shelvesBefore + " -> " + shelvesAfter + ", removed " + removed + " (appliances " + _appliancesBefore + " -> " + after + ")");
 		Check("cleanup.settings-restored", QolGate.Takeout == gate && QolGdoSaveSwap.Diagnostics == false, "gate " + QolGate.Takeout + " rate " + TakeoutSettings.RateValue + " patience " + TakeoutSettings.PatienceValue + " price " + TakeoutSettings.PriceValue);
 	}
 

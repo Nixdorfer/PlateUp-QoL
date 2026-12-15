@@ -122,10 +122,14 @@ internal static class QolSelfTestDay
 	private static MethodInfo _parcelPerform;
 
 	/// <summary>
-	/// Opens every appliance parcel where it stands, through vanilla <c>OpenApplianceParcel</c> (what a player pressing interact
-	/// does; the same call the "Auto Open Envelopes" mod makes). Returns how many were opened.
+	/// Opens every appliance parcel through vanilla <c>OpenApplianceParcel</c> (what a player pressing interact does; the same
+	/// call the "Auto Open Envelopes" mod makes). With <paramref name="tiles"/>, a dining-table parcel that is not in a dining
+	/// room is first carried to a free spot in the largest one, as a player would: vanilla drops parcels on the street in front
+	/// of the door (GetPostTiles, unless the LettersSpawnInside preference is on), and a table opened there is no dining table
+	/// for the tests (buffet FirstTable skips it; round 3 orderhud: a table set existed, the group queued 240 s unseated).
+	/// Returns how many were opened.
 	/// </summary>
-	public static int OpenParcels(World world)
+	public static int OpenParcels(World world, TileManager tiles = null)
 	{
 		int opened = 0;
 		try
@@ -145,8 +149,22 @@ internal static class QolSelfTestDay
 			}
 			using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CLetterAppliance>(), ComponentType.ReadOnly<CPosition>());
 			using NativeArray<Entity> parcels = q.ToEntityArray(Allocator.Temp);
+			bool carried = false;
 			foreach (Entity parcel in parcels)
 			{
+				if (tiles != null && IsTableAppliance(em.GetComponentData<CLetterAppliance>(parcel).ApplianceID) && !OnDiningTile(tiles, em.GetComponentData<CPosition>(parcel).Position))
+				{
+					// One table carried in per call: the spot check reads the tile occupancy, which the new table fills next frame.
+					if (carried)
+					{
+						continue;
+					}
+					if (TryTableSpot(em, tiles, out Vector3 inside))
+					{
+						em.SetComponentData(parcel, new CPosition(inside));
+						carried = true;
+					}
+				}
 				InteractionData data = new InteractionData
 				{
 					Context = new EntityContext(em),
@@ -167,6 +185,33 @@ internal static class QolSelfTestDay
 		return opened;
 	}
 
+	private static bool IsTableAppliance(int id) => GameData.Main.TryGet<Appliance>(id, out Appliance a, warn_if_fail: false) && a.Properties != null && a.Properties.Any(p => p is CApplianceTable);
+
+	private static bool OnDiningTile(TileManager tiles, Vector3 p)
+	{
+		CLayoutRoomTile t = tiles.GetTile(p);
+		return t.Type == RoomType.Dining && t.RoomID != 0;
+	}
+
+	/// <summary>A dining table standing (not carried) on a dining-room tile, optionally already part of a table set.</summary>
+	private static bool DiningTableStands(EntityManager em, TileManager tiles, bool inSet)
+	{
+		using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CApplianceTable>(), ComponentType.ReadOnly<CPosition>());
+		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+		foreach (Entity e in all)
+		{
+			if (em.HasComponent<CHeldBy>(e) || (inSet && !em.HasComponent<CPartOfTableSet>(e)))
+			{
+				continue;
+			}
+			if (tiles == null || OnDiningTile(tiles, em.GetComponentData<CPosition>(e).Position))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static int Count(EntityManager em, Type t)
 	{
 		using EntityQuery q = em.CreateEntityQuery(t);
@@ -175,9 +220,10 @@ internal static class QolSelfTestDay
 
 	/// <summary>
 	/// Night 0 of a fresh run as a player leaves it before starting the day: the starting card picked, the granted parcels
-	/// (the dining table among them) opened in place, and a dining table that vanilla has made a table set of. A run with no
-	/// table at all then gets a vanilla table in the largest dining room. Batch test round 3: on night 0 there is no table yet
-	/// (vanilla grants it as a parcel once the card is picked), so the buffet test found no table and no group ever ordered.
+	/// opened (a table parcel carried into the dining room first), and a dining-room table that vanilla has made a table set
+	/// of. A run with no table in a dining room then gets a vanilla table in the largest one. Batch test round 3: on night 0
+	/// there is no table yet (vanilla grants it as a parcel on the street once the card is picked), so the buffet test found
+	/// no table; the order bar test had only the street table the "Auto Open Envelopes" mod opened, and no group got seated.
 	/// </summary>
 	public static IEnumerator SettleNightZero(World world, TileManager tiles, Action<string> info, float seconds = 20f)
 	{
@@ -188,44 +234,45 @@ internal static class QolSelfTestDay
 		while (Time.realtimeSinceStartup < until)
 		{
 			AcceptPopups(em);
-			int n = OpenParcels(world);
+			int n = OpenParcels(world, tiles);
 			opened += n;
 			bool busy = n > 0 || Count(em, typeof(CCreateAppliance)) > 0 || Count(em, typeof(CLetterAppliance)) > 0 || Count(em, typeof(CPopup)) > 0;
 			if (busy)
 			{
 				quietSince = Time.realtimeSinceStartup;
 			}
-			else if (Count(em, typeof(CTableSet)) > 0 && Time.realtimeSinceStartup - quietSince > 1f)
+			else if (DiningTableStands(em, tiles, inSet: true) && Time.realtimeSinceStartup - quietSince > 1f)
 			{
 				break;
 			}
-			else if (Count(em, typeof(CApplianceTable)) == 0 && Time.realtimeSinceStartup - quietSince > 4f)
+			else if (!DiningTableStands(em, tiles, inSet: false) && Time.realtimeSinceStartup - quietSince > 4f)
 			{
 				break;
 			}
 			yield return null;
 		}
-		if (Count(em, typeof(CApplianceTable)) == 0 && tiles != null)
+		if (tiles != null && !DiningTableStands(em, tiles, inSet: false))
 		{
 			if (TryTableSpot(em, tiles, out Vector3 spot))
 			{
 				Entity e = em.CreateEntity(typeof(CCreateAppliance), typeof(CPosition));
 				em.SetComponentData(e, new CCreateAppliance { ID = AssetReference.Table });
 				em.SetComponentData(e, new CPosition(spot));
-				info?.Invoke("night 0: no dining table on this map, a vanilla table was placed at " + spot);
+				info?.Invoke("night 0: no table in a dining room (tables anywhere " + Count(em, typeof(CApplianceTable)) + "), a vanilla table was placed at " + spot);
 			}
 			else
 			{
-				info?.Invoke("night 0: no dining table and no free 3x3 spot in a dining room for one");
-			}
-			float tableUntil = Time.realtimeSinceStartup + 6f;
-			while (Count(em, typeof(CTableSet)) == 0 && Time.realtimeSinceStartup < tableUntil)
-			{
-				yield return null;
+				info?.Invoke("night 0: no table in a dining room and no free 3x3 spot in one for a table");
 			}
 		}
+		float tableUntil = Time.realtimeSinceStartup + 6f;
+		while (!DiningTableStands(em, tiles, inSet: true) && Time.realtimeSinceStartup < tableUntil)
+		{
+			yield return null;
+		}
 		yield return null;
-		info?.Invoke("night 0 settled: parcels opened " + opened + ", tables " + Count(em, typeof(CApplianceTable)) + ", table sets " + Count(em, typeof(CTableSet)) + ", popups " + Count(em, typeof(CPopup)));
+		info?.Invoke("night 0 settled: parcels opened " + opened + ", tables " + Count(em, typeof(CApplianceTable)) + " (one in a dining room " + DiningTableStands(em, tiles, inSet: false)
+			+ ", in a table set " + DiningTableStands(em, tiles, inSet: true) + "), table sets " + Count(em, typeof(CTableSet)) + ", popups " + Count(em, typeof(CPopup)));
 	}
 
 	/// <summary>A dining-room tile whose 8 neighbours are free inside tiles of the same room, away from the front door; biggest room first.</summary>
