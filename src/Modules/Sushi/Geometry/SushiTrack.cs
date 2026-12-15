@@ -50,6 +50,21 @@ public sealed class SushiTrack
 
 	public bool Occupies(SushiTile tile) => _byTile.ContainsKey(tile);
 
+	/// <summary>The quarter of its tile a world point (x, z) lies in (east / north halves include the tile centre lines).</summary>
+	public static SushiQuarter QuarterAt(SushiVec2 p)
+	{
+		SushiTile t = SushiTile.At(p);
+		bool east = p.X >= t.X;
+		bool north = p.Y >= t.Y;
+		return east ? (north ? SushiQuarter.NE : SushiQuarter.SE) : (north ? SushiQuarter.NW : SushiQuarter.SW);
+	}
+
+	/// <summary>
+	/// A lane runs over the quarter of the tile that holds <paramref name="p"/> (U9: the pointer meets the belt surface there, so
+	/// the belt is what the player aims at; the other quarters of a one-lane tile are see-through).
+	/// </summary>
+	public bool CoversPoint(SushiVec2 p) => (QuartersIn(SushiTile.At(p)) & QuarterAt(p)) != 0;
+
 	public SushiQuarter QuartersIn(SushiTile tile)
 	{
 		SushiQuarter q = SushiQuarter.None;

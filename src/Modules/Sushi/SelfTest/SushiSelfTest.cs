@@ -312,7 +312,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		HoldPointContainer hold = cp != null ? cp.GetComponent<HoldPointContainer>() : null;
 		Check("prefab.parts", tp != null && tp.GetComponentInChildren<SushiTileView>(true) != null && cp != null && hold != null && hold.HoldPoint != null && cp.GetComponent<SushiCarrierMotion>()?.Moving != null && SushiGdo.ConsolePrefab() != null,
 			"topper " + SushiGdo.TopperAttached + (SushiGdo.Problem.Length > 0 ? " (" + SushiGdo.Problem + ")" : ""));
-		Check("wiring", QolPingRouter.IsRegistered(SushiModule.PingKind) && PointerInteractionSystem.TopTransparent != null && SushiSettings.SlowSpeed != null && SushiSettings.PriceFast != null, "");
+		Check("wiring", QolPingRouter.IsRegistered(SushiModule.PingKind) && PointerInteractionSystem.TopTransparent != null && PointerInteractionSystem.TopSolidAt != null && PointerInteractionSystem.ReachOver != null && SushiSettings.SlowSpeed != null && SushiSettings.PriceFast != null, "");
 	}
 
 	private static Appliance Find(int id) => id != 0 && GameData.Main != null && GameData.Main.TryGet<Appliance>(id, out Appliance a, warn_if_fail: false) ? a : null;

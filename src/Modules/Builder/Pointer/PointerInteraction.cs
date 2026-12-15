@@ -349,6 +349,29 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 	public static Func<EntityManager, Entity, bool> TopTransparent;
 
 	/// <summary>
+	/// For a <see cref="TopTransparent"/> entity: whether the counter-top hit (x, z) lies on its solid part (Sushi: a lane runs over
+	/// that quarter of the belt tile, U9) - then it is a normal counter-top candidate, so aiming at the belt surface picks the belt
+	/// and never what stands behind it. Null = transparent everywhere.
+	/// </summary>
+	public static Func<EntityManager, Entity, float, float, bool> TopSolidAt;
+
+	private static bool SeeThroughAt(EntityManager em, Entity e, float x, float z)
+	{
+		if (TopTransparent == null || !TopTransparent(em, e))
+		{
+			return false;
+		}
+		try
+		{
+			return TopSolidAt == null || !TopSolidAt(em, e, x, z);
+		}
+		catch (Exception)
+		{
+			return true;
+		}
+	}
+
+	/// <summary>
 	/// Extra arm length for a pointer target behind tiles the player may reach over (set by a module, e.g. Sushi: up to two belt
 	/// lanes between the player and the target do not count, U9). Arguments: player tile x / z, target tile x / z. Null = none;
 	/// the module returns 0 while it is switched off.
@@ -399,7 +422,7 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 			OccupancyLayer layer = isAppliance ? em.GetComponentData<CAppliance>(e).Layer : OccupancyLayer.Default;
 			// Batch 3 U9: a see-through appliance (the sushi belt) never wins the counter-top pick, so the pointer reaches what
 			// stands behind it; it is still picked by the floor hit (the lane under the pointer).
-			if (onTop && isAppliance && layer == OccupancyLayer.Default && (TopTransparent == null || !TopTransparent(em, e)))
+			if (onTop && isAppliance && layer == OccupancyLayer.Default && !SeeThroughAt(em, e, state.TopX, state.TopZ))
 			{
 				float score = (low ? 1f : 0f) + Flat(p, state.TopX, state.TopZ) * 0.01f;
 				if (score < topScore)
@@ -631,7 +654,10 @@ public static class PointerReach
 		{
 			return false;
 		}
-		result = PointerMath.CanReachTile(from.x, from.z, to.x, to.z, state.Arm, state.Obstacles, (int ax, int ay, int bx, int by) => VanillaCanReach(tiles, ax, ay, bx, by));
+		// the same arm as the pointer pick (U9: belt lanes in between do not count), else an appliance behind a belt is targeted but
+		// its pick-up is refused here
+		int arm = state.Arm + PointerInteractionSystem.ReachOverBonus(tiles.EntityManager, from.x, from.z, to.x, to.z);
+		result = PointerMath.CanReachTile(from.x, from.z, to.x, to.z, arm, state.Obstacles, (int ax, int ay, int bx, int by) => VanillaCanReach(tiles, ax, ay, bx, by));
 		return true;
 	}
 
