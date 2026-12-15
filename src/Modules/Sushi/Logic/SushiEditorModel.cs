@@ -284,15 +284,21 @@ public static class SushiApplyRules
 {
 	public const string KeyNothing = "sushi.edit.nothing";
 
-	/// <summary>A lane crosses an ordinary door: WP14 asks the player to make it a half wall in F8 first (WP16 converts it).</summary>
+	/// <summary>A lane crosses an ordinary door while <see cref="ConvertDoors"/> is off: make it a half wall in F8 first.</summary>
 	public const string KeyDoor = "sushi.why.doorFirst";
+
+	/// <summary>WP16: the crossed doors could not be turned into hatches (F8 busy / not ready); nothing was applied.</summary>
+	public const string KeyDoorsFailed = "sushi.edit.doorsFailed";
+
+	/// <summary>The host failed to apply (exception); nothing changed.</summary>
+	public const string KeyFailed = "sushi.edit.failed";
 
 	public const string KeyCoins = "sushi.edit.notEnoughCoins";
 
 	public const string KeyBalance = "sushi.edit.balanceUnknown";
 
-	/// <summary>Converting crossed doors to hatches on apply (WP16 turns it on with the Builder door guard).</summary>
-	public static bool ConvertDoors;
+	/// <summary>Converting crossed doors to hatches on apply (WP16: on; the Builder guard keeps doors off crossed edges afterwards).</summary>
+	public static bool ConvertDoors = true;
 
 	public static string Blocker(bool changed, SushiValidation v, SushiQuote quote, bool chargeCosts, int? balance)
 	{

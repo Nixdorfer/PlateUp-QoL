@@ -318,6 +318,12 @@ public sealed class EdgeTool : EditTool
 			reasonKey = "why.same";
 			return CheckResult.NoChange;
 		}
+		string refused = EditContext.RefuseEdge(t.A, t.B, Type);
+		if (refused != null)
+		{
+			reasonKey = refused;
+			return CheckResult.Invalid;
+		}
 		return CheckResult.Valid;
 	}
 

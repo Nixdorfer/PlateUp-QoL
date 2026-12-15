@@ -22,7 +22,9 @@ namespace PlateUpQoL.Sushi;
 /// CDoNotPersist), host systems in <c>PlateUpQoL.Sushi.Ecs</c> (build / move / pushers + grabbers / customers / players), the
 /// belt editor as a document of the F8 editor (<see cref="SushiEditorDocument"/>, opened by L at the console or a belt) and the
 /// side file (…/PlateUpQoL/sushi). Module off (F1): the belt's proxies and plates are removed (the track is kept and validated again when switched on), pushers / grabbers / customers /
-/// players behave as vanilla, the console is not sold. WP16 adds multiplayer (sushi.* topics), client requests and doors.
+/// players behave as vanilla, the console is not sold. WP16: multiplayer (<see cref="Net.SushiNet"/>: sushi.track / sushi.phase pushes,
+/// sushi.site / sushi.apply requests of a client's editor), doors the lanes pass become hatches, the F8 guard against walls / doors
+/// on crossed edges and the hidden hatch walls under the belt (<see cref="Net.SushiDoors"/>, <see cref="Net.SushiHatches"/>).
 /// </summary>
 public sealed class SushiModule : IQolModule
 {
@@ -67,7 +69,18 @@ public sealed class SushiModule : IQolModule
 		{
 			Debug.LogError(LogPrefix + "ping / pointer hook failed: " + ex);
 		}
+		try
+		{
+			Net.SushiNet.Register();
+			Net.SushiDoors.Register();
+			Net.SushiClientDriver.Keep();
+		}
+		catch (Exception ex)
+		{
+			Debug.LogError(LogPrefix + "multiplayer / door hooks failed: " + ex);
+		}
 		SelfTest.SushiSelfTest.StartIfRequested();
+		SelfTest.SushiNetSelfTest.StartIfRequested();
 	}
 
 	public void OnGameDataBuilt(GameData data)

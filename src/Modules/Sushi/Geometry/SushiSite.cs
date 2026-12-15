@@ -50,6 +50,9 @@ public sealed class SushiSite
 
 	public int TileCount => _tiles.Count;
 
+	/// <summary>The explicitly set edges (WP16: the site snapshot a client's belt editor gets from the host).</summary>
+	public IEnumerable<KeyValuePair<SushiEdge, SushiEdgeKind>> ExplicitEdges => _edges;
+
 	public void SetTile(SushiTile t, bool indoor, int room, bool occupied = false)
 	{
 		_tiles[t] = new SushiSiteTile { Indoor = indoor, Room = room, Occupied = occupied };

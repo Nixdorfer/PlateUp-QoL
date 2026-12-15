@@ -460,11 +460,14 @@ public static class QolNetTopics
 	/// <summary>Host → everyone: loop phases, 2 Hz (WP16).</summary>
 	public const string SushiPhase = "sushi.phase";
 
-	/// <summary>Host → everyone: carrier identity table (WP16).</summary>
+	/// <summary>Reserved, unused: a plate view finds its loop / slot from its rest position and the pushed track (WP16 decision).</summary>
 	public const string SushiCarriers = "sushi.carriers";
 
 	/// <summary>Client → host: apply a track edit (WP16).</summary>
 	public const string SushiApply = "sushi.apply";
+
+	/// <summary>Client → host: the restaurant as the belt rules see it + coins, for a client's belt editor (WP16).</summary>
+	public const string SushiSite = "sushi.site";
 
 	/// <summary>Host → everyone: yard sale price table (WP05).</summary>
 	public const string YsPrices = "ys.prices";
@@ -483,6 +486,7 @@ public static class QolNetTopics
 		(SushiPhase, ModuleIds.Sushi),
 		(SushiCarriers, ModuleIds.Sushi),
 		(SushiApply, ModuleIds.Sushi),
+		(SushiSite, ModuleIds.Sushi),
 		(YsPrices, ModuleIds.Extras),
 		(BuffetPlates, ModuleIds.Buffet)
 	};

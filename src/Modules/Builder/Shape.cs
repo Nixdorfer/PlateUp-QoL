@@ -55,6 +55,25 @@ public static class EditContext
 {
 	public static Func<LayoutPosition, bool> Occupied;
 
+	/// <summary>
+	/// WP16: another module may refuse an edge type on an edge (a UiText key, null = allowed), e.g. a door or wall where a sushi belt
+	/// crosses ("why.sushiCrossing"). Asked by the edge tools on every player; the host checks applied layouts again
+	/// (<see cref="ConstructionSystem.LayoutGuard"/>).
+	/// </summary>
+	public static Func<LayoutPosition, LayoutPosition, FeatureType, string> EdgeRefusal;
+
+	public static string RefuseEdge(LayoutPosition a, LayoutPosition b, FeatureType type)
+	{
+		try
+		{
+			return EdgeRefusal?.Invoke(a, b, type);
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
 	public static bool IsOccupied(LayoutPosition p)
 	{
 		try
