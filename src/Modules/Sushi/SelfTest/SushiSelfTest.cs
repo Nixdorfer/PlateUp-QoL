@@ -8,6 +8,7 @@ using System.Reflection;
 using Kitchen;
 using KitchenData;
 using PlateUpQoL.Builder;
+using PlateUpQoL.Builder.Options;
 using PlateUpQoL.Builder.Pointer;
 using PlateUpQoL.Core;
 using PlateUpQoL.Core.Gdo;
@@ -25,6 +26,8 @@ using PlateUpQoL.Sushi.View;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace PlateUpQoL.Sushi.SelfTest;
 
@@ -46,7 +49,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 	public const string QuitArgument = "--qol-sushi-selftest-quit";
 
 	/// <summary>Checks this test reports besides the pure runtime checks.</summary>
-	public const int OwnChecks = 47;
+	public const int OwnChecks = 52;
 
 	public static int ExpectedPass => OwnChecks + SushiRuntimeChecks.Count;
 
@@ -90,7 +93,22 @@ public sealed class SushiSelfTest : MonoBehaviour
 
 	private int _y0;
 
+	private int _x1;
+
+	private int _y1;
+
+	/// <summary>A free indoor tile next to a straight belt tile (grabber, the fake table part, where the chef stands).</summary>
 	private Vector2Int _outside;
+
+	/// <summary>The belt tile next to <see cref="_outside"/>.</summary>
+	private Vector2Int _beltNext;
+
+	/// <summary>From <see cref="_outside"/> towards <see cref="_beltNext"/>.</summary>
+	private Vector3 _towardBelt;
+
+	private int _skipped;
+
+	private bool _hooksSet;
 
 	private int? _moneyBefore;
 
@@ -170,6 +188,12 @@ public sealed class SushiSelfTest : MonoBehaviour
 
 	private void Info(string text) => Write("INFO " + text);
 
+	private void Skip(string name, string why)
+	{
+		_skipped++;
+		Write("SKIP " + name + " - " + why);
+	}
+
 	private void Check(string name, bool ok, string detail = "")
 	{
 		if (ok)
@@ -217,6 +241,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 			yield return current;
 		}
 		QolGate.Sushi = gate;
+		RestorePointerHooks();
 		if (EditMode.IsActive)
 		{
 			EditMode.Exit(null);
@@ -225,7 +250,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		QolGdoSaveSwap.SidecarOverride = swap;
 		SushiPersist.DirectoryOverride = dir;
 		Check("cleanup.settings-restored", QolGate.Sushi == gate && QolGdoSaveSwap.SidecarOverride == swap && SushiPersist.DirectoryOverride == dir && (_moneyBefore == null || _world == null || !_world.IsCreated || Money() == _moneyBefore), "gate " + QolGate.Sushi + " money " + _moneyBefore + " -> " + (_world != null && _world.IsCreated ? Money() : null));
-		Write("SELFTEST DONE pass=" + _passed + " fail=" + _failed);
+		Write("SELFTEST DONE pass=" + _passed + " fail=" + _failed + " skip=" + _skipped);
 		_finished = true;
 		if (HasArgument(QuitArgument))
 		{
@@ -287,7 +312,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		HoldPointContainer hold = cp != null ? cp.GetComponent<HoldPointContainer>() : null;
 		Check("prefab.parts", tp != null && tp.GetComponentInChildren<SushiTileView>(true) != null && cp != null && hold != null && hold.HoldPoint != null && cp.GetComponent<SushiCarrierMotion>()?.Moving != null && SushiGdo.ConsolePrefab() != null,
 			"topper " + SushiGdo.TopperAttached + (SushiGdo.Problem.Length > 0 ? " (" + SushiGdo.Problem + ")" : ""));
-		Check("wiring", QolPingRouter.IsRegistered(SushiModule.PingKind) && PointerInteractionSystem.TopTransparent != null && SushiSettings.SlowSpeed != null && SushiSettings.PriceFast != null, "");
+		Check("wiring", QolPingRouter.IsRegistered(SushiModule.PingKind) && PointerInteractionSystem.TopTransparent != null && PointerInteractionSystem.TopSolidAt != null && PointerInteractionSystem.ReachOver != null && SushiSettings.SlowSpeed != null && SushiSettings.PriceFast != null, "");
 	}
 
 	private static Appliance Find(int id) => id != 0 && GameData.Main != null && GameData.Main.TryGet<Appliance>(id, out Appliance a, warn_if_fail: false) ? a : null;
@@ -324,7 +349,18 @@ public sealed class SushiSelfTest : MonoBehaviour
 		}
 		SushiSite site = SushiSiteReader.ReadLive(_em, _tiles, e => SushiEcs.IsOwn(_em, e));
 		bool spot = FindSpot(site);
-		Check("setup.spot", spot, spot ? "loop " + _x0 + "," + _y0 + " .. " + (_x0 + 2) + "," + (_y0 + 2) + ", outside " + _outside : "no free 3 x 3 indoor square with a free tile east of it");
+		string how = "free";
+		if (!spot)
+		{
+			string why = SushiTestSpots.Why(site);
+			Info("no free ring (" + why + "): clearing one");
+			yield return ClearSpot(site, (ok, text) =>
+			{
+				spot = ok;
+				how = text + "; free search: " + why;
+			});
+		}
+		Check("setup.spot", spot, how + "; " + (spot ? "loop " + _x0 + "," + _y0 + " .. " + _x1 + "," + _y1 + ", outside " + _outside + " next to " + _beltNext : "no free 2 x 4 / 4 x 2 / 3 x 3 indoor ring with a free reachable tile beside a straight belt tile"));
 		if (!spot)
 		{
 			yield break;
@@ -580,7 +616,8 @@ public sealed class SushiSelfTest : MonoBehaviour
 		}
 		CAttemptingInteraction after = _em.HasComponent<CAttemptingInteraction>(_player) ? _em.GetComponentData<CAttemptingInteraction>(_player) : default(CAttemptingInteraction);
 		bool ours = SushiHost.Stats.Placed + SushiHost.Stats.Taken == placed + taken + 1;
-		detail = "result " + after.Result + ", systems run " + before.Count + (thief != null ? ", taken first by " + thief : "") + ", sushi performed " + ours;
+		int index = group.Systems.ToList().IndexOf(own);
+		detail = "result " + after.Result + ", systems run " + before.Count + " (own at " + index + " of " + group.Systems.Count + ", enabled " + own.Enabled + ")" + (thief != null ? ", taken first by " + thief : "") + ", sushi performed " + ours;
 		if (_em.HasComponent<CAttemptingInteraction>(_player))
 		{
 			_em.RemoveComponent<CAttemptingInteraction>(_player);
@@ -593,11 +630,13 @@ public sealed class SushiSelfTest : MonoBehaviour
 	private IEnumerator Day()
 	{
 		yield return StartDay();
+		// the day start's full save moves every persisted entity to a temp world and back (new handles): find the chef again
+		_player = First(typeof(CPlayer));
 		bool day = Count(typeof(SIsDayTime)) > 0;
 		Entity grabber = Entity.Null;
 		if (day)
 		{
-			yield return Spawn(GrabberSmartId, _outside, Quaternion.LookRotation(Vector3.left), e => grabber = e);
+			yield return Spawn(GrabberSmartId, _outside, Quaternion.LookRotation(_towardBelt), e => grabber = e);
 		}
 		bool spawned = grabber != Entity.Null && _em.Exists(grabber) && _em.HasComponent<CConveyPushItems>(grabber);
 		int pushed = SushiHost.Stats.Pushed;
@@ -628,7 +667,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		if (_em.Exists(grabber))
 		{
 			CPosition p = _em.GetComponentData<CPosition>(grabber);
-			p.Rotation = Quaternion.LookRotation(Vector3.right);
+			p.Rotation = Quaternion.LookRotation(-_towardBelt);
 			_em.SetComponentData(grabber, p);
 		}
 		int grabbed = SushiHost.Stats.Grabbed;
@@ -640,43 +679,10 @@ public sealed class SushiSelfTest : MonoBehaviour
 		Check("day.grabber-takes-from-belt (U5)", SushiHost.Stats.Grabbed > grabbed && Held(grabber) != Entity.Null && FullPlates() == 0, "grabbed +" + (SushiHost.Stats.Grabbed - grabbed) + ", full plates " + FullPlates());
 		Remove(grabber);
 		yield return Frames(2);
-		// a player places / takes: a Grab attempt at a belt tile dispatched through the interaction systems (U9 hand point)
-		Entity proxy = SushiHost.Tiles.Values.First();
-		Entity hand = PutInto(_player, PlateId);
-		yield return Frames(2);
-		bool place = DispatchGrab(proxy, out string placeDetail);
-		yield return Frames(3);
-		Entity carrier = SushiHost.Carriers.Values.FirstOrDefault(c => Held(c) == hand);
-		Check("player.places", place && carrier != Entity.Null && Held(_player) == Entity.Null, placeDetail + ", on a plate " + (carrier != Entity.Null));
-		bool took = DispatchGrab(proxy, out string takeDetail);
-		yield return Frames(3);
-		Check("player.takes", took && Held(_player) == hand && FullPlates() == 0, takeDetail + ", in hand " + (Held(_player) == hand));
-		ClearHolder(_player);
-		// customers: plates with food next to an occupied table part join its grab points
-		foreach (Entity c in SushiHost.Carriers.Values)
-		{
-			PutInto(c, PlateId);
-		}
-		Entity group = Entity.Null;
-		Entity set = _em.CreateEntity(typeof(CTableSet), typeof(COccupiedByGroup), typeof(CDoNotPersist));
-		_em.AddBuffer<CTableSetGrabPoints>(set);
-		_em.SetComponentData(set, new COccupiedByGroup { Group = group });
-		Entity part = _em.CreateEntity(typeof(CPartOfTableSet), typeof(CPosition), typeof(CDoNotPersist));
-		_em.SetComponentData(part, new CPartOfTableSet { TableSet = set });
-		_em.SetComponentData(part, new CPosition(new Vector3(_outside.x, 0f, _outside.y)));
-		_spawned.Add(set);
-		_spawned.Add(part);
-		int points = SushiHost.Stats.GrabPoints;
-		SushiCustomerProbeSystem.Probing = true;
-		SushiCustomerProbeSystem.Proposals = 0;
-		yield return new WaitForSecondsRealtime(1.5f);
-		SushiCustomerProbeSystem.Probing = false;
-		Check("customers.grab-points (U5)", SushiHost.Stats.GrabPoints > points, "+" + (SushiHost.Stats.GrabPoints - points));
-		// vanilla TakeForCustomerOrders turns them into proposals from the plates to the table (order matching is vanilla's)
-		Check("customers.vanilla-proposals", SushiCustomerProbeSystem.Proposals > 0, SushiCustomerProbeSystem.Proposals + " proposals plate -> table");
-		Remove(part);
-		Remove(set);
+		yield return PlayerChecks();
+		yield return CustomerChecks();
 		yield return CaptureWorld("sushi_belt_day");
+		Entity proxy = SushiHost.Tiles.Values.FirstOrDefault();
 		// module off: belts stop, no grab points, every proxy / plate (and its food) is gone: the tiles are free (vanilla)
 		QolGate.Sushi = false;
 		yield return Frames(3);
@@ -698,30 +704,378 @@ public sealed class SushiSelfTest : MonoBehaviour
 
 	private int FullPlates() => SushiHost.Carriers.Values.Count(c => Held(c) != Entity.Null);
 
+	private Entity BeltProxy() => SushiHost.Tiles.TryGetValue(new SushiTile(_beltNext.x, _beltNext.y), out Entity e) ? e : SushiHost.Tiles.Values.FirstOrDefault();
+
+	/// <summary>The take / place diagnostics of the sushi interaction system (self-test detail).</summary>
+	private static string TakePlaceDiag()
+	{
+		return "system runs " + SushiTakePlaceInteraction.Runs + ", calls " + SushiTakePlaceInteraction.Calls + ", performed " + SushiTakePlaceInteraction.Performed + ", last " + SushiTakePlaceInteraction.LastWhy;
+	}
+
+	/// <summary>What the interaction would decide for <paramref name="who"/> at <paramref name="proxy"/> right now.</summary>
+	private string DecideNow(Entity proxy, Entity who)
+	{
+		if (proxy == Entity.Null || !_em.Exists(proxy))
+		{
+			return "no proxy";
+		}
+		SushiTile tile = SushiEcs.TileOf(_em.GetComponentData<CPosition>(proxy).Position);
+		SushiVec2 point = SushiTakePlaceInteraction.HandPoint(_em, who, tile);
+		bool ok = SushiTakePlaceInteraction.Decide(_em, proxy, point, Held(who), out _, out _, out _, out string why);
+		return (ok ? "ok " : "no ") + why + " (proxy " + SushiHost.IsProxy(proxy) + ", point " + point + ")";
+	}
+
+	private void ClearPlates()
+	{
+		foreach (Entity c in SushiHost.Carriers.Values)
+		{
+			ClearHolder(c);
+		}
+	}
+
+	private void FillPlates()
+	{
+		foreach (Entity c in SushiHost.Carriers.Values)
+		{
+			PutInto(c, PlateId);
+		}
+	}
+
+	/// <summary>
+	/// Players place / take (U5 any belt, U9 target). (1) The sushi system itself: a Grab attempt at the belt tile dispatched
+	/// through the interaction systems in their order. (2) The real thing: the local chef stands beside the belt and the grab
+	/// key is pressed through the Input System, first with vanilla control (the chef faces the belt: nearest lane), then with
+	/// the QoL pointer on the belt tile (pointer lane), then the pointer aims past the belt at a counter behind it (U9: belt
+	/// lanes do not count against the arm length).
+	/// </summary>
+	private IEnumerator PlayerChecks()
+	{
+		Entity proxy = BeltProxy();
+		ClearPlates();
+		Entity hand = PutInto(_player, PlateId);
+		yield return Frames(2);
+		string decide = DecideNow(proxy, _player);
+		bool place = DispatchGrab(proxy, out string placeDetail);
+		yield return Frames(3);
+		Entity carrier = SushiHost.Carriers.Values.FirstOrDefault(c => Held(c) == hand);
+		Check("player.places", place && carrier != Entity.Null && Held(_player) == Entity.Null, placeDetail + ", on a plate " + (carrier != Entity.Null) + "; decide " + decide + "; " + TakePlaceDiag());
+		FillPlates();
+		ClearHolder(_player);
+		yield return Frames(2);
+		decide = DecideNow(proxy, _player);
+		int full = FullPlates();
+		bool took = DispatchGrab(proxy, out string takeDetail);
+		yield return Frames(3);
+		Check("player.takes", took && Held(_player) != Entity.Null && FullPlates() == full - 1, takeDetail + ", in hand " + (Held(_player) != Entity.Null) + "; decide " + decide + "; " + TakePlaceDiag());
+		ClearHolder(_player);
+		ClearPlates();
+		yield return RealPresses();
+	}
+
+	private IEnumerator RealPresses()
+	{
+		List<PlayerView> locals = LocalPlayers.Local();
+		PlayerView view = locals.Count > 0 ? locals[0] : null;
+		int playerId = view != null ? LocalPlayers.PlayerId(view) : 0;
+		Entity chef = view != null ? PlayerEntity(playerId) : Entity.Null;
+		Entity proxy = BeltProxy();
+		if (chef == Entity.Null || Keyboard.current == null || proxy == Entity.Null)
+		{
+			string why = "no local chef / keyboard / proxy (" + locals.Count + " local players)";
+			foreach (string n in new[] { "press.vanilla-places (U5)", "press.vanilla-takes (U5)", "press.pointer-places (U9)", "press.pointer-takes (U9)", "pointer.reach-over-belts (U9)" })
+			{
+				Check(n, ok: false, why);
+			}
+			yield break;
+		}
+		// vanilla control: no pointer, the chef faces the belt tile
+		SetPointerHooks(facingPointer: false);
+		yield return PointerSelfTest.Teleport(view, _outside);
+		yield return Face(view, _towardBelt);
+		CAttemptingInteraction look = _em.HasComponent<CAttemptingInteraction>(chef) ? _em.GetComponentData<CAttemptingInteraction>(chef) : default(CAttemptingInteraction);
+		string facing = "look target " + (look.Target == proxy ? "belt" : look.Target.ToString()) + " " + look.Result;
+		ClearPlates();
+		Entity hand = PutInto(chef, PlateId);
+		int placed = SushiHost.Stats.Placed;
+		yield return Frames(3);
+		string decide = DecideNow(proxy, chef);
+		yield return PressGrab();
+		Check("press.vanilla-places (U5)", SushiHost.Stats.Placed == placed + 1 && Held(chef) == Entity.Null && SushiHost.Carriers.Values.Any(c => Held(c) == hand), facing + "; decide " + decide + "; " + TakePlaceDiag());
+		FillPlates();
+		ClearHolder(chef);
+		int taken = SushiHost.Stats.Taken;
+		yield return Frames(3);
+		decide = DecideNow(proxy, chef);
+		yield return PressGrab();
+		Check("press.vanilla-takes (U5)", SushiHost.Stats.Taken == taken + 1 && Held(chef) != Entity.Null, facing + "; decide " + decide + "; " + TakePlaceDiag());
+		ClearHolder(chef);
+		ClearPlates();
+		if (!QolGate.Builder)
+		{
+			RestorePointerHooks();
+			Skip("press.pointer-places (U9)", "the Builder module (QoL pointer) is off");
+			Skip("press.pointer-takes (U9)", "the Builder module (QoL pointer) is off");
+			Skip("pointer.reach-over-belts (U9)", "the Builder module (QoL pointer) is off");
+			yield break;
+		}
+		// QoL pointer: the lane under the pointer
+		SetPointerHooks(facingPointer: true);
+		PointAt(new Vector3(_beltNext.x, 0f, _beltNext.y));
+		yield return new WaitForSecondsRealtime(0.6f);
+		hand = PutInto(chef, PlateId);
+		placed = SushiHost.Stats.Placed;
+		yield return Frames(3);
+		string pointer = Describe(playerId);
+		decide = DecideNow(proxy, chef);
+		yield return PressGrab();
+		Check("press.pointer-places (U9)", SushiHost.Stats.Placed == placed + 1 && Held(chef) == Entity.Null && SushiHost.Carriers.Values.Any(c => Held(c) == hand), pointer + "; decide " + decide + "; " + TakePlaceDiag());
+		FillPlates();
+		ClearHolder(chef);
+		taken = SushiHost.Stats.Taken;
+		yield return Frames(3);
+		pointer = Describe(playerId);
+		decide = DecideNow(proxy, chef);
+		yield return PressGrab();
+		Check("press.pointer-takes (U9)", SushiHost.Stats.Taken == taken + 1 && Held(chef) != Entity.Null, pointer + "; decide " + decide + "; " + TakePlaceDiag());
+		ClearHolder(chef);
+		ClearPlates();
+		yield return ReachOverBelts(playerId);
+		RestorePointerHooks();
+	}
+
+	/// <summary>U9: with the pointer, a counter behind the belt (at most two lanes in between) is a target at arm length 1.</summary>
+	private IEnumerator ReachOverBelts(int playerId)
+	{
+		Vector2Int step = new Vector2Int(Mathf.RoundToInt(_towardBelt.x), Mathf.RoundToInt(_towardBelt.z));
+		Vector2Int t = _beltNext;
+		int lanes = 0;
+		while (SushiHost.Layout.Occupies(new SushiTile(t.x, t.y)))
+		{
+			lanes += SushiHost.Layout.LanesIn(new SushiTile(t.x, t.y)).Count;
+			t += step;
+		}
+		SushiSite site = SushiSiteReader.ReadLive(_em, _tiles, e => SushiEcs.IsOwn(_em, e));
+		SushiTile target = new SushiTile(t.x, t.y);
+		SushiTile last = new SushiTile(t.x - step.x, t.y - step.y);
+		if (lanes > SushiReach.MaxLanes || !site.Indoor(target) || site.Occupied(target) || site.Edge(last, target) != SushiEdgeKind.Open || site.StreetPath.Contains(target) || site.EntranceInside == target)
+		{
+			Skip("pointer.reach-over-belts (U9)", "no free indoor tile right behind the belt (" + target + ", " + lanes + " lanes)");
+			yield break;
+		}
+		Entity counter = Entity.Null;
+		yield return Spawn(CountertopId, t, Quaternion.LookRotation(-_towardBelt), e => counter = e);
+		PointAt(new Vector3(t.x, 0f, t.y));
+		yield return new WaitForSecondsRealtime(0.6f);
+		bool ok = PointerInteractionSystem.LastDecisions.TryGetValue(playerId, out PointerInteractionSystem.Decision d) && d.Overridden && counter != Entity.Null && d.Target == counter;
+		Check("pointer.reach-over-belts (U9)", ok, "counter at " + target + " behind " + lanes + " lanes, bonus " + SushiReach.Bonus(_outside.x, _outside.y, t.x, t.y) + "; " + Describe(playerId));
+		Remove(counter);
+		_spawned.Remove(counter);
+		yield return Frames(3);
+	}
+
+	private static string Describe(int playerId)
+	{
+		if (!PointerInteractionSystem.LastDecisions.TryGetValue(playerId, out PointerInteractionSystem.Decision d))
+		{
+			return "no pointer decision";
+		}
+		return "pointer " + d.Choice + " overridden " + d.Overridden + " picked " + d.Picked + " target " + d.Target + " vanilla " + d.VanillaTarget + " (frame " + (Time.frameCount - d.Frame) + " ago)";
+	}
+
+	private static void PointAt(Vector3 p)
+	{
+		LocalPointer.TestGround = p;
+		LocalPointer.TestTop = p;
+	}
+
+	private void SetPointerHooks(bool facingPointer)
+	{
+		_hooksSet = true;
+		LocalPointer.TestForceKeyboard = true;
+		PointerOptions.TestFacing = facingPointer;
+		PointerOptions.TestArm = 1;
+		PointerInteractionSystem.TestNoFeedback = true;
+		LocalPointer.TestGround = null;
+		LocalPointer.TestTop = null;
+	}
+
+	private void RestorePointerHooks()
+	{
+		if (!_hooksSet)
+		{
+			return;
+		}
+		_hooksSet = false;
+		LocalPointer.TestForceKeyboard = false;
+		LocalPointer.TestGround = null;
+		LocalPointer.TestTop = null;
+		PointerOptions.TestFacing = null;
+		PointerOptions.TestArm = null;
+		PointerInteractionSystem.TestNoFeedback = false;
+	}
+
+	/// <summary>Turns the local chef (client-authoritative rotation) towards <paramref name="direction"/> for a few frames.</summary>
+	private static IEnumerator Face(PlayerView view, Vector3 direction)
+	{
+		Quaternion q = Quaternion.LookRotation(direction, Vector3.up);
+		for (int i = 0; i < 20; i++)
+		{
+			PlayerMovementComponent movement = LocalPlayers.Movement(view);
+			Rigidbody body = FacingPatch.Body(movement);
+			Transform root = FacingPatch.Root(movement);
+			if (body != null)
+			{
+				body.angularVelocity = Vector3.zero;
+				body.rotation = q;
+			}
+			if (root != null)
+			{
+				root.rotation = q;
+			}
+			yield return null;
+		}
+	}
+
+	/// <summary>Real Input System press of the grab key on the paired keyboard (down for a few frames, then up).</summary>
+	private static IEnumerator PressGrab()
+	{
+		Keyboard keyboard = Keyboard.current;
+		if (keyboard == null)
+		{
+			yield break;
+		}
+		InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.P));
+		for (int i = 0; i < 4; i++)
+		{
+			yield return null;
+		}
+		InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+		yield return new WaitForSecondsRealtime(0.8f);
+	}
+
+	private Entity PlayerEntity(int playerId)
+	{
+		using EntityQuery q = _em.CreateEntityQuery(typeof(CPlayer));
+		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+		foreach (Entity e in all)
+		{
+			if (_em.GetComponentData<CPlayer>(e).ID == playerId)
+			{
+				return e;
+			}
+		}
+		return Entity.Null;
+	}
+
+	/// <summary>
+	/// Customers (U5 any belt): full plates next to an occupied table set join its grab points, and vanilla
+	/// TakeForCustomerOrders turns them into proposals plate -> table. The fake set is occupied by a fake group that carries
+	/// CCustomerGroup (vanilla ClearOccupations drops an occupation whose group is no customer group).
+	/// </summary>
+	private IEnumerator CustomerChecks()
+	{
+		FillPlates();
+		Entity group = _em.CreateEntity(typeof(CCustomerGroup), typeof(CDoNotPersist));
+		_em.AddBuffer<CGroupMember>(group);
+		Entity set = _em.CreateEntity(typeof(CTableSet), typeof(COccupiedByGroup), typeof(CDoNotPersist));
+		_em.AddBuffer<CTableSetGrabPoints>(set);
+		_em.SetComponentData(set, new COccupiedByGroup { Group = group });
+		Entity part = _em.CreateEntity(typeof(CPartOfTableSet), typeof(CPosition), typeof(CDoNotPersist));
+		_em.SetComponentData(part, new CPartOfTableSet { TableSet = set });
+		_em.SetComponentData(part, new CPosition(new Vector3(_outside.x, 0f, _outside.y)));
+		_spawned.Add(group);
+		_spawned.Add(set);
+		_spawned.Add(part);
+		int points = SushiHost.Stats.GrabPoints;
+		int runs = SushiGrabPointSystem.Runs, sets = SushiGrabPointSystem.OccupiedSets, near = SushiGrabPointSystem.BeltNeighbours, seen = SushiGrabPointSystem.FullSeen;
+		SushiCustomerProbeSystem.Probing = true;
+		SushiCustomerProbeSystem.Proposals = 0;
+		yield return new WaitForSecondsRealtime(1.5f);
+		SushiCustomerProbeSystem.Probing = false;
+		string diag = "runs +" + (SushiGrabPointSystem.Runs - runs) + ", occupied sets +" + (SushiGrabPointSystem.OccupiedSets - sets) + ", belt neighbours +" + (SushiGrabPointSystem.BeltNeighbours - near) + ", full plates seen +" + (SushiGrabPointSystem.FullSeen - seen) + ", set still occupied " + (_em.Exists(set) && _em.HasComponent<COccupiedByGroup>(set));
+		Check("customers.grab-points (U5)", SushiHost.Stats.GrabPoints > points, "+" + (SushiHost.Stats.GrabPoints - points) + "; " + diag);
+		// vanilla TakeForCustomerOrders turns them into proposals from the plates to the table (order matching is vanilla's)
+		Check("customers.vanilla-proposals", SushiCustomerProbeSystem.Proposals > 0, SushiCustomerProbeSystem.Proposals + " proposals plate -> table");
+		Remove(part);
+		Remove(set);
+		Remove(group);
+		ClearPlates();
+	}
+
 	// ---------------------------------------------------------------- spots and game actions
 
+	/// <summary>
+	/// An 8-tile loop the belt rules accept on this map: 2 x 4 / 4 x 2 rings first (a 3 x 3 ring encloses its middle tile, which
+	/// the rules refuse unless that tile is blocked anyway), then 3 x 3; plus a free indoor tile beside a straight belt tile
+	/// that stays reachable with the belt in place (grabber, fake table part, where the chef stands).
+	/// </summary>
 	private bool FindSpot(SushiSite site)
 	{
-		foreach (SushiTile t in site.Tiles.OrderBy(t => t.Y).ThenBy(t => t.X))
+		foreach ((SushiTrack track, int x0, int y0, int x1, int y1) in SushiTestSpots.Candidates(site))
 		{
-			SushiTrack track = SushiDraft.Rectangle(t.X, t.Y, t.X + 2, t.Y + 2, clockwise: false, SushiSide.Right);
-			if (!SushiRules.Validate(track, site).Ok)
+			if (TryRing(site, track, x0, y0, x1, y1))
 			{
-				continue;
+				return true;
 			}
-			SushiTile east = new SushiTile(t.X + 3, t.Y + 1);
-			SushiTile edge = new SushiTile(t.X + 2, t.Y + 1);
-			if (!site.Indoor(east) || site.Occupied(east) || site.Edge(edge, east) != SushiEdgeKind.Open || site.StreetPath.Contains(east) || site.EntranceInside == east)
-			{
-				continue;
-			}
-			_track = track;
-			_x0 = t.X;
-			_y0 = t.Y;
-			_outside = new Vector2Int(east.X, east.Y);
-			return true;
 		}
 		return false;
+	}
+
+	/// <summary>The ring passes the full belt rules and has a free reachable indoor tile beside one of its straight tiles.</summary>
+	private bool TryRing(SushiSite site, SushiTrack track, int x0, int y0, int x1, int y1)
+	{
+		if (!SushiRules.Validate(track, site).Ok)
+		{
+			return false;
+		}
+		HashSet<SushiTile> reach = site.Reachable(track.Occupies, null);
+		foreach (SushiTile belt in track.Tiles.OrderBy(b => b.Y).ThenBy(b => b.X))
+		{
+			if (!track.In(belt).Any(p => p.Kind == SushiPieceKind.Straight))
+			{
+				continue;
+			}
+			foreach ((int dx, int dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+			{
+				SushiTile o = new SushiTile(belt.X + dx, belt.Y + dy);
+				if (track.Occupies(o) || !site.Indoor(o) || site.Occupied(o) || site.Edge(belt, o) != SushiEdgeKind.Open || site.StreetPath.Contains(o) || site.EntranceInside == o || !reach.Contains(o))
+				{
+					continue;
+				}
+				_track = track;
+				_x0 = x0;
+				_y0 = y0;
+				_x1 = x1;
+				_y1 = y1;
+				_outside = new Vector2Int(o.X, o.Y);
+				_beltNext = new Vector2Int(belt.X, belt.Y);
+				_towardBelt = new Vector3(-dx, 0f, -dy);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// No free spot: clear the cheapest rings that pass the hard rules (appliances on and around the ring removed, the test's own
+	/// run), re-read the restaurant and try the full rules again. <paramref name="done"/> gets the result.
+	/// </summary>
+	private IEnumerator ClearSpot(SushiSite site, Action<bool, string> done)
+	{
+		List<(SushiTrack track, int x0, int y0, int x1, int y1)> hard = SushiTestSpots.Candidates(site).Where(c => SushiTestSpots.HardOkIgnoringAppliances(c.track, site)).OrderBy(c => SushiTestSpots.Cost(c.track, site)).Take(SushiTestSpots.MaxClears).ToList();
+		int cleared = 0;
+		foreach ((SushiTrack track, int x0, int y0, int x1, int y1) c in hard)
+		{
+			cleared += SushiTestSpots.Clear(_em, _tiles, c.track, e => SushiEcs.IsOwn(_em, e));
+			yield return Frames(6);
+			SushiSite now = SushiSiteReader.ReadLive(_em, _tiles, e => SushiEcs.IsOwn(_em, e));
+			if (TryRing(now, c.track, c.x0, c.y0, c.x1, c.y1))
+			{
+				done(true, "cleared " + cleared + " appliances");
+				yield break;
+			}
+		}
+		done(false, hard.Count + " rings pass the hard rules, " + cleared + " appliances cleared without a fit");
 	}
 
 	private int? Money()
@@ -914,7 +1268,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 
 	private IEnumerator CaptureWorld(string name)
 	{
-		Vector3 focus = new Vector3(_x0 + 1f, 0.6f, _y0 + 1f);
+		Vector3 focus = new Vector3((_x0 + _x1) * 0.5f, 0.6f, (_y0 + _y1) * 0.5f);
 		yield return Shoot(name, focus, new Vector3(0.6f, 3.4f, -3.2f), 3.2f, inRestaurant: true);
 	}
 

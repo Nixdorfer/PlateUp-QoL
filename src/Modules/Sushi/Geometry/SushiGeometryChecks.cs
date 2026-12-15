@@ -102,6 +102,9 @@ public static class SushiGeometryChecks
 		check("piece.lengths", Near(straight.Length, 1f) && Near(innerR.Length, Pi8) && Near(outerR.Length, 3f * Pi8) && uturn.Length == 0f, innerR.Length + " " + outerR.Length);
 		check("piece.quarters.straight", straight.Quarters == (SushiQuarter.NE | SushiQuarter.SE) && new SushiPiece(o, SushiDir.N, SushiDir.N, SushiSide.Left).Quarters == (SushiQuarter.NW | SushiQuarter.SW) && new SushiPiece(o, SushiDir.E, SushiDir.E, SushiSide.Right).Quarters == (SushiQuarter.SE | SushiQuarter.SW), "");
 		check("piece.quarters.turns", innerR.Quarters == SushiQuarter.SE && outerL.Quarters == (SushiQuarter.All & ~SushiQuarter.SE) && innerL.Quarters == SushiQuarter.SW && outerR.Quarters == (SushiQuarter.NE | SushiQuarter.SE | SushiQuarter.NW), "");
+		SushiTrack one = new SushiTrack();
+		one.Add(straight);
+		check("track.covers-point (U9)", SushiTrack.QuarterAt(new SushiVec2(0.3f, 0.2f)) == SushiQuarter.NE && SushiTrack.QuarterAt(new SushiVec2(-0.3f, -0.2f)) == SushiQuarter.SW && SushiTrack.QuarterAt(new SushiVec2(2.3f, 0.6f)) == SushiQuarter.SE && one.CoversPoint(new SushiVec2(0.3f, -0.4f)) && one.CoversPoint(new SushiVec2(0.1f, 0.4f)) && !one.CoversPoint(new SushiVec2(-0.3f, 0.1f)) && !one.CoversPoint(new SushiVec2(1.3f, 0.1f)), "");
 		check("piece.inner-outer-same-corner-disjoint", (new SushiPiece(o, SushiDir.N, SushiDir.E, SushiSide.Right).Quarters & new SushiPiece(o, SushiDir.W, SushiDir.S, SushiSide.Right).Quarters) == 0, "N->E inner + W->S outer around SE");
 		check("piece.ports", innerR.ExitPort.Equals(new SushiPort(new SushiTile(1, 0), SushiDir.E, SushiSide.Right)) && innerR.EntryPort.Equals(new SushiPort(o, SushiDir.N, SushiSide.Right)), innerR.ExitPort.ToString());
 		check("piece.points.straight", Near(SushiShape.Start(straight), new SushiVec2(0.25f, -0.5f)) && Near(SushiShape.End(straight), new SushiVec2(0.25f, 0.5f)), SushiShape.Start(straight) + " " + SushiShape.End(straight));

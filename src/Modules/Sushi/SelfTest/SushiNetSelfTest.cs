@@ -29,7 +29,7 @@ namespace PlateUpQoL.Sushi.SelfTest;
 /// <c>--qol-sushinet-selftest-quit</c>, <c>--qol-sushinet-selftest-out=DIR</c>. One game instance (single player host): the client
 /// side is exercised through the same code a client runs (the editor's remote path over QolNet with <see cref="SushiNet.ForceRemote"/>,
 /// the wire formats and <see cref="SushiPhaseSync"/> fed with the host's real pushes).
-/// Title: the pure WP16 checks in the game's Mono, registration, texts. Restaurant night 0: a test door on an edge of a free 3 x 3
+/// Title: the pure WP16 checks in the game's Mono, registration, texts. Restaurant night 0: a test door on an edge of a free 2 x 4 / 4 x 2 / 3 x 3
 /// ring; the belt editor in client mode reads the host's site (<c>sushi.site</c>), draws the ring with four strokes and applies it
 /// over <c>sushi.apply</c> → the door becomes a hatch in the same apply (free; the belt charged); track / phase pushes; a stale draft
 /// is refused; F8 guard (edge tools, a host job, a real <c>fb.apply</c>) refuses a door on the crossed edge; the hatch model under
@@ -77,6 +77,10 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 	private int _x0;
 
 	private int _y0;
+
+	private int _x1;
+
+	private int _y1;
 
 	private LayoutPosition _doorA;
 
@@ -309,7 +313,27 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 		_moneyBefore = Money();
 		SushiSite site = LiveSite();
 		bool spot = FindSpot(site, cs.Read());
-		Check("setup.spot", spot, spot ? "ring " + _x0 + "," + _y0 + " .. " + (_x0 + 2) + "," + (_y0 + 2) + ", door " + _doorA + "|" + _doorB : "no free 3 x 3 indoor ring with an open interior edge on that map");
+		string how = "free";
+		if (!spot)
+		{
+			// no free spot: clear the cheapest rings that pass the hard rules (the test's own fresh run), then the full rules again
+			string freeWhy = SushiTestSpots.Why(site);
+			LayoutBlueprint bp0 = cs.Read();
+			List<(SushiTrack track, int x0, int y0, int x1, int y1)> hard = SushiTestSpots.Candidates(site).Where(c => SushiTestSpots.HardOkIgnoringAppliances(c.track, site) && FirstEdgeOk(site, bp0, c.x0, c.y0)).OrderBy(c => SushiTestSpots.Cost(c.track, site)).Take(SushiTestSpots.MaxClears).ToList();
+			int cleared = 0;
+			foreach ((SushiTrack track, int x0, int y0, int x1, int y1) c in hard)
+			{
+				cleared += SushiTestSpots.Clear(_em, _tiles, c.track, e => SushiEcs.IsOwn(_em, e));
+				yield return Frames(6);
+				if (TryRing(LiveSite(), cs.Read(), c.track, c.x0, c.y0, c.x1, c.y1))
+				{
+					spot = true;
+					break;
+				}
+			}
+			how = (spot ? "cleared " : "no fit after clearing ") + cleared + " appliances (" + hard.Count + " hard-rule rings); free search: " + freeWhy;
+		}
+		Check("setup.spot", spot, how + "; " + (spot ? "ring " + _x0 + "," + _y0 + " .. " + _x1 + "," + _y1 + ", door " + _doorA + "|" + _doorB : "no free 2 x 4 / 4 x 2 / 3 x 3 indoor ring with an open interior edge on that map"));
 		if (!spot)
 		{
 			yield break;
@@ -376,11 +400,11 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 			SushiNet.ForceRemote = false;
 			yield break;
 		}
-		float x = _x0, y = _y0;
-		doc.Model.Left(new SushiVec2(x, y - 0.2f), new SushiVec2(x + 2f, y), SushiSpeed.Slow);
-		doc.Model.Left(new SushiVec2(x + 2.2f, y), new SushiVec2(x + 2f, y + 2f), SushiSpeed.Slow);
-		doc.Model.Left(new SushiVec2(x + 2f, y + 2.2f), new SushiVec2(x, y + 2f), SushiSpeed.Slow);
-		doc.Model.Left(new SushiVec2(x - 0.2f, y + 2f), new SushiVec2(x, y), SushiSpeed.Slow);
+		float x = _x0, y = _y0, x1 = _x1, y1 = _y1;
+		doc.Model.Left(new SushiVec2(x, y - 0.2f), new SushiVec2(x1, y), SushiSpeed.Slow);
+		doc.Model.Left(new SushiVec2(x1 + 0.2f, y), new SushiVec2(x1, y1), SushiSpeed.Slow);
+		doc.Model.Left(new SushiVec2(x1, y1 + 0.2f), new SushiVec2(x, y1), SushiSpeed.Slow);
+		doc.Model.Left(new SushiVec2(x - 0.2f, y1), new SushiVec2(x, y), SushiSpeed.Slow);
 		yield return Frames(4);
 		HashSet<SushiTile> ringTiles = new HashSet<SushiTile>(_ring.Tiles);
 		bool tiles = ringTiles.SetEquals(doc.Model.Track.Tiles) && doc.Model.Track.Count == 8;
@@ -531,7 +555,7 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 		yield return Frames(4);
 		string digest = cs == null ? "" : LayoutDigest.Of(cs.Read());
 		Check("restore.layout", error == null && digest == origDigest && KindNow() == SushiEdgeKind.Open, "error " + (error ?? "-") + " edge " + KindNow());
-		SushiTrack ring = SushiDraft.Rectangle(_x0, _y0, _x0 + 2, _y0 + 2, clockwise: false, SushiSide.Right);
+		SushiTrack ring = SushiDraft.Rectangle(_x0, _y0, _x1, _y1, clockwise: false, SushiSide.Right);
 		SushiQuote q = SushiRules.Quote(SushiHost.Track, ring, SushiHost.Prices);
 		if ((Money() ?? 0) < q.Net + 50)
 		{
@@ -616,30 +640,44 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 		return cs == null ? SushiEdgeKind.Wall : SushiDoors.KindIn(cs.Read(), new SushiEdge(SushiSiteReader.Tile(_doorA), SushiSiteReader.Tile(_doorB)));
 	}
 
-	/// <summary>A 3 x 3 ring the belt rules accept whose first edge is an open interior edge (the test door goes there).</summary>
+	/// <summary>
+	/// An 8-tile ring the belt rules accept whose first edge is an open interior edge (the test door goes there): 2 x 4 / 4 x 2
+	/// first (a 3 x 3 ring encloses its middle tile, which the rules refuse unless that tile is blocked anyway), then 3 x 3.
+	/// </summary>
 	private bool FindSpot(SushiSite site, LayoutBlueprint bp)
 	{
-		foreach (SushiTile t in site.Tiles.OrderBy(t => t.Y).ThenBy(t => t.X))
+		foreach ((SushiTrack track, int x0, int y0, int x1, int y1) in SushiTestSpots.Candidates(site))
 		{
-			SushiTrack track = SushiDraft.Rectangle(t.X, t.Y, t.X + 2, t.Y + 2, clockwise: false, SushiSide.Right);
-			if (!SushiRules.Validate(track, site).Ok)
+			if (TryRing(site, bp, track, x0, y0, x1, y1))
 			{
-				continue;
+				return true;
 			}
-			LayoutPosition a = new LayoutPosition(t.X, t.Y);
-			LayoutPosition b = new LayoutPosition(t.X + 1, t.Y);
-			if (!Editing.EditableEdge(bp, a, b) || Editing.EdgeType(bp, a, b) != Editing.Passage || site.Edge(t, new SushiTile(t.X + 1, t.Y)) != SushiEdgeKind.Open)
-			{
-				continue;
-			}
-			_ring = track;
-			_x0 = t.X;
-			_y0 = t.Y;
-			_doorA = a;
-			_doorB = b;
-			return true;
 		}
 		return false;
+	}
+
+	/// <summary>The ring's first edge (x0, y0)-(x0 + 1, y0) is an editable open passage inside one room (the test door goes there).</summary>
+	private static bool FirstEdgeOk(SushiSite site, LayoutBlueprint bp, int x0, int y0)
+	{
+		LayoutPosition a = new LayoutPosition(x0, y0);
+		LayoutPosition b = new LayoutPosition(x0 + 1, y0);
+		return Editing.EditableEdge(bp, a, b) && Editing.EdgeType(bp, a, b) == Editing.Passage && site.Edge(new SushiTile(x0, y0), new SushiTile(x0 + 1, y0)) == SushiEdgeKind.Open;
+	}
+
+	private bool TryRing(SushiSite site, LayoutBlueprint bp, SushiTrack track, int x0, int y0, int x1, int y1)
+	{
+		if (!FirstEdgeOk(site, bp, x0, y0) || !SushiRules.Validate(track, site).Ok)
+		{
+			return false;
+		}
+		_ring = track;
+		_x0 = x0;
+		_y0 = y0;
+		_x1 = x1;
+		_y1 = y1;
+		_doorA = new LayoutPosition(x0, y0);
+		_doorB = new LayoutPosition(x0 + 1, y0);
+		return true;
 	}
 
 	private int? Money()
@@ -716,7 +754,7 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 
 	private IEnumerator CaptureWorld(string name)
 	{
-		Vector3 focus = new Vector3(_x0 + 1f, 0.6f, _y0 + 1f);
+		Vector3 focus = new Vector3((_x0 + _x1) * 0.5f, 0.6f, (_y0 + _y1) * 0.5f);
 		yield return new WaitForEndOfFrame();
 		Camera main = Camera.main;
 		GameObject go = new GameObject("sushinet self-test camera");
