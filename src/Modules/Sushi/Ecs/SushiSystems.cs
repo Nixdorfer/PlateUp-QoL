@@ -808,7 +808,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 }
 
 /// <summary>
-/// Self-test probe (idle unless <see cref="Enabled"/>): counts the proposals vanilla <see cref="TakeForCustomerOrders"/> made
+/// Self-test probe (idle unless <see cref="Probing"/>): counts the proposals vanilla <see cref="TakeForCustomerOrders"/> made
 /// from a belt plate to a table set this frame, i.e. that the grab points <see cref="SushiGrabPointSystem"/> adds really reach
 /// the customers' transfer path.
 /// </summary>
@@ -816,7 +816,7 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 [UpdateAfter(typeof(TakeForCustomerOrders))]
 public class SushiCustomerProbeSystem : GameSystemBase, IModSystem
 {
-	public static bool Enabled;
+	public static bool Probing;
 
 	public static int Proposals;
 
@@ -832,7 +832,7 @@ public class SushiCustomerProbeSystem : GameSystemBase, IModSystem
 
 	protected override void OnUpdate()
 	{
-		if (!Enabled || !QolGate.Sushi || SushiHost.Carriers.Count == 0)
+		if (!Probing || !QolGate.Sushi || SushiHost.Carriers.Count == 0)
 		{
 			return;
 		}
