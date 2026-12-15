@@ -166,7 +166,7 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		bool enabled = GeneralSettings.OrderHud?.Value ?? true;
 		int maxCells = GeneralSettings.OrderHudMaxCells?.Value ?? 12;
 		bool takeoutGate = QolGate.Takeout;
-		IEnumerator body = Run();
+		IEnumerator body = Core.QolSelfTestDay.Flatten(Run());
 		while (true)
 		{
 			object current;
@@ -433,6 +433,10 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 
 	private IEnumerator DayChecks()
 	{
+		// Night 0 of a fresh run has no dining table yet (vanilla grants it as a parcel once the starting card is picked, so
+		// it stood only from the day start on, after the day's table update): picked and opened now as a player would, else a
+		// vanilla table is placed (round 3: 2 groups, none ordered in 240 s).
+		yield return Core.QolSelfTestDay.SettleNightZero(_world, _world.GetExistingSystem<TileManager>(), Info);
 		int day = Day();
 		// Night 0 has the starting parcels at the door (CPreventStartDayPost) and may show popups (cards): the trigger alone
 		// does not start the day then (batch test: day 0 -> 0). Same loop as the extras / desks self-tests.
@@ -467,7 +471,8 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 				yield return new WaitForSecondsRealtime(1f);
 			}
 		}
-		Check("day.group-ordered", group != Entity.Null, "groups=" + Count(typeof(CCustomerGroup)));
+		Check("day.group-ordered", group != Entity.Null, "groups " + Count(typeof(CCustomerGroup)) + ", seated " + Count(typeof(CAssignedTable)) + ", ready to order " + Count(typeof(CGroupReadyToOrder))
+			+ ", waiting for food " + Count(typeof(CWaitingForItem)) + ", queued " + Count(typeof(CQueuePosition)) + ", tables " + Count(typeof(CApplianceTable)) + ", table sets " + Count(typeof(CTableSet)));
 		if (group == Entity.Null)
 		{
 			yield break;
@@ -527,16 +532,30 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		yield return new WaitForSecondsRealtime(2.1f);
 		int delta = OrderHudCollector.Pushes - pushes;
 		Check("push.period-0.5s", delta >= 3 && delta <= 15, delta + " pushes in 2.1 s");
+		Core.QolOnGuiProbe.Ensure();
+		yield return null;
 		int drawn = OrderHudView.DrawnFrames;
 		int repaints = OrderHudView.Repaints;
+		int probe = Core.QolOnGuiProbe.Repaints;
 		bool show = OrderHudView.ShouldShow();
-		float drawUntil = Time.realtimeSinceStartup + 2f;
+		float drawUntil = Time.realtimeSinceStartup + 3f;
 		do
 		{
 			yield return new WaitForSecondsRealtime(0.25f);
 		}
 		while (OrderHudView.DrawnFrames == drawn && Time.realtimeSinceStartup < drawUntil);
-		Check("view.shows-during-day", show && OrderHudView.ShouldShow() && OrderHudView.DrawnFrames > drawn, "show=" + show + " drawn frames +" + (OrderHudView.DrawnFrames - drawn) + " repaints +" + (OrderHudView.Repaints - repaints) + " last skip '" + OrderHudView.LastSkip + "' view " + (OrderHudView.Instance != null ? OrderHudView.Instance.isActiveAndEnabled.ToString() : "none"));
+		int probeDelta = Core.QolOnGuiProbe.Repaints - probe;
+		string viewDetail = "show=" + show + " drawn frames +" + (OrderHudView.DrawnFrames - drawn) + " bar repaints +" + (OrderHudView.Repaints - repaints) + " engine repaints (probe) +" + probeDelta
+			+ " last skip '" + OrderHudView.LastSkip + "' view " + (OrderHudView.Instance != null ? OrderHudView.Instance.isActiveAndEnabled.ToString() : "none");
+		if (OrderHudView.DrawnFrames == drawn && probeDelta == 0)
+		{
+			// Not a bar fault: no script got an IMGUI repaint in 3 s (the game window is not presented in this session).
+			Skip("view.shows-during-day", "the engine painted no IMGUI at all in 3 s (window not presented): " + viewDetail);
+		}
+		else
+		{
+			Check("view.shows-during-day", show && OrderHudView.ShouldShow() && OrderHudView.DrawnFrames > drawn, viewDetail);
+		}
 		yield return CountdownCheck();
 		List<OrderHudEntry> visible = OrderHudView.State.Current(Time.realtimeSinceStartup).Take(OrderHudView.MaxCells).ToList();
 		yield return WaitIcons(visible);
