@@ -69,15 +69,20 @@ internal static class SushiEcs
 
 /// <summary>
 /// Host: keeps the belt entities in line with the applied track (one proxy per belt tile, one plate per tile lane, all
-/// CDoNotPersist), restores the track from the side file after a load / for a new restaurant, writes it before a full save,
-/// refreshes the editor's site / balance and runs the editor's apply request (night only, charged through the Builder's
-/// construction costs while those are on; a downgrade refunds in full, U5). Module off: nothing is built or applied.
+/// CDoNotPersist), restores the track from the side file after a load / for a new restaurant (same day and coins only),
+/// writes it before a full save, refreshes the editor's site / balance and runs the editor's apply request (night only,
+/// always charged at the F1 sushi prices; a downgrade refunds in full, U5). A restored track, and the track when the module
+/// is switched on again, is validated against the live restaurant (after the world settles) before anything is built; an
+/// invalid one is dropped. Module off: every proxy and plate is removed (with the food on it; exact vanilla), nothing is
+/// built or applied; the track itself is kept for the side file and for switching on again.
 /// </summary>
 public class SushiBuildSystem : GameSystemBase, IModSystem
 {
 	private EntityQuery _own;
 
 	private EntityQuery _creating;
+
+	private EntityQuery _creatingAny;
 
 	private string _fingerprint;
 
@@ -89,11 +94,31 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 
 	private readonly List<Entity> _destroy = new List<Entity>();
 
+	/// <summary>Frames the world gets after a load / switch-on before the track is validated against it.</summary>
+	public const int SettleFrames = 20;
+
+	private const int MaxWaitFrames = 300;
+
+	private bool _wasOn;
+
+	private bool _validatePending = true;
+
+	private int _settle = SettleFrames;
+
+	private int? _loadMoney;
+
+	/// <summary>Tracks dropped by the restore / switch-on validation (self-test, diagnostics).</summary>
+	public static int Dropped;
+
+	/// <summary>The belt is validated and built (false while a restored / re-enabled track waits for its check).</summary>
+	public static bool Settled { get; private set; }
+
 	protected override void Initialise()
 	{
 		base.Initialise();
 		_own = GetEntityQuery(new QueryHelper().All(typeof(CAppliance), typeof(CPosition), typeof(CDoNotPersist)));
 		_creating = GetEntityQuery(new QueryHelper().All(typeof(CCreateAppliance), typeof(CPosition), typeof(CDoNotPersist)));
+		_creatingAny = GetEntityQuery(new QueryHelper().All(typeof(CCreateAppliance)));
 	}
 
 	protected override void OnUpdate()
@@ -128,11 +153,43 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 				HandleApply(SushiHost.Pending, on);
 				SushiHost.Pending = null;
 			}
-			if (on && (_syncedVersion != SushiHost.Version || UnityEngine.Time.frameCount % 60 == 0 || MapsStale()))
+			if (!on)
+			{
+				// off = vanilla: no belt entity may stay (they block tiles and hold food nobody can reach)
+				if (_wasOn || SushiHost.Tiles.Count > 0 || SushiHost.Carriers.Count > 0 || ++_frame % 60 == 0)
+				{
+					Teardown();
+				}
+				_wasOn = false;
+				_validatePending = true;
+				_settle = SettleFrames;
+				Settled = false;
+				return;
+			}
+			if (!_wasOn)
+			{
+				_wasOn = true;
+				_validatePending = true;
+				_settle = SettleFrames;
+			}
+			if (_validatePending)
+			{
+				Settled = false;
+				// wait for the world to settle; appliances still being created delay the check (at most MaxWaitFrames)
+				if (--_settle > 0 || _settle > -MaxWaitFrames && HasPendingAppliances())
+				{
+					return;
+				}
+				ValidateTrack();
+				_validatePending = false;
+				_syncedVersion = -1;
+			}
+			if (_syncedVersion != SushiHost.Version || UnityEngine.Time.frameCount % 60 == 0 || MapsStale())
 			{
 				Sync();
 				_syncedVersion = SushiHost.Version;
 			}
+			Settled = true;
 		}
 		catch (Exception ex)
 		{
@@ -147,7 +204,8 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		SushiTrack track = null;
 		try
 		{
-			track = SushiPersist.Load(_fingerprint, Day());
+			int? money = TryGetSingleton(out SMoney m) ? m.Amount : (int?)null;
+			track = SushiPersist.Load(_fingerprint, Day(), money, _loadMoney);
 		}
 		catch (Exception ex)
 		{
@@ -157,10 +215,67 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		SushiHost.Set(track ?? new SushiTrack());
 		SushiHost.Stats.Restores++;
 		_syncedVersion = -1;
+		_loadMoney = null;
+		_validatePending = true;
+		_settle = SettleFrames;
+		Settled = false;
 		if (track != null && track.Count > 0)
 		{
 			SushiModule.Log("belt restored (day " + Day() + ", " + track.Count + " lanes, " + SushiHost.Layout.Loops.Count + " loops)");
 		}
+	}
+
+	/// <summary>Appliances still waiting for their creation (a load / swap in progress): the site is not final yet.</summary>
+	private bool HasPendingAppliances()
+	{
+		using (NativeArray<Entity> creating = _creatingAny.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity e in creating)
+			{
+				if (!EntityManager.HasComponent<CAppliance>(e) && !SushiEcs.IsOwn(EntityManager, e))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// A restored / re-enabled track must still fit the live restaurant (appliances placed meanwhile, another layout): checked
+	/// with the editor's rules; a track that fails is dropped (never built on top of something).
+	/// </summary>
+	private void ValidateTrack()
+	{
+		SushiTrack track = SushiHost.Track;
+		if (track == null || track.Count == 0)
+		{
+			return;
+		}
+		SushiValidation v;
+		try
+		{
+			SushiSite site = SushiSiteReader.ReadLive(EntityManager, TileManager, e => SushiEcs.IsOwn(EntityManager, e));
+			v = SushiRules.Validate(track, site);
+		}
+		catch (Exception ex)
+		{
+			SushiModule.Warn("belt not validated (" + ex.Message + "): dropped");
+			v = null;
+		}
+		if (v != null && v.Ok)
+		{
+			return;
+		}
+		Dropped++;
+		SushiModule.Warn("belt dropped: it no longer fits the restaurant (" + (v?.First != null ? v.First.Key + " at " + v.First.Tile : "no site") + ")");
+		SushiHost.Set(new SushiTrack());
+	}
+
+	/// <summary>Removes every proxy and plate (and the food on them).</summary>
+	public void Teardown()
+	{
+		Sync(SushiRunLayout.Empty);
 	}
 
 	private bool MapsStale()
@@ -178,7 +293,11 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 	/// <summary>Brings the proxies / plates in line with <see cref="SushiHost.Layout"/>.</summary>
 	public void Sync()
 	{
-		SushiRunLayout layout = SushiHost.Layout;
+		Sync(SushiHost.Layout);
+	}
+
+	private void Sync(SushiRunLayout layout)
+	{
 		SushiHost.ClearMaps();
 		_destroy.Clear();
 		using (NativeArray<Entity> own = _own.ToEntityArray(Allocator.Temp))
@@ -208,7 +327,7 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 			EntityManager.DestroyEntity(e);
 			SushiHost.Stats.Destroyed++;
 		}
-		if (SushiGdo.TileId == 0 || SushiGdo.CarrierId == 0)
+		if (SushiGdo.TileId == 0 || SushiGdo.CarrierId == 0 || layout.IsEmpty)
 		{
 			return;
 		}
@@ -247,7 +366,7 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		if (id == SushiGdo.TileId)
 		{
 			SushiTile t = SushiEcs.TileOf(p);
-			if (layout.Occupies(t) && !SushiHost.Tiles.ContainsKey(t) && QolGate.Sushi)
+			if (layout.Occupies(t) && !SushiHost.Tiles.ContainsKey(t))
 			{
 				SushiHost.Tiles[t] = e;
 				SushiHost.TileEntities.Add(e);
@@ -295,7 +414,7 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		SushiValidation v = SushiRules.Validate(req.Track, site);
 		SushiQuote quote = SushiRules.Quote(SushiHost.Track, req.Track, SushiHost.Prices);
 		req.Quote = quote;
-		bool charge = ConstructionCosts.Enabled;
+		bool charge = SushiHost.ChargeCosts;
 		string why = SushiApplyRules.Blocker(!req.Track.SameAs(SushiHost.Track), v, quote, charge, SushiHost.Balance);
 		if (why != null)
 		{
@@ -328,6 +447,7 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		}
 		SushiHost.Stats.Applies++;
 		req.Result = null;
+		_validatePending = false;
 		SushiModule.Log("belt applied: " + req.Track.Count + " lanes, " + SushiHost.Layout.Loops.Count + " loops, net " + (charge ? quote.Net : 0));
 		Sync();
 		_syncedVersion = SushiHost.Version;
@@ -338,9 +458,10 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		base.BeforeSaving(system_type);
 		try
 		{
-			if (system_type == SaveSystemType.FullWorld && QolGate.Sushi && SushiHost.InKitchen && !string.IsNullOrEmpty(_fingerprint))
+			// written while off too (the track is kept; it is validated again when the module is switched on)
+			if (system_type == SaveSystemType.FullWorld && SushiHost.InKitchen && !string.IsNullOrEmpty(_fingerprint))
 			{
-				SushiPersist.Save(_fingerprint, Day(), SushiHost.Track);
+				SushiPersist.Save(_fingerprint, Day(), SushiHost.Track, TryGetSingleton(out SMoney money) ? money.Amount : (int?)null);
 				SushiHost.Stats.Saves++;
 			}
 		}
@@ -356,6 +477,14 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		if (system_type == SaveSystemType.FullWorld)
 		{
 			_resetPending = true;
+			try
+			{
+				_loadMoney = TryGetSingleton(out SMoney money) ? money.Amount : (int?)null;
+			}
+			catch (Exception)
+			{
+				_loadMoney = null;
+			}
 		}
 	}
 }
@@ -675,6 +804,51 @@ public class SushiGrabPointSystem : GameSystemBase, IModSystem
 			}
 		}
 		_added.Clear();
+	}
+}
+
+/// <summary>
+/// Self-test probe (idle unless <see cref="Enabled"/>): counts the proposals vanilla <see cref="TakeForCustomerOrders"/> made
+/// from a belt plate to a table set this frame, i.e. that the grab points <see cref="SushiGrabPointSystem"/> adds really reach
+/// the customers' transfer path.
+/// </summary>
+[UpdateInGroup(typeof(ItemTransferPropose))]
+[UpdateAfter(typeof(TakeForCustomerOrders))]
+public class SushiCustomerProbeSystem : GameSystemBase, IModSystem
+{
+	public static bool Enabled;
+
+	public static int Proposals;
+
+	private EntityQuery _proposals;
+
+	private readonly HashSet<Entity> _plates = new HashSet<Entity>();
+
+	protected override void Initialise()
+	{
+		base.Initialise();
+		_proposals = GetEntityQuery(typeof(CItemTransferProposal));
+	}
+
+	protected override void OnUpdate()
+	{
+		if (!Enabled || !QolGate.Sushi || SushiHost.Carriers.Count == 0)
+		{
+			return;
+		}
+		_plates.Clear();
+		foreach (Entity c in SushiHost.Carriers.Values)
+		{
+			_plates.Add(c);
+		}
+		using NativeArray<CItemTransferProposal> all = _proposals.ToComponentDataArray<CItemTransferProposal>(Allocator.Temp);
+		foreach (CItemTransferProposal p in all)
+		{
+			if (_plates.Contains(p.Source) && p.Destination != Entity.Null && EntityManager.Exists(p.Destination) && EntityManager.HasComponent<CTableSet>(p.Destination))
+			{
+				Proposals++;
+			}
+		}
 	}
 }
 

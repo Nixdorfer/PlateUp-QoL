@@ -31,9 +31,12 @@ namespace PlateUpQoL.Sushi.SelfTest;
 /// <summary>
 /// In-game self-test of WP14 (conveyor sushi, single player). Flags: <c>--qol-sushi-selftest</c>, <c>--qol-sushi-selftest-quit</c>,
 /// <c>--qol-sushi-selftest-out=DIR</c>. Title screen: the pure runtime checks in the game's Mono, GDOs / swap / prefabs / wiring,
-/// a console prefab shot. Restaurant (night 1): a 3 x 3 loop applied through the host apply (charged when construction costs
-/// are on), proxies / plates / views, pointer + ping hooks, the editor document, the side file round trip. Day 1: plates move,
-/// a smart grabber pushes onto and grabs from the belt, a player places / takes, customers' grab points, module off = vanilla.
+/// a console prefab shot. Restaurant (night 1): a 3 x 3 loop applied through the host apply (always charged; an upgrade to fast
+/// and back refunds in full), proxies / plates / views, pointer + ping hooks, the editor document (and its Builder
+/// requirement), the side file round trip (another run's coins get nothing), a belt blocked while the module was off is
+/// dropped when it is switched on. Day 1: plates move, a smart grabber pushes onto and grabs from the belt, a player's Grab
+/// runs through every interaction system of the group up to ours (places / takes), customers' grab points become vanilla
+/// TakeForCustomerOrders proposals, module off removes the belt (vanilla) and on rebuilds it.
 /// Everything is removed again. Expected: <see cref="ExpectedPass"/> PASS, 0 FAIL.
 /// </summary>
 public sealed class SushiSelfTest : MonoBehaviour
@@ -43,7 +46,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 	public const string QuitArgument = "--qol-sushi-selftest-quit";
 
 	/// <summary>Checks this test reports besides the pure runtime checks.</summary>
-	public const int OwnChecks = 39;
+	public const int OwnChecks = 47;
 
 	public static int ExpectedPass => OwnChecks + SushiRuntimeChecks.Count;
 
@@ -52,6 +55,8 @@ public sealed class SushiSelfTest : MonoBehaviour
 	private const int GrabberSmartId = -1238047163;
 
 	private const int PlateId = 793377380;
+
+	private const int CountertopId = -1248669347;
 
 	private static bool _armed;
 
@@ -324,8 +329,8 @@ public sealed class SushiSelfTest : MonoBehaviour
 		{
 			yield break;
 		}
-		// apply through the host request (charged while construction costs are on)
-		bool charge = ConstructionCosts.Enabled;
+		// apply through the host request (always charged at the F1 sushi prices)
+		bool charge = SushiHost.ChargeCosts;
 		SushiQuote quote = SushiRules.Quote(SushiHost.Track, _track, SushiHost.Prices);
 		_moneyBefore = Money();
 		if (charge && _moneyBefore.HasValue && _moneyBefore.Value < quote.Net)
@@ -343,7 +348,8 @@ public sealed class SushiSelfTest : MonoBehaviour
 		}
 		Check("apply.done", req.Done && req.Result == null && SushiHost.Track.SameAs(_track) && SushiHost.Stats.Applies == applies + 1, "result " + (req.Result ?? "ok") + ", " + SushiHost.Layout.Loops.Count + " loops");
 		int expectMoney = (moneyAtApply ?? 0) - (charge ? quote.Net : 0);
-		Check("apply.charged", Money() == expectMoney, "charge " + charge + " net " + quote.Net + " money " + moneyAtApply + " -> " + Money());
+		Check("apply.charged", charge && quote.Net > 0 && Money() == expectMoney, "charge " + charge + " net " + quote.Net + " money " + moneyAtApply + " -> " + Money());
+		yield return UpgradeDowngrade();
 		yield return Frames(8);
 		bool proxies = SushiHost.Tiles.Count == 8 && SushiHost.Tiles.All(kv => _em.Exists(kv.Value) && _em.HasComponent<CAppliance>(kv.Value) && _em.GetComponentData<CAppliance>(kv.Value).ID == SushiGdo.TileId && _tiles.GetOccupant(new IntVector3(kv.Key.X, 0, kv.Key.Y)) == kv.Value);
 		Check("build.proxies", proxies, SushiHost.Tiles.Count + " proxies");
@@ -359,12 +365,57 @@ public sealed class SushiSelfTest : MonoBehaviour
 		Check("ping.matches", SushiModule.PingMatches(new EntityContext(_em), proxy, new IntVector3(proxyTile.X, 0, proxyTile.Y)) && !SushiModule.PingMatches(new EntityContext(_em), _player, default(IntVector3)), "");
 		yield return EditorChecks();
 		yield return SidecarChecks();
+		yield return RevalidateChecks();
 		yield return CaptureWorld("sushi_belt_night");
 		yield return Day();
 	}
 
+	/// <summary>Applies <paramref name="track"/> through the host request; the request when done (null on time-out).</summary>
+	private IEnumerator ApplyTrack(SushiTrack track, Action<SushiHost.ApplyRequest> done)
+	{
+		SushiHost.ApplyRequest req = new SushiHost.ApplyRequest { Track = track.Clone() };
+		SushiHost.Pending = req;
+		float until = Time.realtimeSinceStartup + 5f;
+		while (!req.Done && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		done(req.Done ? req : null);
+	}
+
+	/// <summary>U5: the whole loop up to fast pays the difference; back to slow refunds it in full.</summary>
+	private IEnumerator UpgradeDowngrade()
+	{
+		SushiTrack fast = new SushiTrack(_track.Pieces.Select(p => p.WithSpeed(SushiSpeed.Fast)));
+		SushiQuote up = SushiRules.Quote(SushiHost.Track, fast, SushiHost.Prices);
+		if ((Money() ?? 0) < up.Net)
+		{
+			SetMoney(up.Net + 50);
+		}
+		int? m0 = Money();
+		SushiHost.ApplyRequest r1 = null;
+		yield return ApplyTrack(fast, r => r1 = r);
+		int? m1 = Money();
+		bool isFast = SushiHost.Track.SameAs(fast);
+		SushiQuote down = SushiRules.Quote(SushiHost.Track, _track, SushiHost.Prices);
+		SushiHost.ApplyRequest r2 = null;
+		yield return ApplyTrack(_track, r => r2 = r);
+		int? m2 = Money();
+		Check("apply.upgrade-downgrade (U5)", r1 != null && r1.Result == null && r2 != null && r2.Result == null && isFast && up.Net > 0 && m1 == m0 - up.Net && down.Net == -up.Net && m2 == m0 && SushiHost.Track.SameAs(_track),
+			"up " + up.Net + " (" + r1?.Result + ") down " + down.Net + " (" + r2?.Result + "), money " + m0 + " -> " + m1 + " -> " + m2);
+	}
+
 	private IEnumerator EditorChecks()
 	{
+		// the belt editor lives in the F8 editor: with the Builder module off it refuses to open (with its own message)
+		bool builder = QolGate.Builder;
+		QolGate.Builder = false;
+		SushiEditorDocument.Open();
+		yield return Frames(3);
+		bool refused = !EditMode.IsActive && !SushiEditorDocument.Instance.IsOpen;
+		QolGate.Builder = builder;
+		Check("editor.needs-builder", refused && QolText.T("sushi.edit.needBuilder") != "sushi.edit.needBuilder", "active " + EditMode.IsActive);
+		yield return Frames(2);
 		SushiEditorDocument.Open();
 		float until = Time.realtimeSinceStartup + 10f;
 		while (!EditMode.IsActive && Time.realtimeSinceStartup < until)
@@ -393,15 +444,148 @@ public sealed class SushiSelfTest : MonoBehaviour
 		build.BeforeSaving(SaveSystemType.FullWorld);
 		string fp = TryGetSingleton(out SFixedSeed seed) ? seed.Seed.StrValue ?? "" : "";
 		int day = TryGetSingleton(out SDay d) ? d.Day : 0;
-		SushiTrack saved = SushiPersist.Load(fp, day);
+		int? money = Money();
+		SushiTrack saved = SushiPersist.Load(fp, day, money);
 		Check("sidecar.written", saved != null && saved.SameAs(_track) && File.Exists(SushiPersist.PathFor(fp)), SushiPersist.PathFor(fp));
+		// another run on the same seed (other coins) or another day gets nothing
+		Check("sidecar.other-run-ignored", money.HasValue && SushiPersist.Load(fp, day, money + 12345) == null && SushiPersist.Load(fp, day + 1, money) == null, "money " + money);
 		// forget the belt, then "load": the side file brings it back and the entities are rebuilt
 		SushiHost.Set(new SushiTrack());
 		yield return Frames(4);
 		int afterForget = SushiHost.Tiles.Count;
 		build.AfterLoading(SaveSystemType.FullWorld);
-		yield return Frames(10);
+		yield return Frames(3);
+		yield return UntilSettled(6f);
+		yield return Frames(4);
 		Check("sidecar.restored", afterForget == 0 && SushiHost.Track.SameAs(_track) && SushiHost.Tiles.Count == 8 && SushiHost.Carriers.Count == 8, "after forget " + afterForget + ", restored " + SushiHost.Track.Count + " lanes, " + SushiHost.Tiles.Count + " proxies");
+	}
+
+	/// <summary>
+	/// Module off removes the belt; a counter put on a belt tile meanwhile makes the track invalid, so switching on drops it
+	/// instead of building a proxy on top of the counter. Then the belt is applied again for the day.
+	/// </summary>
+	private IEnumerator RevalidateChecks()
+	{
+		QolGate.Sushi = false;
+		yield return Frames(4);
+		bool gone = SushiHost.Tiles.Count == 0 && SushiHost.Carriers.Count == 0 && OwnCount() == 0;
+		SushiTile tile = _track.Tiles.OrderBy(t => t).First();
+		Entity blocker = Entity.Null;
+		yield return Spawn(CountertopId, new Vector2Int(tile.X, tile.Y), Quaternion.identity, e => blocker = e);
+		int dropped = SushiBuildSystem.Dropped;
+		QolGate.Sushi = true;
+		yield return Frames(3);
+		yield return UntilSettled(8f);
+		yield return Frames(4);
+		bool blocked = blocker != Entity.Null && _em.Exists(blocker);
+		Check("revalidate.blocked-dropped", gone && blocked && SushiBuildSystem.Dropped == dropped + 1 && SushiHost.Track.Count == 0 && SushiHost.Tiles.Count == 0 && OwnCount() == 0,
+			"gone " + gone + " blocker " + blocked + " dropped +" + (SushiBuildSystem.Dropped - dropped) + " lanes " + SushiHost.Track.Count + " proxies " + SushiHost.Tiles.Count);
+		Remove(blocker);
+		_spawned.Remove(blocker);
+		yield return Frames(4);
+		SushiQuote quote = SushiRules.Quote(SushiHost.Track, _track, SushiHost.Prices);
+		if ((Money() ?? 0) < quote.Net)
+		{
+			SetMoney(quote.Net + 50);
+		}
+		SushiHost.ApplyRequest req = null;
+		yield return ApplyTrack(_track, r => req = r);
+		yield return Frames(8);
+		Check("revalidate.reapplied", req != null && req.Result == null && SushiHost.Track.SameAs(_track) && SushiHost.Tiles.Count == 8 && SushiHost.Carriers.Count == 8, "result " + (req == null ? "time-out" : req.Result ?? "ok") + ", " + SushiHost.Tiles.Count + " proxies");
+	}
+
+	private IEnumerator UntilSettled(float seconds)
+	{
+		float until = Time.realtimeSinceStartup + seconds;
+		while (!SushiBuildSystem.Settled && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+	}
+
+	private int OwnCount()
+	{
+		int n = 0;
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CAppliance), typeof(CDoNotPersist)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			n += all.Count(e => SushiEcs.IsOwn(_em, e));
+		}
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CCreateAppliance), typeof(CDoNotPersist)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			n += all.Count(e => !_em.HasComponent<CAppliance>(e) && SushiEcs.IsOwn(_em, e));
+		}
+		return n;
+	}
+
+	/// <summary>
+	/// A player's Grab at <paramref name="proxy"/> as the game dispatches it: the attempt goes through every interaction system
+	/// of the InteractionGroup in its order up to the sushi one (a vanilla system that took the Grab first would mark it
+	/// performed and the sushi one would skip it). True when the sushi system performed it.
+	/// </summary>
+	private bool DispatchGrab(Entity proxy, out string detail)
+	{
+		InteractionGroup group = _world.GetExistingSystem<InteractionGroup>();
+		SushiTakePlaceInteraction own = _world.GetExistingSystem<SushiTakePlaceInteraction>();
+		CAttemptingInteraction attempt = new CAttemptingInteraction
+		{
+			Target = proxy,
+			Type = InteractionType.Grab,
+			Mode = InteractionMode.Items,
+			IsHeld = false,
+			Location = _em.GetComponentData<CPosition>(proxy).Position
+		};
+		if (_em.HasComponent<CAttemptingInteraction>(_player))
+		{
+			_em.SetComponentData(_player, attempt);
+		}
+		else
+		{
+			_em.AddComponentData(_player, attempt);
+		}
+		int placed = SushiHost.Stats.Placed;
+		int taken = SushiHost.Stats.Taken;
+		List<string> before = new List<string>();
+		string thief = null;
+		if (group == null || own == null)
+		{
+			detail = "no interaction group / system";
+			return false;
+		}
+		foreach (ComponentSystemBase s in group.Systems)
+		{
+			if (!(s is InteractionSystem))
+			{
+				continue;
+			}
+			bool performedBefore = _em.HasComponent<CAttemptingInteraction>(_player) && _em.GetComponentData<CAttemptingInteraction>(_player).Result == InteractionResult.Performed;
+			if (performedBefore && thief == null)
+			{
+				thief = before.Count > 0 ? before[before.Count - 1] : "?";
+			}
+			try
+			{
+				s.Update();
+			}
+			catch (Exception ex)
+			{
+				Info("dispatch: " + s.GetType().Name + " threw " + (ex.InnerException ?? ex).Message);
+			}
+			before.Add(s.GetType().Name);
+			if (s == own)
+			{
+				break;
+			}
+		}
+		CAttemptingInteraction after = _em.HasComponent<CAttemptingInteraction>(_player) ? _em.GetComponentData<CAttemptingInteraction>(_player) : default(CAttemptingInteraction);
+		bool ours = SushiHost.Stats.Placed + SushiHost.Stats.Taken == placed + taken + 1;
+		detail = "result " + after.Result + ", systems run " + before.Count + (thief != null ? ", taken first by " + thief : "") + ", sushi performed " + ours;
+		if (_em.HasComponent<CAttemptingInteraction>(_player))
+		{
+			_em.RemoveComponent<CAttemptingInteraction>(_player);
+		}
+		return ours && after.Result == InteractionResult.Performed && before.Contains(own.GetType().Name);
 	}
 
 	// ---------------------------------------------------------------- day 1
@@ -456,22 +640,17 @@ public sealed class SushiSelfTest : MonoBehaviour
 		Check("day.grabber-takes-from-belt (U5)", SushiHost.Stats.Grabbed > grabbed && Held(grabber) != Entity.Null && FullPlates() == 0, "grabbed +" + (SushiHost.Stats.Grabbed - grabbed) + ", full plates " + FullPlates());
 		Remove(grabber);
 		yield return Frames(2);
-		// a player places / takes (the interaction's decision + transfer, at the hand's point)
+		// a player places / takes: a Grab attempt at a belt tile dispatched through the interaction systems (U9 hand point)
 		Entity proxy = SushiHost.Tiles.Values.First();
-		SushiVec2 point = SushiEcs.Flat(_em.GetComponentData<CPosition>(proxy).Position);
 		Entity hand = PutInto(_player, PlateId);
-		bool place = SushiTakePlaceInteraction.Decide(_em, proxy, point, hand, out Entity carrier, out Entity item, out bool take);
-		if (place && !take)
-		{
-			new EntityContext(_em).UpdateHolder(item, carrier);
-		}
-		Check("player.places", place && !take && Held(carrier) == hand && Held(_player) == Entity.Null, "decided " + place + " take " + take);
-		bool took = SushiTakePlaceInteraction.Decide(_em, proxy, point, Entity.Null, out Entity carrier2, out Entity item2, out bool take2);
-		if (took && take2)
-		{
-			new EntityContext(_em).UpdateHolder(item2, _player);
-		}
-		Check("player.takes", took && take2 && carrier2 == carrier && item2 == hand && Held(_player) == hand && Held(carrier) == Entity.Null, "decided " + took + " take " + take2);
+		yield return Frames(2);
+		bool place = DispatchGrab(proxy, out string placeDetail);
+		yield return Frames(3);
+		Entity carrier = SushiHost.Carriers.Values.FirstOrDefault(c => Held(c) == hand);
+		Check("player.places", place && carrier != Entity.Null && Held(_player) == Entity.Null, placeDetail + ", on a plate " + (carrier != Entity.Null));
+		bool took = DispatchGrab(proxy, out string takeDetail);
+		yield return Frames(3);
+		Check("player.takes", took && Held(_player) == hand && FullPlates() == 0, takeDetail + ", in hand " + (Held(_player) == hand));
 		ClearHolder(_player);
 		// customers: plates with food next to an occupied table part join its grab points
 		foreach (Entity c in SushiHost.Carriers.Values)
@@ -479,7 +658,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 			PutInto(c, PlateId);
 		}
 		Entity group = Entity.Null;
-		Entity set = _em.CreateEntity(typeof(COccupiedByGroup), typeof(CDoNotPersist));
+		Entity set = _em.CreateEntity(typeof(CTableSet), typeof(COccupiedByGroup), typeof(CDoNotPersist));
 		_em.AddBuffer<CTableSetGrabPoints>(set);
 		_em.SetComponentData(set, new COccupiedByGroup { Group = group });
 		Entity part = _em.CreateEntity(typeof(CPartOfTableSet), typeof(CPosition), typeof(CDoNotPersist));
@@ -488,18 +667,33 @@ public sealed class SushiSelfTest : MonoBehaviour
 		_spawned.Add(set);
 		_spawned.Add(part);
 		int points = SushiHost.Stats.GrabPoints;
+		SushiCustomerProbeSystem.Enabled = true;
+		SushiCustomerProbeSystem.Proposals = 0;
 		yield return new WaitForSecondsRealtime(1.5f);
+		SushiCustomerProbeSystem.Enabled = false;
 		Check("customers.grab-points (U5)", SushiHost.Stats.GrabPoints > points, "+" + (SushiHost.Stats.GrabPoints - points));
+		// vanilla TakeForCustomerOrders turns them into proposals from the plates to the table (order matching is vanilla's)
+		Check("customers.vanilla-proposals", SushiCustomerProbeSystem.Proposals > 0, SushiCustomerProbeSystem.Proposals + " proposals plate -> table");
+		Remove(part);
+		Remove(set);
 		yield return CaptureWorld("sushi_belt_day");
-		// module off: belts stop, no grab points (vanilla)
+		// module off: belts stop, no grab points, every proxy / plate (and its food) is gone: the tiles are free (vanilla)
 		QolGate.Sushi = false;
 		yield return Frames(3);
 		float stopped = SushiHost.Layout.Loops[0].Phase;
 		int offPoints = SushiHost.Stats.GrabPoints;
 		yield return new WaitForSecondsRealtime(0.8f);
 		bool still = Math.Abs(SushiHost.Layout.Loops[0].Phase - stopped) < 1e-4f && SushiHost.Stats.GrabPoints == offPoints && SushiGrabPointSystem.LastAdded == 0 && !PointerInteractionSystem.TopTransparent(_em, proxy);
-		QolGate.Sushi = true;
+		SushiTile freeTile = _track.Tiles.First();
+		bool removed = SushiHost.Tiles.Count == 0 && SushiHost.Carriers.Count == 0 && OwnCount() == 0 && SushiTileView.Live.Count == 0 && _tiles.GetOccupant(new IntVector3(freeTile.X, 0, freeTile.Y)) == Entity.Null;
 		Check("gate.off-is-vanilla", still, "phase " + stopped + " -> " + SushiHost.Layout.Loops[0].Phase + ", grab points +" + (SushiHost.Stats.GrabPoints - offPoints));
+		Check("gate.off-removes-belt", removed, SushiHost.Tiles.Count + " proxies, " + SushiHost.Carriers.Count + " plates, " + OwnCount() + " entities, " + SushiTileView.Live.Count + " tile views, track kept " + SushiHost.Track.Count);
+		// on again: the kept track is checked against the restaurant and built again
+		QolGate.Sushi = true;
+		yield return Frames(3);
+		yield return UntilSettled(8f);
+		yield return Frames(6);
+		Check("gate.on-rebuilds", SushiHost.Track.SameAs(_track) && SushiHost.Tiles.Count == 8 && SushiHost.Carriers.Count == 8, SushiHost.Tiles.Count + " proxies, " + SushiHost.Carriers.Count + " plates");
 	}
 
 	private int FullPlates() => SushiHost.Carriers.Values.Count(c => Held(c) != Entity.Null);

@@ -103,6 +103,12 @@ public static class SushiHost
 
 	public static bool IsProxy(Entity e) => TileEntities.Contains(e);
 
+	/// <summary>
+	/// The belt is always paid for (design §H, U5: an upgrade pays the difference, a downgrade refunds it in full); the prices
+	/// are the F1 sushi/price values (0 = free). Independent of the Builder's "charge for construction".
+	/// </summary>
+	public static bool ChargeCosts => true;
+
 	public static void ClearMaps()
 	{
 		Tiles.Clear();
@@ -132,10 +138,10 @@ public static class SushiPersist
 		return file != null && file.Fingerprint == fingerprint ? file : null;
 	}
 
-	public static void Save(string fingerprint, int day, SushiTrack track)
+	public static void Save(string fingerprint, int day, SushiTrack track, int? money)
 	{
 		SushiSidecarFile file = Read(fingerprint) ?? new SushiSidecarFile { Fingerprint = fingerprint };
-		file.Put(day, track);
+		file.Put(day, track, money);
 		System.IO.Directory.CreateDirectory(Directory);
 		string path = PathFor(fingerprint);
 		string temp = path + ".tmp";
@@ -147,9 +153,9 @@ public static class SushiPersist
 		File.Move(temp, path);
 	}
 
-	/// <summary>The track saved for <paramref name="day"/> (or the latest earlier day), null when none.</summary>
-	public static SushiTrack Load(string fingerprint, int day)
+	/// <summary>The track saved for exactly <paramref name="day"/> with one of these coin amounts, null when none.</summary>
+	public static SushiTrack Load(string fingerprint, int day, params int?[] money)
 	{
-		return string.IsNullOrEmpty(fingerprint) ? null : Read(fingerprint)?.Pick(day);
+		return string.IsNullOrEmpty(fingerprint) ? null : Read(fingerprint)?.Pick(day, money);
 	}
 }

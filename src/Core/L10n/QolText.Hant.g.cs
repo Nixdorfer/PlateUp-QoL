@@ -7,12 +7,12 @@ namespace PlateUpQoL.Core.L10n;
 public static partial class QolText
 {
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
-	public const int HantSourceCount = 963;
+	public const int HantSourceCount = 964;
 
-	public const string HantSourceHash = "83763949f16fc74031a887ecec09b16bd6dbdd07ca5e2c51a38c9d1817daebfe";
+	public const string HantSourceHash = "0d3820a3bd15c5c7d5ce61d9367b4c2ee3ef0412d07360ef3625479eeb395002";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
-	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(797, System.StringComparer.Ordinal)
+	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(798, System.StringComparer.Ordinal)
 	{
 		[" · 已送到门口："] = " · 已送到門口：",
 		[" · 设置中查看上次操作详情"] = " · 設定中查看上次操作詳情",
@@ -101,6 +101,7 @@ public static partial class QolText
 		["传送带只能建在室内"] = "傳送帶只能建在室內",
 		["传送带已应用"] = "傳送帶已應用",
 		["传送带托盘"] = "傳送帶託盤",
+		["传送带编辑器需要开启建造模块（F1）"] = "傳送帶編輯器需要開啟建造模組（F1）",
 		["传送带（筛选网格、拐弯方向、智能拐角）"] = "傳送帶（篩選網格、拐彎方向、智能拐角）",
 		["低速带每格价格"] = "低速帶每格價格",
 		["低速带速度"] = "低速帶速度",
@@ -150,6 +151,7 @@ public static partial class QolText
 		["再点一次（{0} 张）"] = "再點一次（{0} 張）",
 		["再点一次：为所有人结束"] = "再點一次：為所有人結束",
 		["冲突卡片"] = "衝突卡片",
+		["准备阶段对控制台或传送带按 L（标记）即可编辑餐厅的回转寿司传送带。"] = "準備階段對控制臺或傳送帶按 L（標記）即可編輯餐廳的迴轉壽司傳送帶。",
 		["准备阶段默认进入建造模式"] = "準備階段預設進入建造模式",
 		["分类"] = "分類",
 		["分类列表中每页显示的家具数量。"] = "分類列表中每頁顯示的家具數量。",
@@ -237,7 +239,6 @@ public static partial class QolText
 		["外卖"] = "外賣",
 		["外墙：请用室内 / 室外 / 入口工具"] = "外牆：請用室內 / 室外 / 入口工具",
 		["多人游戏中每位玩家各自生效。"] = "多人遊戲中每位玩家各自生效。",
-		["夜间交互可编辑餐厅的回转寿司传送带。"] = "夜間交互可編輯餐廳的迴轉壽司傳送帶。",
 		["夜间商店"] = "夜間商店",
 		["夜间商店 · {0}/{1} 就绪"] = "夜間商店 · {0}/{1} 就緒",
 		["夜间商店 · 第 {0} 天"] = "夜間商店 · 第 {0} 天",

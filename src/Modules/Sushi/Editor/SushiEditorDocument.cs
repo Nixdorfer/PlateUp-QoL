@@ -70,6 +70,12 @@ public sealed class SushiEditorDocument : IEditDocument
 			EditHud.Toast(QolText.T("sushi.edit.moduleOff"), error: true);
 			return;
 		}
+		if (!QolGate.Builder)
+		{
+			// the editor runs inside the F8 layout editor (camera, input, HUD), which only ticks while the Builder module is on
+			EditHud.Toast(QolText.T("sushi.edit.needBuilder"), error: true);
+			return;
+		}
 		if (Kitchen.Session.NetworkedPlayState == Platforms.NetworkedPlayState.Client)
 		{
 			EditHud.Toast(QolText.T("sushi.edit.hostOnly"), error: true);
@@ -245,7 +251,7 @@ public sealed class SushiEditorDocument : IEditDocument
 		_validatedSiteReads = SushiHost.SiteReads;
 		Validation = Model.Validate(SushiHost.Site);
 		Quote = Model.Quote(SushiHost.Prices);
-		Blocker = Model.Blocker(Validation, Quote, ConstructionCosts.Enabled, SushiHost.Balance);
+		Blocker = Model.Blocker(Validation, Quote, SushiHost.ChargeCosts, SushiHost.Balance);
 		if (Blocker == null && SushiHost.Site == null)
 		{
 			Blocker = KeyWait;
@@ -434,7 +440,7 @@ public sealed class SushiEditorGui : MonoBehaviour
 		GUI.Label(new Rect(x, y, inner, line), QolText.F("sushi.edit.loops", loops, doc.Model.Track.Count), _label);
 		y += line * 0.9f;
 		string price;
-		if (!ConstructionCosts.Enabled || doc.Quote.Net == 0)
+		if (!SushiHost.ChargeCosts || doc.Quote.Net == 0)
 		{
 			price = QolText.T("sushi.edit.free");
 		}

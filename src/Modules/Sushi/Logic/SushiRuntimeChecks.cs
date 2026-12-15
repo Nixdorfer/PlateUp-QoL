@@ -185,12 +185,12 @@ public static class SushiRuntimeChecks
 
 		// ---- side file
 		SushiSidecarFile file = new SushiSidecarFile { Fingerprint = "seed-1" };
-		file.Put(1, slowLoop);
-		file.Put(3, new SushiTrack());
+		file.Put(1, slowLoop, 40);
+		file.Put(3, new SushiTrack(), 90);
 		file.Put(2, up.Track);
 		SushiSidecarFile back = SushiSidecarFile.FromJson(file.ToJson());
-		c("side file round trip", back != null && back.Fingerprint == "seed-1" && back.Snapshots.Count == 3 && back.Pick(1).SameAs(slowLoop) && back.Pick(2).SameAs(up.Track), back?.ToString());
-		c("side file picks the latest earlier day", back.Pick(5).Count == 0 && back.Pick(0) == null && back.Pick(2).SameAs(up.Track), "");
+		c("side file round trip", back != null && back.Fingerprint == "seed-1" && back.Snapshots.Count == 3 && back.Pick(1, 40).SameAs(slowLoop) && back.Pick(2, 7).SameAs(up.Track) && back.Snapshots.Find(s => s.Day == 1)?.Money == 40, back?.ToString());
+		c("side file picks the same day and coins only", back.Pick(5, 90) == null && back.Pick(0) == null && back.Pick(3, 90).Count == 0 && back.Pick(1, 41) == null && back.Pick(1, 41, 40).SameAs(slowLoop) && back.Pick(1, null, null).SameAs(slowLoop), "");
 		for (int day = 4; day < 10; day++)
 		{
 			file.Put(day, slowLoop);

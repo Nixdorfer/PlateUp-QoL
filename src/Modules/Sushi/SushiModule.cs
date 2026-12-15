@@ -21,7 +21,7 @@ namespace PlateUpQoL.Sushi;
 /// (<see cref="SushiConsoleAppliance"/> saved as the Ordering Terminal, the belt tile proxy and the belt plate, both
 /// CDoNotPersist), host systems in <c>PlateUpQoL.Sushi.Ecs</c> (build / move / pushers + grabbers / customers / players), the
 /// belt editor as a document of the F8 editor (<see cref="SushiEditorDocument"/>, opened by L at the console or a belt) and the
-/// side file (…/PlateUpQoL/sushi). Module off (F1): belts stop, nothing is built or applied, pushers / grabbers / customers /
+/// side file (…/PlateUpQoL/sushi). Module off (F1): the belt's proxies and plates are removed (the track is kept and validated again when switched on), pushers / grabbers / customers /
 /// players behave as vanilla, the console is not sold. WP16 adds multiplayer (sushi.* topics), client requests and doors.
 /// </summary>
 public sealed class SushiModule : IQolModule

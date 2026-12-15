@@ -20,7 +20,7 @@ public static partial class QolText
 		Def("set.sushi.price.fast", "Price per fast lane", "高速带每格价格", "Preis je schnellem Feld");
 		Def("set.sushi.price.fast.info", "Upgrading a loop costs the difference; downgrading refunds it in full.", "升级整圈收差价；降级全额退还差价。", "Aufwerten kostet die Differenz, Abwerten erstattet sie voll.");
 		Def("sushi.console.name", "Sushi Belt Console", "回转寿司控制台", "Sushi-Band-Konsole");
-		Def("sushi.console.desc", "At night, interact to edit the conveyor belt of the restaurant.", "夜间交互可编辑餐厅的回转寿司传送带。", "Nachts interagieren, um das Sushi-Band des Restaurants zu bearbeiten.");
+		Def("sushi.console.desc", "While preparing, ping (L) the console or a belt to edit the conveyor belt of the restaurant.", "准备阶段对控制台或传送带按 L（标记）即可编辑餐厅的回转寿司传送带。", "In der Vorbereitung die Konsole oder ein Band markieren (L), um das Sushi-Band des Restaurants zu bearbeiten.");
 		Def("sushi.console.edit", "Edit belt", "编辑传送带", "Band bearbeiten");
 		Def("sushi.console.editInfo", "Lay slow or fast lanes; each loop runs on its own.", "铺设低速或高速带，每个闭环独立运行。", "Langsame oder schnelle Spuren legen; jede Schleife läuft für sich.");
 		Def("sushi.console.take", "Take and place", "取放", "Nehmen und ablegen");
@@ -49,6 +49,7 @@ public static partial class QolText
 		Def("sushi.edit.applied", "Belt applied", "传送带已应用", "Band übernommen");
 		Def("sushi.edit.hostOnly", "Only the host can edit the belt for now", "目前只有房主能编辑传送带", "Nur der Host kann das Band bearbeiten");
 		Def("sushi.edit.prepOnly", "The belt can only be edited while preparing", "只能在准备阶段编辑传送带", "Das Band nur in der Vorbereitung bearbeiten");
+		Def("sushi.edit.needBuilder", "The belt editor needs the Builder module (F1)", "传送带编辑器需要开启建造模块（F1）", "Der Band-Editor braucht das Modul „Bauen“ (F1)");
 		Def("sushi.edit.moduleOff", "Conveyor sushi is switched off (F1)", "回转寿司已关闭（F1）", "Sushi-Band ist aus (F1)");
 		Def("sushi.edit.unsaved", "Unapplied changes dropped", "未应用的改动已丢弃", "Nicht übernommene Änderungen verworfen");
 		Def("sushi.why.invalidPiece", "A lane turns back on itself", "带不能原地掉头", "Eine Spur kehrt um");

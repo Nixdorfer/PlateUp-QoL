@@ -114,7 +114,7 @@ public class SushiTileView : MonoBehaviour
 			}
 			if (_renderer != null)
 			{
-				_renderer.enabled = !SushiHost.EditorOpen && Lanes > 0;
+				_renderer.enabled = QolGate.Sushi && !SushiHost.EditorOpen && Lanes > 0;
 			}
 			SushiTile tile = new SushiTile(Mathf.RoundToInt(transform.position.x), Mathf.RoundToInt(transform.position.z));
 			if (_version == SushiHost.Version && tile == _tile)

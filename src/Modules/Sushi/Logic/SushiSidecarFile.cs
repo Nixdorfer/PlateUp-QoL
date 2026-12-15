@@ -10,8 +10,10 @@ namespace PlateUpQoL.Sushi.Logic;
 /// <summary>
 /// The belt side file (design §H 存档 "旁路"): <c>PlateUpQoL/sushi/restaurant-&lt;seed&gt;.json</c>, written by the host in
 /// BeforeSaving and read in AfterLoading, never inside the save (no new save component: the proxies and carriers are
-/// CDoNotPersist). One snapshot per saved day (the save of a day restores that day's belt; the closest earlier day otherwise),
-/// the last <see cref="Keep" /> days kept, like the desks side file. Food on the belt is never stored (vanilla empties every
+/// CDoNotPersist). One snapshot per saved day, the last <see cref="Keep" /> days kept, like the desks side file. The seed alone
+/// does not identify a run (a fixed seed is replayed), so a snapshot also records the coins at the save: a load restores only
+/// the snapshot of the same day with the same coins (another run on the same seed, or an older save, gets no belt), and the
+/// host validates it against the live restaurant before building it. Food on the belt is never stored (vanilla empties every
 /// holder overnight).
 /// </summary>
 public sealed class SushiSidecarFile
@@ -23,6 +25,9 @@ public sealed class SushiSidecarFile
 	public sealed class Snapshot
 	{
 		public int Day;
+
+		/// <summary>Coins at the save (null = not known then).</summary>
+		public int? Money;
 
 		/// <summary><see cref="SushiCodec" /> text of the applied track.</summary>
 		public string Track = SushiCodec.Prefix;
@@ -47,10 +52,10 @@ public sealed class SushiSidecarFile
 	}
 
 	/// <summary>Replaces the snapshot of the same day and keeps the <see cref="Keep" /> latest days.</summary>
-	public void Put(int day, SushiTrack track)
+	public void Put(int day, SushiTrack track, int? money = null)
 	{
 		Snapshots.RemoveAll(s => s.Day == day);
-		Snapshots.Add(new Snapshot { Day = day, Track = SushiCodec.Encode(track ?? new SushiTrack()) });
+		Snapshots.Add(new Snapshot { Day = day, Money = money, Track = SushiCodec.Encode(track ?? new SushiTrack()) });
 		Snapshots.Sort((a, b) => b.Day.CompareTo(a.Day));
 		while (Snapshots.Count > Keep)
 		{
@@ -59,24 +64,47 @@ public sealed class SushiSidecarFile
 	}
 
 	/// <summary>
-	/// The track saved for <paramref name="day" />, else the latest earlier day (a reload of an older save must not get a belt
-	/// built later), else null. A snapshot that does not decode counts as missing.
+	/// The track saved for exactly <paramref name="day" /> whose coins match one of <paramref name="money" /> (a snapshot or a
+	/// load without known coins matches any), else null: an earlier day's belt or another run's belt is never handed out. A
+	/// snapshot that does not decode counts as missing.
 	/// </summary>
-	public SushiTrack Pick(int day)
+	public SushiTrack Pick(int day, params int?[] money)
 	{
-		Snapshot best = null;
 		foreach (Snapshot s in Snapshots)
 		{
-			if (s.Day <= day && (best == null || s.Day > best.Day))
+			if (s.Day != day)
 			{
-				best = s;
+				continue;
+			}
+			if (!MoneyMatches(s.Money, money))
+			{
+				return null;
+			}
+			return SushiCodec.TryDecode(s.Track, out SushiTrack t, out _) ? t : null;
+		}
+		return null;
+	}
+
+	private static bool MoneyMatches(int? saved, int?[] money)
+	{
+		if (!saved.HasValue || money == null)
+		{
+			return true;
+		}
+		bool known = false;
+		foreach (int? m in money)
+		{
+			if (!m.HasValue)
+			{
+				continue;
+			}
+			known = true;
+			if (m.Value == saved.Value)
+			{
+				return true;
 			}
 		}
-		if (best == null)
-		{
-			return null;
-		}
-		return SushiCodec.TryDecode(best.Track, out SushiTrack t, out _) ? t : null;
+		return !known;
 	}
 
 	public string ToJson()
@@ -84,11 +112,16 @@ public sealed class SushiSidecarFile
 		List<object> snaps = new List<object>();
 		foreach (Snapshot s in Snapshots)
 		{
-			snaps.Add(new Dictionary<string, object>
+			Dictionary<string, object> d = new Dictionary<string, object>
 			{
 				["day"] = (long)s.Day,
 				["track"] = s.Track ?? SushiCodec.Prefix
-			});
+			};
+			if (s.Money.HasValue)
+			{
+				d["money"] = (long)s.Money.Value;
+			}
+			snaps.Add(d);
 		}
 		Dictionary<string, object> root = new Dictionary<string, object>
 		{
@@ -120,7 +153,7 @@ public sealed class SushiSidecarFile
 			{
 				if (o is Dictionary<string, object> d && d.TryGetValue("day", out object dv) && dv is long day && d.TryGetValue("track", out object tv) && tv is string track)
 				{
-					file.Snapshots.Add(new Snapshot { Day = (int)day, Track = track });
+					file.Snapshots.Add(new Snapshot { Day = (int)day, Track = track, Money = d.TryGetValue("money", out object mv) && mv is long money ? (int)money : (int?)null });
 				}
 			}
 		}
