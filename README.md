@@ -82,7 +82,7 @@ The sidebar lists six tabs; clicking a tab shows its sections (a facility module
 | Tab / 分类 | Sections / 分区 |
 |---|---|
 | System / 系统设置 | Modules (switch per module, **Open** button for F8 editor, F6 picker, F7 cards, F5 desks) · Hotkeys · Interface (window scale, notifications, order bar, counters) · Multiplayer · Maintenance (open folder, reset all)<br>模块（每个模块的开关；F8 编辑器、F6 选择器、F7 卡片、F5 桌子带 **打开界面** 按钮）· 热键 · 界面（窗口缩放、通知、订单栏、计数）· 联机 · 维护（打开文件夹、全部恢复默认） |
-| Gameplay / 游戏玩法 | General (game mode vanilla / softcore / long run, long-run penalty, manual day end, card reroll cost) · Night shop (blueprint desk half price) · Renovation shop · Start configuration (starting loadout, original furniture — default **off**, original-price blueprints, map size 30 / 32, start padding) · Desks (range & priority, upgrade choice, desk types) · Conveniences (yard sale)<br>通用（游戏模式 原版 / 软核 / 长线运营、长线金币惩罚、结束营业、选卡重随费用）· 夜间商店（蓝图桌半价）· 装修商店 · 开局配置（开局配置、保留原版初始家具——默认**关**、原价蓝图、地图上限 30 / 32、开局外圈）· 桌子（范围与优先级、升级选择、桌子种类）· 便利功能（门外甩卖） |
+| Gameplay / 游戏玩法 | General (game mode vanilla / softcore / long run, long-run penalty, manual day end, card reroll cost) · Night shop (blueprint desk half price) · Renovation shop · Start configuration (starting loadout, original furniture — default **off**, original-price blueprints, largest lot 30 / 32 / 48 / 64 — 48 / 64 experimental, start padding) · Desks (range & priority, upgrade choice, desk types) · Conveniences (yard sale)<br>通用（游戏模式 原版 / 软核 / 长线运营、长线金币惩罚、结束营业、选卡重随费用）· 夜间商店（蓝图桌半价）· 装修商店 · 开局配置（开局配置、保留原版初始家具——默认**关**、原价蓝图、地图上限 30 / 32 / 48 / 64——48 / 64 为实验功能、开局外圈）· 桌子（范围与优先级、升级选择、桌子种类）· 便利功能（门外甩卖） |
 | Facility / 设施设置 | Conveyors · Tables · Edge Riders (takeout) · Conveyor sushi · Buffet · Dish cabinet<br>传送带 · 餐桌 · 边缘骑手（外卖）· 回转寿司 · 自助餐 · 洗碗柜 |
 | Character / 人物设置 | Pointer & interaction (pointer, facing, arm length, walls block reach, left-click item swap, L marks at the pointer, put it back) · Collisions (walk through walls, players, customers, doors) · Camera (centring, wheel zoom 0.5–2×)<br>指针与交互（指针、朝向、手臂长度、墙壁阻挡、左键交换、L 标记在指针处、放回份量）· 碰撞（穿墙行走、玩家、顾客、房门）· 镜头（居中、滚轮缩放 0.5–2×） |
 | Building / 建造设置 | Build mode (start preparation in build mode — per player, Tab) · Layout editor (F8: walls / half walls / doors, right-drag removes, joined rooms get one floor) · Appliance picker (F6) · Deleter<br>建造模式（准备阶段默认进入建造模式——每人各自、Tab）· 布局编辑器（F8：墙 / 半墙 / 门，右键拖动拆除，连通房间统一地板）· 家具选择器（F6）· 删除区 |
@@ -108,14 +108,14 @@ Walk through walls lets only your own chef pass walls, hatches and doors. The fo
 | Night shop / 夜间商店 | Right column: players not ready yet, current coins, blueprint cost; the Blueprint Desk's night letter costs half / 右栏：未就绪玩家、当前金币、蓝图花费；蓝图桌夜里的那封蓝图半价 |
 | Renovation shop / 装修商店 | On renovation nights (every 5th day) wallpapers, floors and decorations are bought in the shop cart instead of random rolls / 装修夜（每 5 天）用购物车选购墙纸、地板和装饰，替代随机卷 |
 | F8 / 布局编辑器 | Wall group = wall / half wall / door, right-drag removes; joined rooms take the floor of the larger room / 墙体组只剩 墙 / 半墙 / 门，右键拖动拆除；连通的房间统一用大房间的地板 |
-| Map / 地图 | Lot up to 32 (was 30) and +4 tiles around a new restaurant / 用地上限 32（原 30），新开局外圈 +4 格 |
+| Map / 地图 | Lot up to 32 (was 30) and +4 tiles around a new restaurant; 48 / 64 are experimental (vanilla room texture is 32 × 32, so a larger lot may draw wrongly) / 用地上限 32（原 30），新开局外圈 +4 格；48 / 64 为实验功能（原版房间贴图只有 32 × 32，更大的用地可能显示异常） |
 | L key / L 键 | Marks the tile under the mouse pointer (also far away) and opens the QoL menus of conveyors / sushi there / 在鼠标指针处标记（可远距离），并打开传送带 / 寿司的 QoL 菜单 |
 | Takeout / 外卖 | The vanilla Leftovers Bag Station leaves the shop pool (placed ones stay) / 原版打包袋站移出商店池（已放置的保留） |
 
 ## Changes compared to the originals / 相比原作的更新
 
 The tables below are carried over from the old READMEs. **After the merge into QoL** (all three): options moved to F1 (old option values are not carried over), namespaces changed to `PlateUpQoL.*`, and old mods are not detected (unsubscribe them).
-下表沿用旧 README。**合并进 QoL 后**（三者共同）：选项移入 F1（旧设置值不迁移），命名空间改为 `PlateUpQoL.*`，旧 mod 同时加载时该模块自动停用。
+下表沿用旧 README。**合并进 QoL 后**（三者共同）：选项移入 F1（旧设置值不迁移），命名空间改为 `PlateUpQoL.*`，不检测旧 mod（请退订旧 mod）。
 
 ### Builder — Restaurant Free Build
 | Area / 方面 | Original / 原作 | This version / 本版本 |

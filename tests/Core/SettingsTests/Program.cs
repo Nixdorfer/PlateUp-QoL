@@ -587,6 +587,15 @@ public static partial class Program
 		List<string> wideChoices = QolSettings.All.Where(d => !d.Hidden && d.Choices != null).SelectMany(d => d.Choices.Select(d.ChoiceKey))
 			.SelectMany(k => new[] { QolLang.En, QolLang.De }.Select(l => (k, l, QolText.T(k, l)))).Where(x => x.Item3.Length * 0.55f * 10f > 192f * 3f).Select(x => x.Item1 + "/" + x.Item2).ToList();
 		Check("text.F1 choice values fit (192 px, three lines at 10 px)", wideChoices.Count == 0, string.Join(", ", wideChoices));
+		// Info box 340 x 32 px, best fit down to 9 px: about 3 lines. Latin about 0.5 em per char, CJK 1 em; each '\n' segment wraps on its own.
+		List<string> tallInfos = f1Keys.Distinct().Where(k => k.EndsWith(".info", StringComparison.Ordinal))
+			.SelectMany(k => new[] { QolLang.En, QolLang.De, QolLang.ZhHans, QolLang.ZhHant }.Select(l => (k, l, QolText.T(k, l)))).Where(x => InfoLines(x.Item3) > 3).Select(x => x.Item1 + "/" + x.Item2).ToList();
+		Check("text.F1 infos fit (340 px, three lines at 9 px, en / de / zh)", tallInfos.Count == 0, string.Join(", ", tallInfos));
+	}
+
+	private static int InfoLines(string text)
+	{
+		return text.Split('\n').Sum(seg => Math.Max(1, (int)Math.Ceiling(seg.Sum(ch => ch >= 0x2E80 ? 1f : 0.5f) * 9f / 340f)));
 	}
 
 	private static string Provider(QolLang lang, string key)
