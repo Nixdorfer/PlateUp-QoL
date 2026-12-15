@@ -15,7 +15,7 @@ public static partial class QolText
 		Def("set." + "extras.yardSale.enabled", "Sell appliances left outside", "卖掉放在门外的设备", "Draußen gelassene Geräte verkaufen");
 		Def("set." + "extras.yardSale.enabled.info", "At the start of the day appliances outside are sold instead of just binned; a price tag shows at night.\nA free or cheap blueprint lowers the price of that kind for good.",
 			"开店时门外的设备会被卖掉（原版只是扔掉），夜里头顶显示价签。\n免费或打折的蓝图会永久压低该种设备的售价。",
-			"Bei Tagesbeginn werden Geräte draußen verkauft statt nur entsorgt; nachts zeigt ein Preisschild den Erlös.\nEine kostenlose oder billige Blaupause senkt den Preis dieser Art dauerhaft.");
+			"Bei Tagesbeginn werden Geräte draußen verkauft; nachts zeigt ein Preisschild den Erlös.\nGünstige Blaupausen senken den Preis dieser Art dauerhaft.");
 		Def("set." + "extras.yardSale.percent", "Sale price", "售价比例", "Verkaufspreis");
 		Def("set." + "extras.yardSale.percent.info", "Percent of the purchase price (or of the lowest blueprint price seen for that appliance).",
 			"按购买价（或见过的该设备最低蓝图价）的百分比计算。", "Prozent vom Kaufpreis (oder vom niedrigsten gesehenen Blaupausenpreis).");

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using PlateUpQoL.Core;
 using PlateUpQoL.Core.Input;
 using PlateUpQoL.Core.L10n;
 using PlateUpQoL.Core.Settings;
@@ -408,6 +409,37 @@ public static partial class Program
 		Check("layout.modules + hotkeys in system", SettingsTree.SectionShowing(tree, "general.module.picker") == "system/modules" && SettingsTree.SectionShowing(tree, "general.hotkeys.picker") == "system/hotkeys");
 		Check("layout.build + cards", SettingsTree.SectionShowing(tree, "builder.buildMode.autoEnter") == "build/buildMode" && SettingsTree.SectionShowing(tree, "picker.deleter.enabled") == "build/deleter" && SettingsTree.SectionShowing(tree, "cards.mode") == "cards/rules");
 		Check("layout.tab titles zh", QolText.T("page.system", QolLang.ZhHans) == "系统设置" && QolText.T("page.gameplay", QolLang.ZhHans) == "游戏玩法" && QolText.T("page.character", QolLang.ZhHans) == "人物设置" && QolText.T("page.build", QolLang.ZhHans) == "建造设置" && QolText.T("page.cards", QolLang.ZhHans) == "卡片设置");
+		// ---------------------------------------------------------------- WP17: F1 layout of batch 3 (design §J)
+		Check("layout.facility sections (design §J)", tree.First(m => m.Id == "facility").Pages.Select(p => p.Id).SequenceEqual(new[] { "facility/conveyors", "facility/tables", "facility/takeout", "facility/sushi", "facility/buffet", "facility/dishes" }),
+			string.Join(",", tree.First(m => m.Id == "facility").Pages.Select(p => p.Id)));
+		string[] facility = { ModuleIds.Conveyors, ModuleIds.Tables, ModuleIds.Takeout, ModuleIds.Sushi, ModuleIds.Buffet, ModuleIds.Dishes };
+		List<string> badSwitch = facility.Where(m => !(tree.SelectMany(x => x.Pages).First(p => p.Id == "facility/" + m).Rows.OfType<SettingDescriptor>().FirstOrDefault()?.Key == QolSettings.ModuleKeyPrefix + m
+			&& SettingsTree.SectionShowing(tree, QolSettings.ModuleKeyPrefix + m) == "system/modules")).ToList();
+		Check("layout.facility section starts with its module switch (also in System › Modules)", badSwitch.Count == 0, string.Join(",", badSwitch));
+		List<string> facilityStray = QolSettings.All.Where(d => !d.Hidden && facility.Contains(d.Module) && !d.Key.StartsWith(QolSettings.ModuleKeyPrefix, StringComparison.Ordinal) && SettingsLayout.SectionOf(d) != "facility/" + d.Module).Select(d => d.Key).ToList();
+		Check("layout.facility settings stay in their module's section", facilityStray.Count == 0 && QolSettings.All.Count(d => !d.Hidden && facility.Contains(d.Module)) >= 17, string.Join(",", facilityStray));
+		Check("layout.extras: yard sale in gameplay, put back in pointer, counters in interface", SettingsTree.SectionShowing(tree, "extras.yardSale.percent") == "gameplay/extras" && SettingsTree.SectionShowing(tree, "extras.putBack.enabled") == "character/pointer"
+			&& SettingsTree.SectionShowing(tree, "extras.countUp.splits") == "system/ui" && tree.SelectMany(x => x.Pages).First(p => p.Id == "gameplay/extras").Rows.OfType<SettingDescriptor>().First().Key == QolSettings.ModuleKeyPrefix + ModuleIds.Extras);
+		Check("layout.order bar in interface, ping at pointer in pointer & interaction", SettingsTree.SectionShowing(tree, "orderHud.enabled") == "system/ui" && SettingsTree.SectionShowing(tree, "orderHud.maxCells") == "system/ui"
+			&& SettingsTree.SectionShowing(tree, "builder.pointer.pingAtPointer") == "character/pointer");
+		Check("layout.map size in start configuration, unify floors in the editor", SettingsTree.SectionShowing(tree, "builder.map.maxSize") == "gameplay/loadout" && SettingsTree.SectionShowing(tree, "builder.map.startPadding") == "gameplay/loadout"
+			&& SettingsTree.SectionShowing(tree, "builder.editor.unifyFloor") == "build/editor");
+		List<string> modulesRow = ModuleIds.All.Select(m => QolSettings.ModuleKeyPrefix + m.Id).Where(k => QolSettings.Find(k) == null || SettingsTree.SectionShowing(tree, k) != "system/modules").ToList();
+		Check("layout.every module switch in System › Modules", modulesRow.Count == 0, string.Join(",", modulesRow));
+		List<string> declared = SettingsLayout.Sections.Where(s => !tree.SelectMany(x => x.Pages).Any(p => p.Id == s && p.RowCount > 0)).ToList();
+		Check("layout.every declared section is drawn and has rows", declared.Count == 0, string.Join(",", declared));
+		// Sidebar (SettingsSheet): 36 px tab heads for every tab + 32 px items for the open tab's sections, 3 px spacing, 4 px padding,
+		// in 634 - 112 = 522 px: the open tab may hold at most 8 sections without scrolling.
+		List<string> crowded = tree.Where(m => 36 * tree.Count + 32 * m.Pages.Count + 3 * (tree.Count + m.Pages.Count - 1) + 8 > 522).Select(m => m.Id + "=" + m.Pages.Count).ToList();
+		Check("layout.sidebar fits without scrolling (every tab)", crowded.Count == 0, string.Join(",", crowded));
+		List<string> deTitles = tree.Select(m => m.TitleKey).Concat(tree.SelectMany(m => m.Pages).Select(p => p.TitleKey)).Where(k => QolText.Cell(k, QolLang.De) == null || QolText.Cell(k, QolLang.ZhHans) == null).ToList();
+		Check("layout.every tab / section title in en / zh-Hans / zh-Hant / de", deTitles.Count == 0, string.Join(",", deTitles));
+		// Sidebar label widths: 214 px at 15 px (sections, best fit down to 9 px) / 230 px at 18 px (tabs, down to 12 px). A rough Latin
+		// width of 0.55 em per character at the smallest size must fit on one line.
+		List<string> wideSide = tree.SelectMany(m => m.Pages.Select(p => (p.TitleKey, 214f, 9f)).Prepend((m.TitleKey, 230f, 12f)))
+			.SelectMany(x => new[] { QolLang.En, QolLang.De }.Select(l => (x.Item1, l, QolText.T(x.Item1, l), x.Item2, x.Item3)))
+			.Where(x => x.Item3.Length * 0.55f * x.Item5 > x.Item4).Select(x => x.Item1 + "/" + x.Item2 + "=" + x.Item3).ToList();
+		Check("layout.sidebar titles fit (en / de)", wideSide.Count == 0, string.Join(",", wideSide));
 		List<SettingsPage> pages = tree.SelectMany(m => m.Pages).ToList();
 		Check("tree.every page has a title", pages.All(p => QolText.Has(p.TitleKey)), string.Join(",", pages.Where(p => !QolText.Has(p.TitleKey)).Select(p => p.Id)));
 		Check("tree.every module has a title", tree.All(m => QolText.Has(m.TitleKey)));
@@ -525,6 +557,45 @@ public static partial class Program
 		Check("text.follows provider", Provider(QolLang.ZhHans, "ui.off") == "关" && Provider(QolLang.En, "ui.off") == "Off");
 		List<string> longLines = QolText.Keys.Where(k => k.EndsWith(".info", StringComparison.Ordinal)).Where(k => QolText.T(k, QolLang.En).Split('\n').Length > 2 || QolText.T(k, QolLang.ZhHans).Split('\n').Length > 2).ToList();
 		Check("text.info at most two lines", longLines.Count == 0, string.Join(", ", longLines));
+		// WP17: every F1 text (labels, infos, choices, units, actions, titles) has its own German.
+		List<string> f1Keys = new List<string>();
+		foreach (SettingDescriptor d in QolSettings.All.Where(d => !d.Hidden))
+		{
+			f1Keys.Add(d.LabelKey);
+			if (QolText.Has(d.InfoKey))
+			{
+				f1Keys.Add(d.InfoKey);
+			}
+			if (d.Choices != null)
+			{
+				f1Keys.AddRange(d.Choices.Select(d.ChoiceKey));
+			}
+			if (d.UnitKey != null)
+			{
+				f1Keys.Add(d.UnitKey);
+			}
+		}
+		f1Keys.AddRange(QolSettings.Actions.Select(a => a.LabelKey));
+		f1Keys.AddRange(QolSettings.Actions.Select(a => a.InfoKey).Where(QolText.Has));
+		f1Keys.AddRange(QolText.Keys.Where(k => k.StartsWith("ui.", StringComparison.Ordinal) || k.StartsWith("page.", StringComparison.Ordinal)));
+		List<string> f1NoDe = f1Keys.Distinct().Where(k => QolText.Cell(k, QolLang.De) == null).ToList();
+		Check("text.every F1 text has German (WP17)", f1NoDe.Count == 0, f1NoDe.Count + ": " + string.Join(", ", f1NoDe.Take(20)));
+		// F1 row label: 340 x 30 px at 18 px, best fit down to 12 px (two lines fit at 12 px). Info: 340 x 32 px at 12 px, down to 9 px.
+		List<string> wideLabels = QolSettings.All.Where(d => !d.Hidden).Select(d => d.LabelKey).Concat(QolSettings.Actions.Select(a => a.LabelKey)).Distinct()
+			.SelectMany(k => new[] { QolLang.En, QolLang.De }.Select(l => (k, l, QolText.T(k, l)))).Where(x => x.Item3.Length * 0.55f * 12f > 340f * 2f).Select(x => x.Item1 + "/" + x.Item2).ToList();
+		Check("text.F1 labels fit (en / de, two lines at the smallest size)", wideLabels.Count == 0, string.Join(", ", wideLabels));
+		List<string> wideChoices = QolSettings.All.Where(d => !d.Hidden && d.Choices != null).SelectMany(d => d.Choices.Select(d.ChoiceKey))
+			.SelectMany(k => new[] { QolLang.En, QolLang.De }.Select(l => (k, l, QolText.T(k, l)))).Where(x => x.Item3.Length * 0.55f * 10f > 192f * 3f).Select(x => x.Item1 + "/" + x.Item2).ToList();
+		Check("text.F1 choice values fit (192 px, three lines at 10 px)", wideChoices.Count == 0, string.Join(", ", wideChoices));
+		// Info box 340 x 32 px, best fit down to 9 px: about 3 lines. Latin about 0.5 em per char, CJK 1 em; each '\n' segment wraps on its own.
+		List<string> tallInfos = f1Keys.Distinct().Where(k => k.EndsWith(".info", StringComparison.Ordinal))
+			.SelectMany(k => new[] { QolLang.En, QolLang.De, QolLang.ZhHans, QolLang.ZhHant }.Select(l => (k, l, QolText.T(k, l)))).Where(x => InfoLines(x.Item3) > 3).Select(x => x.Item1 + "/" + x.Item2).ToList();
+		Check("text.F1 infos fit (340 px, three lines at 9 px, en / de / zh)", tallInfos.Count == 0, string.Join(", ", tallInfos));
+	}
+
+	private static int InfoLines(string text)
+	{
+		return text.Split('\n').Sum(seg => Math.Max(1, (int)Math.Ceiling(seg.Sum(ch => ch >= 0x2E80 ? 1f : 0.5f) * 9f / 340f)));
 	}
 
 	private static string Provider(QolLang lang, string key)

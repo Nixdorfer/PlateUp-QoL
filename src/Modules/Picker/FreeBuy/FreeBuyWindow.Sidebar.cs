@@ -311,7 +311,7 @@ public partial class FreeBuyWindow
 		List<DetailRow> rows = HoverRows(cell.Item, _shown?.RandomPrices ?? false);
 		if (_hoverTmp != null)
 		{
-			string text = RichText.Compose(rows, textMeshPro: true, L10n.IsChinese);
+			string text = RichText.Compose(rows, textMeshPro: true, L10n.Lang);
 			_hoverTmp.text = text;
 			float height = _hoverTmp.GetPreferredValues(text, HoverWidth, 0f).y;
 			_hoverTmp.rectTransform.sizeDelta = new Vector2(HoverWidth, height);
@@ -319,7 +319,7 @@ public partial class FreeBuyWindow
 		}
 		else
 		{
-			string text = RichText.Compose(rows, textMeshPro: false, L10n.IsChinese);
+			string text = RichText.Compose(rows, textMeshPro: false, L10n.Lang);
 			_hoverText.text = text;
 			float height = _hoverText.preferredHeight;
 			_hoverText.rectTransform.sizeDelta = new Vector2(HoverWidth, height);

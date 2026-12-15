@@ -3,8 +3,11 @@ MIT License
 Copyright (c) 2026 Nixdorfer
 
 Applies to the new code of this repository only: src/Core/, src/Modules/Desks/,
-tests/Core/ and tests/Desks/. The imported modules (src/Modules/Builder, Picker,
-Cards) keep the terms described in NOTICE.md.
+the batch 3 modules src/Modules/{Extras,Conveyors,Tables,Takeout,Sushi,Buffet,
+Dishes,OrderHud}/, models/ (except models/preview/game/), tools/ and tests/
+except tests/Builder, tests/Picker and tests/Cards. The imported modules
+(src/Modules/Builder, Picker, Cards) and the in-game screenshots in
+models/preview/game/ keep the terms described in NOTICE.md.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

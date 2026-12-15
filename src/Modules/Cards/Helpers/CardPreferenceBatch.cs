@@ -18,7 +18,7 @@ internal static class CardPreferenceBatch
 		CardsPrefs manager = CardsModule.PrefManager;
 		if (manager == null)
 		{
-			throw new InvalidOperationException(CMText.Choose("Card settings are not ready yet.", "卡片设置尚未就绪。"));
+			throw new InvalidOperationException(CMText.Choose("Card settings are not ready yet.", "卡片设置尚未就绪。", "Karteneinstellungen sind noch nicht bereit."));
 		}
 		Dictionary<string, bool> dictionary = new Dictionary<string, bool>(StringComparer.Ordinal);
 		foreach (Unlock card in cards)
@@ -32,7 +32,7 @@ internal static class CardPreferenceBatch
 			{
 				if (!manager.TryGet<bool>(key, out var value2))
 				{
-					throw new InvalidOperationException(CMText.Choose("Some card settings are unavailable. Reopen the cards menu before trying again.", "部分卡片设置不可用，请重新打开卡片菜单后重试。"));
+					throw new InvalidOperationException(CMText.Choose("Some card settings are unavailable. Reopen the cards menu before trying again.", "部分卡片设置不可用，请重新打开卡片菜单后重试。", "Einige Karteneinstellungen sind nicht verfügbar. Kartenmenü neu öffnen und erneut versuchen."));
 				}
 				dictionary.Add(key, value2);
 			}
@@ -114,9 +114,9 @@ internal static class CardPreferenceBatch
 			}
 			if (list2.Count > 1)
 			{
-				throw new AggregateException(CMText.Choose("Unable to save or fully restore card settings. Check that the preferences file is writable.", "无法保存或完整还原卡片设置，请检查配置文件是否可写。"), list2);
+				throw new AggregateException(CMText.Choose("Unable to save or fully restore card settings. Check that the preferences file is writable.", "无法保存或完整还原卡片设置，请检查配置文件是否可写。", "Karteneinstellungen konnten nicht gespeichert oder vollständig wiederhergestellt werden. Ist die Einstellungsdatei beschreibbar?"), list2);
 			}
-			throw new InvalidOperationException(CMText.Choose("The card settings could not be saved. Previous settings were restored.", "无法保存卡片设置，已恢复操作前的设置。"), ex);
+			throw new InvalidOperationException(CMText.Choose("The card settings could not be saved. Previous settings were restored.", "无法保存卡片设置，已恢复操作前的设置。", "Karteneinstellungen konnten nicht gespeichert werden. Die vorherigen Einstellungen wurden wiederhergestellt."), ex);
 		}
 	}
 }

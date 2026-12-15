@@ -232,6 +232,12 @@ public static partial class Program
 		List<string> untranslated = shown.Select((JsonElement d) => d.GetProperty("asset").GetString()).Where((string a) => !DecorNames.HasChinese(a)).ToList();
 		Check("every decor has a Chinese name", untranslated.Count == 0, string.Join(", ", untranslated));
 		Check("decor display names", DecorNames.Display("Floor - Tiles - Hex", isFloor: true, chinese: false) == "Floor: Tiles - Hex" && DecorNames.Display("Wallpaper - Damask", isFloor: false, chinese: true) == "墙纸：大马士革纹");
+		List<string> noGerman = shown.Select((JsonElement d) => d.GetProperty("asset").GetString()).Where((string a) => !DecorNames.HasGerman(a)).ToList();
+		Check("every decor has a German name (WP17)", noGerman.Count == 0, string.Join(", ", noGerman));
+		Check("decor display names (German)", DecorNames.Display("Wallpaper - Damask", isFloor: false, TextLang.De) == "Tapete: Damast" && DecorNames.Display("Floor - Marble", isFloor: true, TextLang.De) == "Boden: Marmor"
+			&& DecorNames.Display("Floor - Mod Thing", isFloor: true, TextLang.De) == "Boden: Mod Thing" && DecorNames.Display("Wallpaper - Damask", isFloor: false, TextLang.Zh) == DecorNames.Display("Wallpaper - Damask", isFloor: false, chinese: true));
+		List<string> sameDe = shown.Select((JsonElement d) => d.GetProperty("asset").GetString()).Where((string a) => DecorNames.Short(a, TextLang.De) == DecorNames.EnglishShort(a)).ToList();
+		Check("German decor names are translated (not the English short name)", sameDe.Count == 0, string.Join(", ", sameDe));
 		Console.WriteLine(_fail == 0 ? "ALL PASS" : ("FAILURES: " + _fail));
 		return _fail == 0 ? 0 : 1;
 	}
@@ -551,6 +557,20 @@ public static partial class Program
 		Check("disambiguate (zh UI): series + number, ordered by asset", zl[4] == "画作 (雅致 1)" && zl[3] == "画作 (雅致 2)" && zl[5] == "画作 (独家美味)", zl[3] + " | " + zl[4] + " | " + zl[5]);
 		Check("disambiguate (zh UI): Chinese qualifier, plain for the namesake", zl[6] == "托盘架 (曲奇)" && zl[7] == "托盘架" && zl[8] == "托盘架 (甜甜圈)", zl[6] + " | " + zl[7] + " | " + zl[8]);
 		Check("disambiguate (zh UI): never English, a number instead", zl[9] == "鱼 (1)" && zl[10] == "鱼 (2)", zl[9] + " | " + zl[10]);
+		Dictionary<int, string> gl = NameDisambiguator.Labels(new[]
+		{
+			new NameCandidate { Id = 1, Display = "Tablett", English = "Cookie Tray", Asset = "Cookie Tray", Local = NameDisambiguator.Qualifier("Cookie Tray", TextLang.De) },
+			new NameCandidate { Id = 2, Display = "Tablett", English = "Cupcake Tray", Asset = "Cupcake Tray", Local = NameDisambiguator.Qualifier("Cupcake Tray", TextLang.De) },
+			new NameCandidate { Id = 3, Display = "Bild", English = "Painting", Asset = "Refined Painting 1", Series = "Edel" },
+			new NameCandidate { Id = 4, Display = "Bild", English = "Painting", Asset = "Refined Painting 2", Series = "Edel" }
+		}, allowForeign: false);
+		Check("disambiguate (de UI): German qualifier, series + number, never English", gl[1] == "Tablett (Kekse)" && gl[2] == "Tablett (Cupcakes)" && gl[3] == "Bild (Edel 1)" && gl[4] == "Bild (Edel 2)", string.Join(" | ", gl.Values));
+		Check("qualifier tables: German for every Chinese asset, none in English", new[] { "Big Cake Tin", "Brownie Tray", "Cookie Tray", "Cupcake Tray", "Doughnut Tray", "Tray Stand", "Meat", "Boned Meat", "Corn", "Strawberry", "Ghost Rolling Pin", "Ghost Scrubber", "Pot Stack", "Provider - Mixing Bowls" }
+			.All(a => NameDisambiguator.Qualifier(a, TextLang.Zh) != null && NameDisambiguator.Qualifier(a, TextLang.De) != null && NameDisambiguator.Qualifier(a, TextLang.En) == null));
+		Check("rich text: German sprite labels", RichText.ToUiText("1x <sprite name=\"cook\"> <sprite name=\"patience\">", TextLang.De) == "1x [Kochen] [Geduld]" && RichText.SpriteLabel("chop", TextLang.De) == "Schneiden" && RichText.SpriteLabel("unknownSprite", TextLang.De) == "unknownSprite",
+			RichText.ToUiText("1x <sprite name=\"cook\"> <sprite name=\"patience\">", TextLang.De));
+		string plainDe = RichText.Plain(RichText.Compose(rows, textMeshPro: false, TextLang.De), TextLang.De);
+		Check("compose (UI text, German)", plainDe.Contains("• 1x [Kochen]") && plainDe.Contains("[Reichweite] Room"), plainDe.Replace("\n", " / "));
 		string tmp = RichText.Compose(rows, textMeshPro: true, chinese: false);
 		PoolTests();
 		LoadoutTests();

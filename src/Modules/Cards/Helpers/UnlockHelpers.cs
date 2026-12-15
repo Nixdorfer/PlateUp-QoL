@@ -370,7 +370,7 @@ internal static class UnlockHelpers
 	{
 		if (unlock == null)
 		{
-			return CMText.Choose("Unknown card", "未知卡片");
+			return CMText.Choose("Unknown card", "未知卡片", "Unbekannte Karte");
 		}
 		return GetDisplayInfo(unlock)?.Name ?? unlock.ID.ToString(CultureInfo.InvariantCulture);
 	}
@@ -582,16 +582,16 @@ internal static class UnlockHelpers
 		}
 		if (unlock == null || !GetAutoAddState(unlock))
 		{
-			return CMText.Choose("Auto add is off.", "未启用自动添加。");
+			return CMText.Choose("Auto add is off.", "未启用自动添加。", "Auto-Hinzufügen ist aus.");
 		}
 		HashSet<int> knownStartingUnlockIDs = BeginRestaurantPatchController.GetKnownStartingUnlockIDs();
 		if (knownStartingUnlockIDs.Contains(unlock.ID))
 		{
-			return CMText.Choose("Already included in the starting cards.", "已包含在开局卡片中。");
+			return CMText.Choose("Already included in the starting cards.", "已包含在开局卡片中。", "Bereits in den Startkarten enthalten.");
 		}
 		if (!PlanAutoAdd(knownStartingUnlockIDs).Issues.TryGetValue(unlock.ID, out var value))
 		{
-			return CMText.Choose("Will be added when starting the next restaurant.", "将在下一次开局时自动添加。");
+			return CMText.Choose("Will be added when starting the next restaurant.", "将在下一次开局时自动添加。", "Wird beim Start des nächsten Restaurants hinzugefügt.");
 		}
 		return FormatAutoAddIssue(value);
 	}
@@ -601,26 +601,26 @@ internal static class UnlockHelpers
 		switch (issue.Kind)
 		{
 		case DependencyPlanner.IssueKind.InvalidCard:
-			return CMText.Choose($"Card {issue.CardID} is unavailable. Check that its mod is loaded.", $"卡片 {issue.CardID} 无效，请确认对应模组已加载。");
+			return CMText.Choose($"Card {issue.CardID} is unavailable. Check that its mod is loaded.", $"卡片 {issue.CardID} 无效，请确认对应模组已加载。", $"Karte {issue.CardID} ist nicht verfügbar. Ist ihre Mod geladen?");
 		case DependencyPlanner.IssueKind.UnavailableCard:
-			return CMText.Choose(Name(issue.CardID) + " cannot be unlocked normally.", Name(issue.CardID) + " 无法通过正常解锁获得。");
+			return CMText.Choose(Name(issue.CardID) + " cannot be unlocked normally.", Name(issue.CardID) + " 无法通过正常解锁获得。", Name(issue.CardID) + " lässt sich nicht normal freischalten.");
 		case DependencyPlanner.IssueKind.MissingRequirement:
 			if (!IsValidUnlock(issue.RelatedID))
 			{
-				return CMText.Choose($"Prerequisite {issue.RelatedID} is unavailable. Check its mod or card definition.", $"前置卡 {issue.RelatedID} 不存在，请检查对应模组或卡片定义。");
+				return CMText.Choose($"Prerequisite {issue.RelatedID} is unavailable. Check its mod or card definition.", $"前置卡 {issue.RelatedID} 不存在，请检查对应模组或卡片定义。", $"Voraussetzung {issue.RelatedID} ist nicht verfügbar. Mod oder Kartendefinition prüfen.");
 			}
-			return CMText.Choose("Enable auto add for the missing prerequisite: " + Name(issue.RelatedID) + ".", "请为缺少的前置卡启用自动添加：" + Name(issue.RelatedID) + "。");
+			return CMText.Choose("Enable auto add for the missing prerequisite: " + Name(issue.RelatedID) + ".", "请为缺少的前置卡启用自动添加：" + Name(issue.RelatedID) + "。", "Auto-Hinzufügen für die fehlende Voraussetzung aktivieren: " + Name(issue.RelatedID) + ".");
 		case DependencyPlanner.IssueKind.Blocked:
-			return CMText.Choose("Conflicts with " + Name(issue.RelatedID) + ". Remove that starting card or its auto-add selection.", "与 " + Name(issue.RelatedID) + " 冲突，请移除该开局卡片或取消其自动添加。");
+			return CMText.Choose("Conflicts with " + Name(issue.RelatedID) + ". Remove that starting card or its auto-add selection.", "与 " + Name(issue.RelatedID) + " 冲突，请移除该开局卡片或取消其自动添加。", "Konflikt mit " + Name(issue.RelatedID) + ". Diese Startkarte oder ihr Auto-Hinzufügen entfernen.");
 		case DependencyPlanner.IssueKind.Cycle:
 		{
 			string text = string.Join(" → ", issue.Cycle.Select(Name));
-			return CMText.Choose("Circular prerequisites: " + text + ". The card definitions need to be fixed.", "前置条件形成循环：" + text + "。需要修正对应卡片的定义。");
+			return CMText.Choose("Circular prerequisites: " + text + ". The card definitions need to be fixed.", "前置条件形成循环：" + text + "。需要修正对应卡片的定义。", "Zirkuläre Voraussetzungen: " + text + ". Die Kartendefinitionen müssen korrigiert werden.");
 		}
 		case DependencyPlanner.IssueKind.RejectedRequirement:
-			return CMText.Choose("Prerequisite " + Name(issue.RelatedID) + " was skipped. ", "前置卡 " + Name(issue.RelatedID) + " 无法添加。") + FormatAutoAddIssue(issue.Cause);
+			return CMText.Choose("Prerequisite " + Name(issue.RelatedID) + " was skipped. ", "前置卡 " + Name(issue.RelatedID) + " 无法添加。", "Voraussetzung " + Name(issue.RelatedID) + " wurde übersprungen. ") + FormatAutoAddIssue(issue.Cause);
 		default:
-			return CMText.Choose("Unable to auto-add this card.", "无法自动添加该卡片。");
+			return CMText.Choose("Unable to auto-add this card.", "无法自动添加该卡片。", "Diese Karte kann nicht automatisch hinzugefügt werden.");
 		}
 		static string Name(int id)
 		{

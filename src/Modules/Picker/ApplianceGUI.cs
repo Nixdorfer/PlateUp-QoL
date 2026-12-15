@@ -1105,7 +1105,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		List<DetailRow> rows = ApplianceDetails.GetRows(entry, NativeMenu.SpawnAtOriginalPrice);
 		if (_tooltipTmp != null)
 		{
-			text = RichText.Compose(rows, textMeshPro: true, L10n.IsChinese);
+			text = RichText.Compose(rows, textMeshPro: true, L10n.Lang);
 			_tooltipTmp.text = text;
 			float height = _tooltipTmp.GetPreferredValues(text, TooltipWidth, 0f).y;
 			_tooltipTmp.rectTransform.sizeDelta = new Vector2(TooltipWidth, height);
@@ -1113,7 +1113,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		}
 		else
 		{
-			text = RichText.Compose(rows, textMeshPro: false, L10n.IsChinese);
+			text = RichText.Compose(rows, textMeshPro: false, L10n.Lang);
 			_tooltipText.text = text;
 			float height = _tooltipText.preferredHeight;
 			_tooltipText.rectTransform.sizeDelta = new Vector2(TooltipWidth, height);

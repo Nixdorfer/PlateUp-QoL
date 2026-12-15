@@ -84,7 +84,8 @@ public static partial class QolText
 
 	/// <summary>
 	/// Defines a text row (the WP02 contract; the old positional <c>Add(…, ru, de)</c> is gone on purpose, so a stale call fails to
-	/// compile instead of shifting a column). <paramref name="de"/> may be null / empty (falls back to English, WP17 translates).
+	/// compile instead of shifting a column). <paramref name="de"/> may be null / empty (falls back to English) but L10nTests
+	/// "rows.every key has de" fails then (WP17: every row is translated).
 	/// zh-Hant is generated from <paramref name="zhHans"/> (<see cref="Hant"/>). Defining a key again replaces it.
 	/// </summary>
 	public static void Def(string key, string en, string zhHans, string de = null)
@@ -204,7 +205,7 @@ public static partial class QolText
 
 	private static void AddCore()
 	{
-		Def("ui.title", "PlateUp QoL", "PlateUp QoL");
+		Def("ui.title", "PlateUp QoL", "PlateUp QoL", "PlateUp QoL");
 		Def("ui.search", "Search settings…", "搜索设置…", "Einstellungen suchen…");
 		Def("ui.on", "On", "开", "An");
 		Def("ui.off", "Off", "关", "Aus");
