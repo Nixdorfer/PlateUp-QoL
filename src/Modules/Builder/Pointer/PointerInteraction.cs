@@ -339,6 +339,12 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 		return LastDecisions.TryGetValue(playerId, out Decision d) && d.Overridden && d.Choice == InteractionChoice.PointerPing && d.Frame == UnityEngine.Time.frameCount;
 	}
 
+	/// <summary>
+	/// Appliances the counter-top pick looks through (set by a module, e.g. Sushi: its belt proxies, U9). Null = none. The module
+	/// returns false while it is switched off.
+	/// </summary>
+	public static Func<EntityManager, Entity, bool> TopTransparent;
+
 	/// <summary>The interactive under the pointer: a table-height appliance on the counter-top hit tile, else anything on the floor hit tile.</summary>
 	public static Entity Pick(EntityManager em, NativeArray<Entity> interactives, PointerState state)
 	{
@@ -365,7 +371,9 @@ public class PointerInteractionSystem : GenericSystemBase, IModSystem
 			bool low = em.GetComponentData<CIsInteractive>(e).IsLowPriority;
 			bool isAppliance = em.HasComponent<CAppliance>(e);
 			OccupancyLayer layer = isAppliance ? em.GetComponentData<CAppliance>(e).Layer : OccupancyLayer.Default;
-			if (onTop && isAppliance && layer == OccupancyLayer.Default)
+			// Batch 3 U9: a see-through appliance (the sushi belt) never wins the counter-top pick, so the pointer reaches what
+			// stands behind it; it is still picked by the floor hit (the lane under the pointer).
+			if (onTop && isAppliance && layer == OccupancyLayer.Default && (TopTransparent == null || !TopTransparent(em, e)))
 			{
 				float score = (low ? 1f : 0f) + Flat(p, state.TopX, state.TopZ) * 0.01f;
 				if (score < topScore)

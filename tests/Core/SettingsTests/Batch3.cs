@@ -122,7 +122,9 @@ public static partial class Program
 		List<string> facility = tree.First(m => m.Id == "facility").Pages.Select(p => p.Id).ToList();
 		Check("b3.facility tab: conveyors, tables, Edge Riders, sushi, buffet, dishes (in order)", InOrder(facility, ContractFacility) && facility.All(p => SettingsLayout.TabOf(p) == "facility"), string.Join(",", facility));
 		SettingsPage sushiPage = tree.SelectMany(m => m.Pages).First(p => p.Id == "facility/sushi");
-		Check("b3.facility section: module switch first, then the module's rows", sushiPage.Rows.OfType<SettingDescriptor>().Select(d => d.Key).SequenceEqual(new[] { "general.module.sushi", "sushi.test.mode", "sushi.test.fastOnly", "sushi.test.notFast", "sushi.test.slowOrMedium" }), string.Join(",", sushiPage.Rows.OfType<SettingDescriptor>().Select(d => d.Key)));
+		List<string> sushiRows = sushiPage.Rows.OfType<SettingDescriptor>().Select(d => d.Key).ToList();
+		// WP14 adds the real belt rows (sushi/belt, sushi/price) next to this test table: switch first, each table in its own order
+		Check("b3.facility section: module switch first, then the module's rows", sushiRows.FirstOrDefault() == "general.module.sushi" && InOrder(sushiRows, new[] { "general.module.sushi", "sushi.test.mode", "sushi.test.fastOnly", "sushi.test.notFast", "sushi.test.slowOrMedium" }) && InOrder(sushiRows, new[] { "general.module.sushi", "sushi.belt.slowSpeed", "sushi.belt.fastMul", "sushi.price.slow", "sushi.price.fast" }) && sushiRows.Count == 9 && sushiRows.All(k => k == "general.module.sushi" || k.StartsWith("sushi.", StringComparison.Ordinal)), string.Join(",", sushiRows));
 		SettingsPage modules = tree.SelectMany(m => m.Pages).First(p => p.Id == "system/modules");
 		Check("b3.system modules: every module switch", ModuleIds.All.All(e => modules.Settings.Any(d => d.Key == QolSettings.ModuleKeyPrefix + e.Id)) && modules.RowCount <= 17);
 		Check("b3.extras switch mirrored in gameplay/extras", SettingsTree.SectionShowing(tree, "general.module.extras") == "system/modules" && tree.SelectMany(m => m.Pages).First(p => p.Id == "gameplay/extras").Settings.Any(d => d.Key == "general.module.extras"));
