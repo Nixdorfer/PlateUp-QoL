@@ -4,7 +4,7 @@ namespace PlateUpQoL.Picker.Logic;
 
 /// <summary>
 /// Display names for wallpapers and floors. The game has no localisation for Decor objects (only the asset
-/// name, e.g. "Floor - Carpet - Blue"), so English is derived from the asset name and Chinese comes from this table.
+/// name, e.g. "Floor - Carpet - Blue"), so English is derived from the asset name and Chinese / German come from these tables (zh-Hant: converted at run time).
 /// </summary>
 public static class DecorNames
 {
@@ -60,10 +60,68 @@ public static class DecorNames
 		["Wallpaper - Turkey"] = "火鸡"
 	};
 
+	private static readonly Dictionary<string, string> German = new Dictionary<string, string>
+	{
+		["Floor - Carpet - Blue"] = "Teppich blau",
+		["Floor - Carpet - Odd Beige"] = "Teppich beige",
+		["Floor - Carpet - Red"] = "Teppich rot",
+		["Floor - Herringbone"] = "Fischgrät-Parkett",
+		["Floor - Herringbone Tile"] = "Fischgrät-Fliesen",
+		["Floor - Large Stone Tile"] = "Große Steinplatten",
+		["Floor - Lino - Blue"] = "Linoleum blau",
+		["Floor - Marble"] = "Marmor",
+		["Floor - Marble Dark"] = "Dunkler Marmor",
+		["Floor - Planks - Smart"] = "Edle Dielen",
+		["Floor - Planks - Tattered"] = "Abgenutzte Dielen",
+		["Floor - Posh Carpet"] = "Edler Teppich",
+		["Floor - Tiles - Black and White"] = "Fliesen schwarz-weiß",
+		["Floor - Tiles - Cobblestone"] = "Kopfsteinpflaster",
+		["Floor - Tiles - Hex"] = "Sechseckfliesen",
+		["Floor - Tiles - Simple"] = "Einfache Fliesen",
+		["Floor - Tiles - Slate"] = "Schieferplatten",
+		["Floor - Tiles - Terracotta"] = "Terrakotta-Fliesen",
+		["Floor - Wood - Chevrons"] = "Chevron-Parkett",
+		["Floor - Wood - Neat Planks"] = "Saubere Holzdielen",
+		["Wallpaper - Basic - Beige"] = "Einfarbig · Beige",
+		["Wallpaper - Basic - Blue"] = "Einfarbig · Blau",
+		["Wallpaper - Basic - Deep Red"] = "Einfarbig · Dunkelrot",
+		["Wallpaper - Basic - Green"] = "Einfarbig · Grün",
+		["Wallpaper - Basic - Red"] = "Einfarbig · Rot",
+		["Wallpaper - Basic - Yellow"] = "Einfarbig · Gelb",
+		["Wallpaper - CNY 1"] = "Neujahrsfest 1",
+		["Wallpaper - CNY 2"] = "Neujahrsfest 2",
+		["Wallpaper - CNY 3"] = "Neujahrsfest 3",
+		["Wallpaper - Damask"] = "Damast",
+		["Wallpaper - Damask Blue"] = "Damast blau",
+		["Wallpaper - Hearts"] = "Herzen",
+		["Wallpaper - Hearts Icons"] = "Herzmuster",
+		["Wallpaper - KitchenTile Blue"] = "Küchenfliesen · Blau",
+		["Wallpaper - KitchenTile Green"] = "Küchenfliesen · Grün",
+		["Wallpaper - Leaves"] = "Blätter",
+		["Wallpaper - Pattern - Bones"] = "Knochenmuster",
+		["Wallpaper - Pattern - Floral"] = "Blumenmuster",
+		["Wallpaper - Pattern - Snow"] = "Schneeflockenmuster",
+		["Wallpaper - Stripes - Blue"] = "Streifen · Blau",
+		["Wallpaper - Stripes - Green"] = "Streifen · Grün",
+		["Wallpaper - Stripes - Orange"] = "Streifen · Orange",
+		["Wallpaper - Stripes - Red"] = "Streifen · Rot",
+		["Wallpaper - Tiles - Blue"] = "Fliesen · Blau",
+		["Wallpaper - Tiles - Red"] = "Fliesen · Rot",
+		["Wallpaper - Trees"] = "Bäume",
+		["Wallpaper - WoodPanelling"] = "Holzvertäfelung",
+		["Wallpaper - Turkey"] = "Truthahn"
+	};
+
 	/// <summary>True when the table has a Chinese name for this asset.</summary>
 	public static bool HasChinese(string assetName)
 	{
 		return assetName != null && Chinese.ContainsKey(assetName);
+	}
+
+	/// <summary>True when the table has a German name for this asset (WP17).</summary>
+	public static bool HasGerman(string assetName)
+	{
+		return assetName != null && German.ContainsKey(assetName);
 	}
 
 	/// <summary>"Floor - Tiles - Hex" -> "Tiles - Hex"; unknown (mod) decors keep their asset name.</summary>
@@ -81,9 +139,13 @@ public static class DecorNames
 	}
 
 	/// <summary>Name without the wallpaper/floor prefix, in Chinese when <paramref name="chinese" /> is set and known.</summary>
-	public static string Short(string assetName, bool chinese)
+	public static string Short(string assetName, bool chinese) => Short(assetName, chinese ? TextLang.Zh : TextLang.En);
+
+	/// <summary>Name without the wallpaper/floor prefix in <paramref name="lang"/> (unknown assets: the English short name).</summary>
+	public static string Short(string assetName, TextLang lang)
 	{
-		if (chinese && assetName != null && Chinese.TryGetValue(assetName, out var value))
+		Dictionary<string, string> table = lang == TextLang.Zh ? Chinese : lang == TextLang.De ? German : null;
+		if (table != null && assetName != null && table.TryGetValue(assetName, out var value))
 		{
 			return value;
 		}
@@ -91,9 +153,19 @@ public static class DecorNames
 	}
 
 	/// <summary>Card / tooltip name, e.g. "Wallpaper: Damask" or "墙纸：大马士革纹".</summary>
-	public static string Display(string assetName, bool isFloor, bool chinese)
+	public static string Display(string assetName, bool isFloor, bool chinese) => Display(assetName, isFloor, chinese ? TextLang.Zh : TextLang.En);
+
+	/// <summary>Card / tooltip name in <paramref name="lang"/>: "Wallpaper: Damask", "墙纸：大马士革纹", "Tapete: Damast".</summary>
+	public static string Display(string assetName, bool isFloor, TextLang lang)
 	{
-		string kind = chinese ? (isFloor ? "地板" : "墙纸") : (isFloor ? "Floor" : "Wallpaper");
-		return kind + (chinese ? "：" : ": ") + Short(assetName, chinese);
+		switch (lang)
+		{
+		case TextLang.Zh:
+			return (isFloor ? "地板" : "墙纸") + "：" + Short(assetName, lang);
+		case TextLang.De:
+			return (isFloor ? "Boden" : "Tapete") + ": " + Short(assetName, lang);
+		default:
+			return (isFloor ? "Floor" : "Wallpaper") + ": " + Short(assetName, lang);
+		}
 	}
 }

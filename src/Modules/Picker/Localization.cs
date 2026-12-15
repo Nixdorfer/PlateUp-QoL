@@ -18,6 +18,9 @@ public static class L10n
 	/// <summary>True when the game's interface language is Chinese (Simplified or Traditional).</summary>
 	public static bool IsChinese => QolLocale.IsChinese;
 
+	/// <summary>Language of the picker's pure tables (decor names, sprite labels, qualifiers): zh-Hans / zh-Hant → Zh, de → De, else En.</summary>
+	public static Logic.TextLang Lang => QolLocale.IsChinese ? Logic.TextLang.Zh : QolLocale.IsGerman ? Logic.TextLang.De : Logic.TextLang.En;
+
 	/// <summary>The English text in the game's current language.</summary>
 	public static string T(string english)
 	{

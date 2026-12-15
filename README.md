@@ -1,8 +1,8 @@
 # PlateUp QoL
 
-One PlateUp! mod (`PlateUpQoL.dll`) that merges three quality-of-life mods and adds a desks module. Every option lives in one in-game settings sheet (**F1**); nothing is in the game's options menu any more.
+One PlateUp! mod (`PlateUpQoL.dll`) that merges six quality-of-life mods (three big ones, three small ones) and adds desks, conveyors, tables, takeout, conveyor sushi, buffet and dish cabinet modules. Every option lives in one in-game settings sheet (**F1**); nothing is in the game's options menu any more. Every module can be switched off in F1 at once and then behaves exactly like the vanilla game.
 
-一个 PlateUp! mod（`PlateUpQoL.dll`），合并了三个 QoL mod，并新增“桌子”模块。所有选项都在游戏内的设置单（**F1**）里，不再出现在游戏的选项菜单中。
+一个 PlateUp! mod（`PlateUpQoL.dll`），合并了六个 QoL mod（三个大的、三个小的），并新增桌子、传送带、餐桌、外卖、回转寿司、自助餐、洗碗柜等模块。所有选项都在游戏内的设置单（**F1**）里，不再出现在游戏的选项菜单中。每个模块都可在 F1 中立即关闭，关闭后与原版完全一致。
 
 | Module / 模块 | What it does / 功能 | Window / 窗口 |
 |---|---|---|
@@ -10,9 +10,17 @@ One PlateUp! mod (`PlateUpQoL.dll`) that merges three quality-of-life mods and a
 | **Picker** (Dory's Appliance Picker) | Appliance spawner with categories, search, prices, wallpapers & floors, delete zone, starting loadout, night shop (free purchase)<br>家具生成器（分类、搜索、价格、墙纸地板）、删除区、开局配置、夜间商店（自由购买） | F6 |
 | **Cards** (Cards Manager) | Mouse-driven cards window: enable / disable, blacklist / whitelist, auto-add, add / remove cards in the current run, undo / redo<br>鼠标操作的卡片窗口：启用 / 禁用、黑白名单、自动添加、本局加卡 / 删卡、撤销 / 重做 | F7 |
 | **Desks** (new / 新增) | Research / discount / copying / enchanting desks: range (adjacent · room · whole restaurant), cabinet priority list, choose the upgrade or enchantment result<br>研究 / 折扣 / 复印 / 附魔桌：作用范围（相邻 · 同房间 · 全餐厅）、蓝图柜优先级、指定升级或附魔结果 | F5 |
+| **Extras** (YardSale, Put It Back!, CountUp!) | Yard sale: appliances left outside are sold at the start of the day (X % of the price, tag at night, row in the day summary) · put a portion back onto the dish it came from · numbers for portions, supply boxes and bins<br>门外甩卖：开店时把门外家具按 X% 卖掉（夜间价签、结算行）· 把分出的一份放回原菜 · 份数 / 供应箱余量 / 垃圾桶容量数字 | — |
+| **Conveyors** (new / 新增) | Smart grabber: item grid filter + clear · rotating grabber: four-way bubble (red in, blue out) · new appliance: smart corner grabber<br>智能传送带：物品网格筛选 + 清除 · 拐弯传送带：四向气泡（红入蓝出）· 新设备：智能筛选拐弯传送带 | L at the grabber / 对设备按 L |
+| **Tables** (new / 新增) | Tables only join tables that face the same axis; a table put down keeps the axis of its neighbour<br>只有同朝向（同轴）的餐桌才拼桌；放下的餐桌沿用相邻餐桌的朝向 | — |
+| **Takeout** — Edge Riders (new / 新增) | Takeout shelf in the outer wall (one tile, half-tile thick), riders wait outside, own takeout orders; the vanilla Leftovers Bag Station leaves the shop<br>外卖货架嵌在外墙（占一格、半格厚），骑手在门外等候，独立的外卖订单；原版打包袋站从商店移除 | — |
+| **Sushi** — conveyor sushi (new / 新增) | Sushi console + belt editor (preparation only), half-tile lanes, one food per slot, whole loop fast or slow (downgrade refunds in full); players, customers and grabbers take from any belt<br>寿司控制台 + 轨道编辑器（仅准备阶段）、半格双车道、一格只放一个食物、整圈统一高速或低速（降级全额退款）；玩家、顾客和抓取器可从任意寿司带拿取 | L at the console / 对控制台按 L |
+| **Buffet** (vanilla override / 原版改写) | Buffet Counter (+ heated) and Platter split the work; plates never go on the counter; customers order first, take a plate from a stack in their own room, serve themselves (extras in several trips) and leave dirty plates on the table<br>自助台 / 多份台分工、台上不放盘子；顾客先下单，从本房间的盘子堆拿盘，自己取餐（附加料多跑几趟），吃完把脏盘留在桌上 | — |
+| **Dishes** — dish cabinet (new / 新增) | Upright dish cabinet: washes 8 plates at once, starts when full, unloads to a plate stack beside it; speed 0.5–5× of the vanilla Dish Washer<br>立式洗碗柜：一次洗 8 个盘子，放满自动开机，洗完自动卸到旁边的盘子堆；速度为原版洗碗机的 0.5–5 倍 | — |
+| **Order bar** (Core) | Order list for the cooks at the top of the screen, most urgent first, one cell per dish (a shared dish once)<br>屏幕顶部给厨师看的订单列表，按紧急程度排序，每道菜一格（共享的菜只一格） | — |
 
-UI language follows the game's language (English, 简体中文, 繁體中文, Deutsch; every other game language shows English); there is no language option.
-界面语言跟随游戏语言（英文、简体中文、繁体中文、德文；其他游戏语言显示英文），没有语言选项。
+UI language follows the game's language (English, 简体中文, 繁體中文, Deutsch; every other game language shows English); there is no language option. Every QoL text exists in all four languages (zh-Hant is generated from zh-Hans with a term table; German was machine-assisted — corrections by native speakers are welcome).
+界面语言跟随游戏语言（英文、简体中文、繁体中文、德文；其他游戏语言显示英文），没有语言选项。所有 QoL 文本都有这四种语言（繁体由简体自动转换并加术语表；德文由机器辅助翻译，欢迎母语者校对）。
 
 ## Credits / 署名
 
@@ -25,6 +33,10 @@ UI language follows the game's language (English, 简体中文, 繁體中文, De
 | Picker | Dory's Appliance Picker | Abu Dory ([Steam](https://steamcommunity.com/profiles/76561198384097197)) | https://steamcommunity.com/sharedfiles/filedetails/?id=3790911780 | Baseline = decompile of the Workshop DLL / 基线 = Workshop DLL 反编译 |
 | Cards | **Cards Manager Fix** 1.5.5.1-unofficial | ONO ([Steam](https://steamcommunity.com/profiles/76561198180828555)) | https://steamcommunity.com/sharedfiles/filedetails/?id=3795667996 | Baseline = decompile of the Fix / 基线 = Fix 的反编译 |
 | Cards | **Cards Manager** (original / 原作) | IcedMilo ([Steam](https://steamcommunity.com/profiles/76561198050366630)) | https://steamcommunity.com/sharedfiles/filedetails/?id=2925956268 | Source: https://github.com/UrFriendKen/PlateUpCardsManager (no license file / 未附许可证) |
+| Extras / yard sale (concept / 概念) | **YardSale** 2.0.0 | SNG Supergirl (Shadow Nation Gaming) | https://steamcommunity.com/sharedfiles/filedetails/?id=3779612764 | Behaviour reimplemented, no code copied / 重新实现，未复制代码 |
+| Extras / yard sale (concept / 概念) | **TrashToCash** (base of YardSale / YardSale 的基础) | Myles (InfamousMyles) | Source: https://github.com/FormallyMyles/TrashToCash | **MIT**, Copyright (c) 2023 Myles; reimplemented, no code copied (same save scheme) / 重新实现，未复制代码（存档方式相同） |
+| Extras / put it back (concept / 概念) | **Put It Back!** 0.1.0 | IcedMilo | https://steamcommunity.com/sharedfiles/filedetails/?id=3172880463 | Behaviour reimplemented, no code copied / 重新实现，未复制代码 |
+| Extras / counters (concept / 概念) | **CountUp!** 2.1.3 | Swift, Nova, Penthilus | https://steamcommunity.com/sharedfiles/filedetails/?id=2927654156 | Source https://github.com/My-PlateUp-Mods/CountUp (no license file / 未附许可证); reimplemented, no code copied / 重新实现，未复制代码 |
 | Desks (concept / 概念) | Rigged Upgrades! Community Fix 0.2.2, based on IcedMilo's Rigged Upgrades | Lil Wee Wee / IcedMilo | 3788205656 (page removed / 页面已下架) | **Idea only, no code copied** / **只借鉴概念，未复制代码** |
 
 Build mode (crane, Tab / K / WASD) uses PlateUp!'s own "advanced build mode" by It's Happening (vanilla game code, unlocked by an HQ upgrade); no other mod to credit.
@@ -41,7 +53,7 @@ Previous repositories (full history kept here, `git log --follow src/Modules/<Mo
 | Hotkeys / 热键 | Every QoL hotkey can be rebound in F1 → System → Hotkeys; a key already used by another QoL action or a game key is refused<br>所有 QoL 热键可在 F1 → 系统设置 → 热键 中改键；与其他 QoL 操作或游戏按键冲突的键会被拒绝 |
 | Modules / 模块 | Each module can be switched off in F1 at once (no restart) → vanilla behaviour<br>每个模块可在 F1 中立即关闭（无需重启）→ 恢复原版行为 |
 | Windows / 窗口 | Shared window stack: Esc / Ctrl+Z only reach the top window; game input is blocked while a window is open<br>统一窗口栈：Esc / Ctrl+Z 只作用于最上层窗口；窗口打开时游戏输入被屏蔽 |
-| Coexistence / 共存 | If an old mod is still loaded, the matching QoL module switches itself off and shows a notice (Rigged Upgrades: only "choose upgrade result" is switched off)<br>若旧 mod 仍在加载，对应 QoL 模块自动停用并提示（Rigged Upgrades：只停用“选择升级结果”） |
+| Coexistence / 共存 | No detection of the old mods: unsubscribe them first (see Install), otherwise both act at once. Only the collision options list original collision mods found on this computer<br>不检测旧 mod：请先取消订阅（见“安装”），否则两者会同时生效。只有碰撞选项会列出本机加载的原碰撞 mod |
 | Self-tests / 自测 | One set of in-game self-test flags plus offline tests in CI (see below) / 统一的游戏内自测参数与 CI 离线测试（见下） |
 
 ## Controls / 操作
@@ -65,14 +77,15 @@ Previous repositories (full history kept here, `git log --follow src/Modules/<Mo
 
 ### F1 pages / F1 页面
 
-The sidebar lists five tabs; clicking a tab shows its sections. / 左侧五个分类，点击分类展开其分区。
+The sidebar lists six tabs; clicking a tab shows its sections (a facility module's switch is in System › Modules and again at the top of its own section). / 左侧六个分类，点击分类展开其分区（设施模块的开关在 系统设置 › 模块 中，并在其分区顶部再出现一次）。
 
 | Tab / 分类 | Sections / 分区 |
 |---|---|
-| System / 系统设置 | Modules (switch + **Open** button per module: F8 editor, F6 picker, F7 cards, F5 desks) · Hotkeys · Interface (window scale, notifications) · Multiplayer · Maintenance (open folder, reset all)<br>模块（每个模块：开关 + **打开界面** 按钮）· 热键 · 界面（窗口缩放、通知）· 联机 · 维护（打开文件夹、全部恢复默认） |
-| Gameplay / 游戏玩法 | General (game mode, long-run penalty, manual day end) · Night shop · Start configuration (starting loadout, original furniture — default **off**, spawn at original price — default **on**) · Desks (range & priority, upgrade choice, desk types)<br>通用（游戏模式、长线金币惩罚、结束营业）· 夜间商店 · 开局配置（开局配置、保留原版初始家具——默认**关**、按原价生成——默认**开**）· 桌子（范围与优先级、升级选择、桌子种类） |
-| Character / 人物设置 | Pointer & interaction (pointer, facing, arm length, walls block reach, left-click item swap) · Collisions (walk through walls, players, customers, doors) · Camera (centring, wheel zoom 0.5–2×)<br>指针与交互（指针、朝向、手臂长度、墙壁阻挡、左键交换）· 碰撞（穿墙行走、玩家、顾客、房门）· 镜头（居中、滚轮缩放 0.5–2×） |
-| Building / 建造设置 | Build mode (start preparation in build mode — per player, Tab) · Layout editor (F8) · Appliance picker (F6) · Deleter<br>建造模式（准备阶段默认进入建造模式——每人各自、Tab）· 布局编辑器（F8）· 家具选择器（F6）· 删除区 |
+| System / 系统设置 | Modules (switch per module, **Open** button for F8 editor, F6 picker, F7 cards, F5 desks) · Hotkeys · Interface (window scale, notifications, order bar, counters) · Multiplayer · Maintenance (open folder, reset all)<br>模块（每个模块的开关；F8 编辑器、F6 选择器、F7 卡片、F5 桌子带 **打开界面** 按钮）· 热键 · 界面（窗口缩放、通知、订单栏、计数）· 联机 · 维护（打开文件夹、全部恢复默认） |
+| Gameplay / 游戏玩法 | General (game mode vanilla / softcore / long run, long-run penalty, manual day end, card reroll cost) · Night shop (blueprint desk half price) · Renovation shop · Start configuration (starting loadout, original furniture — default **off**, original-price blueprints, map size 30 / 32, start padding) · Desks (range & priority, upgrade choice, desk types) · Conveniences (yard sale)<br>通用（游戏模式 原版 / 软核 / 长线运营、长线金币惩罚、结束营业、选卡重随费用）· 夜间商店（蓝图桌半价）· 装修商店 · 开局配置（开局配置、保留原版初始家具——默认**关**、原价蓝图、地图上限 30 / 32、开局外圈）· 桌子（范围与优先级、升级选择、桌子种类）· 便利功能（门外甩卖） |
+| Facility / 设施设置 | Conveyors · Tables · Edge Riders (takeout) · Conveyor sushi · Buffet · Dish cabinet<br>传送带 · 餐桌 · 边缘骑手（外卖）· 回转寿司 · 自助餐 · 洗碗柜 |
+| Character / 人物设置 | Pointer & interaction (pointer, facing, arm length, walls block reach, left-click item swap, L marks at the pointer, put it back) · Collisions (walk through walls, players, customers, doors) · Camera (centring, wheel zoom 0.5–2×)<br>指针与交互（指针、朝向、手臂长度、墙壁阻挡、左键交换、L 标记在指针处、放回份量）· 碰撞（穿墙行走、玩家、顾客、房门）· 镜头（居中、滚轮缩放 0.5–2×） |
+| Building / 建造设置 | Build mode (start preparation in build mode — per player, Tab) · Layout editor (F8: walls / half walls / doors, right-drag removes, joined rooms get one floor) · Appliance picker (F6) · Deleter<br>建造模式（准备阶段默认进入建造模式——每人各自、Tab）· 布局编辑器（F8：墙 / 半墙 / 门，右键拖动拆除，连通房间统一地板）· 家具选择器（F6）· 删除区 |
 | Cards / 卡片设置 | Mode & rules · Cards window (F7) · Hold times · Reset<br>模式与规则 · 卡片窗口 · 按住时长 · 重置 |
 
 Walk through walls lets only your own chef pass walls, hatches and doors. The former shared "walls & appliances collide" switch was removed (it overlapped and also let every chef pass appliances); a `settings.json` with it switched off turns walk through walls on. Build-mode WASD pans at half the former speed.
@@ -87,9 +100,21 @@ Walk through walls lets only your own chef pass walls, hatches and doors. The fo
 | Upgrade choice / 升级选择 | Click a cabinet to pick the upgrade or enchantment result (or random); one-shot, then research ignores that cabinet until re-enabled<br>点击柜子指定升级或附魔结果（或随机）；一次性，之后研究桌忽略该柜直到重新启用 |
 | Desk types / 种类 | Research, discount, copying, enchanting desks can be switched on / off individually / 研究、折扣、复印、附魔桌可分别开关 |
 
+## Gameplay changes / 玩法改动
+
+| Area / 方面 | Change / 改动 |
+|---|---|
+| Game mode / 游戏模式 | Vanilla · Softcore (retry every day) · Long run (unhappy customers just leave, the run never ends; optional coin penalty) / 原版 · 软核（每天都可重试）· 长线运营（不满意的顾客直接离开、永不结束；可选金币惩罚） |
+| Night shop / 夜间商店 | Right column: players not ready yet, current coins, blueprint cost; the Blueprint Desk's night letter costs half / 右栏：未就绪玩家、当前金币、蓝图花费；蓝图桌夜里的那封蓝图半价 |
+| Renovation shop / 装修商店 | On renovation nights (every 5th day) wallpapers, floors and decorations are bought in the shop cart instead of random rolls / 装修夜（每 5 天）用购物车选购墙纸、地板和装饰，替代随机卷 |
+| F8 / 布局编辑器 | Wall group = wall / half wall / door, right-drag removes; joined rooms take the floor of the larger room / 墙体组只剩 墙 / 半墙 / 门，右键拖动拆除；连通的房间统一用大房间的地板 |
+| Map / 地图 | Lot up to 32 (was 30) and +4 tiles around a new restaurant / 用地上限 32（原 30），新开局外圈 +4 格 |
+| L key / L 键 | Marks the tile under the mouse pointer (also far away) and opens the QoL menus of conveyors / sushi there / 在鼠标指针处标记（可远距离），并打开传送带 / 寿司的 QoL 菜单 |
+| Takeout / 外卖 | The vanilla Leftovers Bag Station leaves the shop pool (placed ones stay) / 原版打包袋站移出商店池（已放置的保留） |
+
 ## Changes compared to the originals / 相比原作的更新
 
-The tables below are carried over from the old READMEs. **After the merge into QoL** (all three): options moved to F1 (old option values are not carried over), namespaces changed to `PlateUpQoL.*`, and the module switches itself off if the old mod is loaded at the same time.
+The tables below are carried over from the old READMEs. **After the merge into QoL** (all three): options moved to F1 (old option values are not carried over), namespaces changed to `PlateUpQoL.*`, and old mods are not detected (unsubscribe them).
 下表沿用旧 README。**合并进 QoL 后**（三者共同）：选项移入 F1（旧设置值不迁移），命名空间改为 `PlateUpQoL.*`，旧 mod 同时加载时该模块自动停用。
 
 ### Builder — Restaurant Free Build
@@ -203,12 +228,15 @@ Every player can build (F8), spawn (F6), edit cards (F7) and desks (F5); the hos
 | Desks (priority, choices) / 桌子（优先级、指定结果） | Sidecar `PlateUpQoL\desks\restaurant-*.json` (beside the save, never inside it; last 3 days kept) / 附属文件（在存档之外，不写进存档；保留最近 3 天） |
 | Layout backups / 布局备份 | `...\PlateUp\FreeBuildBackups\*.layout` (all kept by default; F1 can limit to the newest N) / 默认全部保留，可在 F1 限制为最新 N 份 |
 
-QoL writes **nothing of its own into save files**: its components are not persisted, so a save still loads without the mod. What the game saves anyway (walls, rooms, appliances, active cards) is vanilla data. The Cards whitelist pack keeps the old mod's ID so old whitelist saves keep working.
-QoL **不往存档里写任何自有数据**：自有组件不进存档，卸载 mod 后存档仍可读取。游戏本来就会保存的内容（墙体、房间、家具、本局卡片）都是原版数据。Cards 白名单卡包沿用旧 mod 的 ID，旧白名单存档照常可用。
+| Custom appliances (smart corner grabber, takeout shelf, sushi console, dish cabinet) / 自定义设备（智能筛选拐弯带、外卖货架、寿司控制台、洗碗柜） | Saved as their vanilla base (Rotating Grabber / Counter / Ordering Terminal / Dish Washer) plus the sidecar `PlateUpQoL\gdo-swap.json` / 存档里写原版设备 ID，另记附属文件 |
+| Sushi belts / 寿司轨道 | Sidecar `PlateUpQoL\sushi\*.json` / 附属文件 |
+
+QoL writes **nothing of its own into save files**: its components are not persisted, so a save still loads without the mod (custom appliances then become their vanilla base, sushi belts disappear). What the game saves anyway (walls, rooms, appliances, active cards, conveyor filters and directions) is vanilla data. The Cards whitelist pack keeps the old mod's ID so old whitelist saves keep working.
+QoL **不往存档里写任何自有数据**：自有组件不进存档，卸载 mod 后存档仍可读取（自定义设备退化为原版设备，寿司轨道消失）。游戏本来就会保存的内容（墙体、房间、家具、本局卡片、传送带筛选与方向）都是原版数据。Cards 白名单卡包沿用旧 mod 的 ID，旧白名单存档照常可用。
 
 ## Install / 安装
 
-1. **Unsubscribe from / remove the old mods first** / **先取消订阅或删除旧 mod**: Restaurant Free Build, Dory's Appliance Picker, Cards Manager (Fix); Rigged Upgrades is optional (only "choose upgrade result" is switched off while it is loaded). / Rigged Upgrades 可保留（加载时只停用“选择升级结果”）。
+1. **Unsubscribe from / remove the old mods first** / **先取消订阅或删除旧 mod**: Restaurant Free Build, Dory's Appliance Picker, Cards Manager (Fix), YardSale, Put It Back!, CountUp!, Rigged Upgrades. QoL does not detect them; with both loaded both act. / QoL 不检测旧 mod，同时加载会双重生效。
 2. Download `PlateUpQoL.dll` from the latest [Release](../../releases) and put it into `PlateUp/Mods/PlateUpQoL/`. / 从最新 [Release](../../releases) 下载 `PlateUpQoL.dll`，放进 `PlateUp/Mods/PlateUpQoL/`。
 3. Requires Harmony and KitchenLib (Workshop) — no PreferenceSystem. / 依赖 Harmony 与 KitchenLib（创意工坊），不再需要 PreferenceSystem。
 
@@ -234,13 +262,18 @@ In-game self-tests (launch arguments) / 游戏内自测（启动参数）:
 |---|---|
 | Builder | `--freebuild-selftest` (all), `--freebuild-pointer-selftest`, `--freebuild-swap-selftest`, `--qol-gamemode-selftest` (old name `--freebuild-softcore-selftest`), `--freebuild-dayend-selftest`, `--freebuild-menu-selftest`, `--qol-hotkeys-selftest`, `--qol-f1-selftest` (F1 tabs / every setting once / open buttons / build-mode speed / zoom); `--freebuild-selftest-startrun`, `--freebuild-selftest-quit` |
 | Picker | `--apcn-selftest`, `--apcn-selftest-freebuy-only`, `--apcn-selftest-stack-only`, `--apcn-selftest-original=off`; `--apcn-selftest-wait=SECONDS`, `--apcn-selftest-out=DIR`, `--apcn-selftest-startrun`, `--apcn-selftest-quit` |
-| Cards | `--cardsmgr-selftest`; `--cardsmgr-selftest-startrun`, `--cardsmgr-selftest-quit` |
+| Cards | `--cardsmgr-selftest`, `--qol-cardpick-selftest`; `--cardsmgr-selftest-startrun`, `--cardsmgr-selftest-quit` |
+| Desks | `--qol-desks-selftest` (`--qol-desks-selftest-upgrades`) |
+| Core | `--qol-l10n-selftest` (`--qol-l10n-selftest-full`: German everywhere, every F1 section in four languages), `--qol-ping-selftest`, `--qol-gdo-selftest`, `--qol-models-selftest`, `--qol-orderhud-selftest`, `--qol-windows-selftest` |
+| Batch 3 modules / 第三批模块 | `--qol-extras-selftest`, `--qol-conveyors-selftest`, `--qol-tables-selftest`, `--qol-takeout-selftest`, `--qol-sushi-geo-selftest`, `--qol-sushi-selftest`, `--qol-sushinet-selftest`, `--qol-buffet-selftest`, `--qol-dishes-selftest`, `--qol-f8map-selftest`, `--apcn-selftest-shopb3` |
+
+Most `--qol-*-selftest` flags take `-quit` and `-out=DIR` the same way (e.g. `--qol-tables-selftest-quit --qol-tables-selftest-out=DIR`); ping, gamemode, f8map and hotkeys use the Builder's `--freebuild-selftest-startrun --freebuild-selftest-quit`. / 多数 `--qol-*-selftest` 支持同样的 `-quit` 与 `-out=DIR` 后缀；ping、gamemode、f8map、hotkeys 使用 Builder 的 `--freebuild-selftest-startrun --freebuild-selftest-quit`。
 
 Each module self-test also checks its F1 pages, module switch and window stack (Core checks). `-startrun` starts a new restaurant (writes an autosave). / 每个模块自测也会检查自己的 F1 页面、模块开关与窗口栈。`-startrun` 会开新餐厅（会写自动存档）。
 
 ## License / 许可
 
-See [NOTICE.md](NOTICE.md). The repository as a whole has **no** open-source license: the three base mods have none. / 见 [NOTICE.md](NOTICE.md)。仓库整体**不**附开源许可证（三个原作均无许可证）。
+See [NOTICE.md](NOTICE.md). The repository as a whole has **no** open-source license: the three base mods have none. The new code (Core, Desks and the batch 3 modules) is MIT, see [LICENSE](LICENSE). / 见 [NOTICE.md](NOTICE.md)。仓库整体**不**附开源许可证（三个原作均无许可证）。
 
 ## Disclaimer / 声明
 

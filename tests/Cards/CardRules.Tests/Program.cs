@@ -379,6 +379,14 @@ internal static class Program
 		Check(Bilingual.Resolve(Bilingual.Mark("A", null) + "-" + Bilingual.Mark("B", "乙"), true) == "A-乙", "missing chinese falls back to english; several pieces");
 		Check(Bilingual.Resolve("x\u0001broken", false) == "xbroken", "broken marker does not leak control characters");
 		Check(Bilingual.Resolve(Bilingual.Mark("a\u0002b", "c"), false) == "ab", "control characters inside a piece are removed");
+		// WP17: German travels as a third part; a two-part piece (or an empty German part) shows English in German.
+		string tri = Bilingual.Mark("Removed ", "已移除：", "Entfernt: ") + "Burgers";
+		Check(Bilingual.Resolve(tri, Bilingual.German) == "Entfernt: Burgers" && Bilingual.Resolve(tri, Bilingual.Chinese) == "已移除：Burgers" && Bilingual.Resolve(tri, Bilingual.English) == "Removed Burgers", "trilingual parts");
+		Check(Bilingual.Resolve(tri, false) == "Removed Burgers" && Bilingual.Resolve(tri, true) == "已移除：Burgers", "trilingual via the two-way overload");
+		Check(Bilingual.Resolve(marked, Bilingual.German) == "Queued adding Burgers (5)" && Bilingual.Resolve(Bilingual.Mark("A", "甲", ""), Bilingual.German) == "A", "missing German falls back to English");
+		Check(Bilingual.Resolve("\u0001en\u0002zh\u0003", Bilingual.German) == "en" && Bilingual.Resolve("\u0001en\u0002zh\u0003", Bilingual.Chinese) == "zh", "old two-part pieces still resolve");
+		Check(Bilingual.Resolve(Bilingual.Mark("a", "b", "c\u0002d"), Bilingual.German) == "cd", "control characters inside the German part are removed");
+		Check(UndoEntry.MentionsDelivery("Added X" + UndoEntry.DeliveredMarkerDe + "Herd") && UndoEntry.MentionsDelivery("x" + UndoEntry.DeliveredMarkerHant + "y"), "delivery marker in German / zh-Hant");
 
 		// State round trip and mirror.
 		CardsState state = new CardsState { InKitchen = true, RunKnown = true };

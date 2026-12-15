@@ -67,9 +67,9 @@ internal class BeginRestaurantPatchController : GameSystemBase, IModSystem
 		{
 			Unlock unlock;
 			string text = (UnlockHelpers.TryGetUnlock(issue.Key, out unlock) ? UnlockHelpers.GetDisplayName(unlock) : issue.Key.ToString());
-			CardsModule.LogWarning(CMText.Choose("Auto add skipped ", "自动添加已跳过 ") + text + ": " + UnlockHelpers.FormatAutoAddIssue(issue.Value));
+			CardsModule.LogWarning(CMText.Choose("Auto add skipped ", "自动添加已跳过 ", "Auto-Hinzufügen übersprungen für ") + text + ": " + UnlockHelpers.FormatAutoAddIssue(issue.Value));
 		}
-		LastAutoAddSummary = CMText.Choose($"Auto add: {result2.OrderedIDs.Count} added, {result2.Issues.Count} skipped.", $"自动添加：已添加 {result2.OrderedIDs.Count} 张，跳过 {result2.Issues.Count} 张。");
+		LastAutoAddSummary = CMText.Choose($"Auto add: {result2.OrderedIDs.Count} added, {result2.Issues.Count} skipped.", $"自动添加：已添加 {result2.OrderedIDs.Count} 张，跳过 {result2.Issues.Count} 张。", $"Auto-Hinzufügen: {result2.OrderedIDs.Count} hinzugefügt, {result2.Issues.Count} übersprungen.");
 		if (result2.OrderedIDs.Count > 0 || result2.Issues.Count > 0)
 		{
 			CardsModule.LogInfo(LastAutoAddSummary);

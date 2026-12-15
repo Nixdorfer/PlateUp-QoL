@@ -125,34 +125,38 @@ internal static class CMText
 		}
 	}
 
-	/// <summary>Picks this player's language out of a two-language text (plain text is returned unchanged).</summary>
+	/// <summary>Picks this player's language out of a multi-language host text (plain text is returned unchanged).</summary>
 	internal static string Resolve(string text)
 	{
-		bool chinese = IsChinese;
-		string resolved = Net.Bilingual.Resolve(text, chinese);
-		return chinese ? QolText.Zh(resolved) : resolved;
+		RefreshLanguage();
+		QolLang lang = QolText.Current;
+		string resolved = Net.Bilingual.Resolve(text, QolText.IsChinese(lang) ? Net.Bilingual.Chinese : lang == QolLang.De ? Net.Bilingual.German : Net.Bilingual.English);
+		return QolText.IsChinese(lang) ? QolText.Zh(resolved) : resolved;
 	}
 
-	internal static string Choose(string english, string chinese)
+	/// <summary>
+	/// An inline text in the current language (WP17: every inline pair carries German too; there is no two-language overload, so a
+	/// new call cannot forget it). zh-Hant is converted from <paramref name="chinese"/>; an empty German / Chinese text falls back
+	/// to English. While <see cref="CaptureBoth"/> is open all three travel (host message, see <see cref="Net.Bilingual"/>).
+	/// </summary>
+	internal static string Choose(string english, string chinese, string german)
 	{
 		if (_captureDepth > 0)
 		{
-			return Net.Bilingual.Mark(english ?? string.Empty, chinese);
+			return Net.Bilingual.Mark(english ?? string.Empty, chinese, german);
 		}
-		string text;
-		if (!IsChinese || string.IsNullOrEmpty(chinese))
-		{
-			text = english;
-			if (text == null)
-			{
-				return string.Empty;
-			}
-		}
-		else
+		RefreshLanguage();
+		QolLang lang = QolText.Current;
+		string text = english;
+		if (QolText.IsChinese(lang) && !string.IsNullOrEmpty(chinese))
 		{
 			text = QolText.Zh(chinese);
 		}
-		return text;
+		else if (lang == QolLang.De && !string.IsNullOrEmpty(german))
+		{
+			text = german;
+		}
+		return text ?? string.Empty;
 	}
 
 	internal static string Get(string key, params object[] args)
@@ -165,19 +169,7 @@ internal static class CMText
 		string row = QolText.CardsPrefix + key;
 		if (QolText.Has(row))
 		{
-			text = null;
-			if (_captureDepth == 0)
-			{
-				RefreshLanguage();
-				if (QolText.Current == QolLang.De)
-				{
-					text = QolText.Cell(row, QolLang.De);
-				}
-			}
-			if (text == null)
-			{
-				text = Choose(QolText.T(row, QolLang.En), QolText.Cell(row, QolLang.ZhHans));
-			}
+			text = Choose(QolText.T(row, QolLang.En), QolText.Cell(row, QolLang.ZhHans), QolText.Cell(row, QolLang.De));
 		}
 		else
 		{

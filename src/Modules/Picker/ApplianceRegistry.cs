@@ -160,7 +160,7 @@ public static class ApplianceRegistry
 				Display = GetBaseDisplayName(e),
 				English = (e.Decor != null) ? DecorNames.Display(AssetName(e.Decor), e.IsFloor, chinese: false) : GetEnglishName(e.Appliance),
 				Asset = (e.Decor != null) ? AssetName(e.Decor) : GetName(e.Appliance),
-				Local = (L10n.IsChinese && e.Decor == null) ? L10n.Zh(NameDisambiguator.ChineseQualifier(GetName(e.Appliance))) : null,
+				Local = (e.Decor == null) ? LocalQualifier(GetName(e.Appliance)) : null,
 				Series = SeriesQualifier(e)
 			}), allowForeign: locale == Locale.English);
 			_labelsLocale = locale;
@@ -170,6 +170,13 @@ public static class ApplianceRegistry
 			return label;
 		}
 		return GetBaseDisplayName(entry);
+	}
+
+	/// <summary>What a shared game name leaves out, in the current language (Chinese / German tables; English: none).</summary>
+	private static string LocalQualifier(string asset)
+	{
+		string q = NameDisambiguator.Qualifier(asset, L10n.Lang);
+		return (q != null && L10n.IsChinese) ? L10n.Zh(q) : q;
 	}
 
 	/// <summary>The decoration series an appliance belongs to, in the current language (e.g. "实惠"), or null.</summary>
@@ -188,7 +195,8 @@ public static class ApplianceRegistry
 	{
 		if (entry.Decor != null)
 		{
-			return L10n.IsChinese ? L10n.Zh(DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, chinese: true)) : DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, chinese: false);
+			string decor = DecorNames.Display(AssetName(entry.Decor), entry.IsFloor, L10n.Lang);
+			return L10n.IsChinese ? L10n.Zh(decor) : decor;
 		}
 		return GetDisplayName(entry.Appliance);
 	}
@@ -254,8 +262,8 @@ public static class ApplianceRegistry
 			{
 				string asset = AssetName(entry.Decor);
 				string zhHans = DecorNames.Display(asset, entry.IsFloor, chinese: true);
-				// The shown name (Traditional in zh-Hant) plus Simplified, English and the asset name.
-				key = L10n.Zh(zhHans) + "\n" + zhHans + "\n" + DecorNames.Display(asset, entry.IsFloor, chinese: false) + "\n" + asset;
+				// The shown name (Traditional in zh-Hant) plus Simplified, English, German and the asset name.
+				key = L10n.Zh(zhHans) + "\n" + zhHans + "\n" + DecorNames.Display(asset, entry.IsFloor, chinese: false) + "\n" + DecorNames.Display(asset, entry.IsFloor, TextLang.De) + "\n" + asset;
 			}
 			else
 			{

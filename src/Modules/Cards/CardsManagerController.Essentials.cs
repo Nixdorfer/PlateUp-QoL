@@ -152,7 +152,7 @@ public partial class CardsManagerController
 			return "";
 		}
 		// The markers also tell the cards window's undo that this "+ Run" posted parcels.
-		return CMText.Choose(UndoEntry.DeliveredMarkerEn, UndoEntry.DeliveredMarkerZh) + string.Join(", ", names);
+		return CMText.Choose(UndoEntry.DeliveredMarkerEn, UndoEntry.DeliveredMarkerZh, UndoEntry.DeliveredMarkerDe) + string.Join(", ", names);
 	}
 
 	private int ParcelAppliance(Entity entity)
@@ -169,25 +169,27 @@ public partial class CardsManagerController
 		return 0;
 	}
 
-	/// <summary>The appliance name in both languages (each player reads it in their own).</summary>
+	/// <summary>The appliance name in every QoL language (each player reads it in their own; zh-Hant is converted from zh-Hans).</summary>
 	internal static string ApplianceName(int id)
 	{
 		if (id == 0 || !GameData.Main.TryGet<Appliance>(id, out var appliance))
 		{
-			return CMText.Choose("parcel", "包裹");
+			return CMText.Choose("parcel", "包裹", "Paket");
 		}
 		string english = null;
 		string chinese = null;
+		string german = null;
 		try
 		{
 			english = appliance.Info?.Get(Locale.English)?.Name;
 			chinese = appliance.Info?.Get(Locale.ChineseSimplified)?.Name;
+			german = appliance.Info?.Get(Locale.German)?.Name;
 		}
 		catch (Exception)
 		{
 		}
 		string fallback = string.IsNullOrWhiteSpace(appliance.Name) ? id.ToString() : appliance.Name;
-		return CMText.Choose(string.IsNullOrWhiteSpace(english) ? fallback : english, string.IsNullOrWhiteSpace(chinese) ? (english ?? fallback) : chinese);
+		return CMText.Choose(string.IsNullOrWhiteSpace(english) ? fallback : english, string.IsNullOrWhiteSpace(chinese) ? (english ?? fallback) : chinese, string.IsNullOrWhiteSpace(german) ? (string.IsNullOrWhiteSpace(english) ? fallback : english) : german);
 	}
 
 	private int Weak(int applianceID, bool weak)

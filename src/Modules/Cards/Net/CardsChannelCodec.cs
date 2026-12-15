@@ -241,9 +241,10 @@ internal static class SharedPrefs
 }
 
 /// <summary>
-/// Host messages are produced in both languages so each player reads them in their own game language:
-/// a translated piece is wrapped as <c>\u0001english\u0002chinese\u0003</c>; plain text around it (card
-/// names, IDs) is kept as is.
+/// Host messages are produced in every QoL language so each player reads them in their own game language:
+/// a translated piece is wrapped as <c>\u0001english\u0002chinese\u0002german\u0003</c> (zh-Hant is converted from the Chinese
+/// part on the receiver); plain text around it (card names, IDs) is kept as is. A piece without the German part (two parts) shows
+/// English in German.
 /// </summary>
 internal static class Bilingual
 {
@@ -253,14 +254,25 @@ internal static class Bilingual
 
 	private const char End = '\u0003';
 
-	internal static string Mark(string english, string chinese)
+	internal static string Mark(string english, string chinese, string german = null)
 	{
 		english = Clean(english);
 		chinese = string.IsNullOrEmpty(chinese) ? english : Clean(chinese);
-		return Start + english + Split + chinese + End;
+		german = string.IsNullOrEmpty(german) ? english : Clean(german);
+		return Start + english + Split + chinese + Split + german + End;
 	}
 
-	internal static string Resolve(string text, bool chinese)
+	/// <summary>Two-way form kept for older callers: Chinese or English.</summary>
+	internal static string Resolve(string text, bool chinese) => Resolve(text, chinese ? Chinese : English);
+
+	internal const int English = 0;
+
+	internal const int Chinese = 1;
+
+	internal const int German = 2;
+
+	/// <param name="part">0 English, 1 Chinese (Simplified), 2 German; a missing part falls back to English.</param>
+	internal static string Resolve(string text, int part)
 	{
 		if (string.IsNullOrEmpty(text) || text.IndexOf(Start) < 0)
 		{
@@ -276,8 +288,8 @@ internal static class Bilingual
 				sb.Append(text, i, text.Length - i);
 				break;
 			}
-			int split = text.IndexOf(Split, start + 1);
-			int end = (split < 0) ? (-1) : text.IndexOf(End, split + 1);
+			int end = text.IndexOf(End, start + 1);
+			int split = end < 0 ? -1 : text.IndexOf(Split, start + 1, end - start - 1);
 			if (split < 0 || end < 0)
 			{
 				// Broken marker: keep the text, drop the control characters.
@@ -285,7 +297,8 @@ internal static class Bilingual
 				break;
 			}
 			sb.Append(text, i, start - i);
-			sb.Append(chinese ? text.Substring(split + 1, end - split - 1) : text.Substring(start + 1, split - start - 1));
+			string[] parts = text.Substring(start + 1, end - start - 1).Split(Split);
+			sb.Append(part < parts.Length && (part == 0 || parts[part].Length > 0) ? parts[part] : parts[0]);
 			i = end + 1;
 		}
 		return sb.ToString();

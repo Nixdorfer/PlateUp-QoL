@@ -57,7 +57,7 @@ public static class CardsManagerUtil
 		if (RegisteredUnlockPages[value].Add(row_index, unlock, unlock_order))
 		{
 			UnlockHelpers.NotifyRegisteredPagesChanged();
-			CardsModule.LogInfo(CMText.Choose($"Registered {UnlockHelpers.GetDisplayName(unlock)} ({unlock.ID}) on card page {page_guid}.", $"已将 {UnlockHelpers.GetDisplayName(unlock)}（{unlock.ID}）注册至卡片页 {page_guid}。"));
+			CardsModule.LogInfo(CMText.Choose($"Registered {UnlockHelpers.GetDisplayName(unlock)} ({unlock.ID}) on card page {page_guid}.", $"已将 {UnlockHelpers.GetDisplayName(unlock)}（{unlock.ID}）注册至卡片页 {page_guid}。", $"{UnlockHelpers.GetDisplayName(unlock)} ({unlock.ID}) auf Kartenseite {page_guid} registriert."));
 		}
 	}
 
@@ -65,7 +65,7 @@ public static class CardsManagerUtil
 	{
 		if (string.IsNullOrWhiteSpace(page_guid) || row_index < 0)
 		{
-			CardsModule.LogWarning(CMText.Choose("Cannot register a card page with an empty name or a negative row index.", "无法注册卡片页：页面名称不能为空，行号不能小于零。"));
+			CardsModule.LogWarning(CMText.Choose("Cannot register a card page with an empty name or a negative row index.", "无法注册卡片页：页面名称不能为空，行号不能小于零。", "Kartenseite kann nicht registriert werden: Name leer oder Zeilenindex negativ."));
 			return;
 		}
 		if (!UnlockHelpers.TryGetUnlock(moddedUnlockID, out var unlock) || !UnlockHelpers.IsModded(moddedUnlockID, out var modName))
@@ -73,13 +73,13 @@ public static class CardsManagerUtil
 			UnlockHelpers.InvalidateCatalog();
 			if (!UnlockHelpers.TryGetUnlock(moddedUnlockID, out unlock) || !UnlockHelpers.IsModded(moddedUnlockID, out modName))
 			{
-				CardsModule.LogWarning(CMText.Choose($"Modded card {moddedUnlockID} was not found. Register its page after game data is initialized.", $"未找到模组卡片 {moddedUnlockID}，请在游戏数据初始化后注册卡片页。"));
+				CardsModule.LogWarning(CMText.Choose($"Modded card {moddedUnlockID} was not found. Register its page after game data is initialized.", $"未找到模组卡片 {moddedUnlockID}，请在游戏数据初始化后注册卡片页。", $"Mod-Karte {moddedUnlockID} nicht gefunden. Seite erst nach dem Laden der Spieldaten registrieren."));
 				return;
 			}
 		}
 		if (!UnlockHelpers.IsDisplayableUnlock(unlock))
 		{
-			CardsModule.LogWarning(CMText.Choose($"Card {moddedUnlockID} has no display information and cannot be registered on a card page.", $"卡片 {moddedUnlockID} 没有有效的显示信息，无法注册到卡片页。"));
+			CardsModule.LogWarning(CMText.Choose($"Card {moddedUnlockID} has no display information and cannot be registered on a card page.", $"卡片 {moddedUnlockID} 没有有效的显示信息，无法注册到卡片页。", $"Karte {moddedUnlockID} hat keine Anzeigedaten und kann nicht auf einer Kartenseite registriert werden."));
 		}
 		else
 		{

@@ -128,9 +128,25 @@ public static class Program
 		Check("rows.zh-Hant differs from zh-Hans where Chinese changes", changed.Count > keys.Count / 2, changed.Count + " of " + keys.Count);
 		Regex latinWord = new Regex("[A-Za-z]{3,}");
 		List<string> deMissing = keys.Where(k => QolText.Cell(k, QolLang.De) == null && latinWord.IsMatch(QolText.Cell(k, QolLang.En) ?? "")).ToList();
-		Console.WriteLine("INFO de missing (falls back to English; WP17 translates): " + deMissing.Count + " of " + keys.Count + " - by prefix: "
-			+ string.Join(", ", deMissing.GroupBy(Prefix).OrderByDescending(g => g.Count()).Select(g => g.Key + " " + g.Count())));
+		Check("rows.every key has de (WP17)", deMissing.Count == 0, deMissing.Count + " of " + keys.Count + " - by prefix: "
+			+ string.Join(", ", deMissing.GroupBy(Prefix).OrderByDescending(g => g.Count()).Select(g => g.Key + " " + g.Count())) + ": " + string.Join(", ", deMissing.Take(20)));
+		// A German cell that is just the English text again is a missed translation unless the words are the same in German (names,
+		// units, loan words): every such row is listed here on purpose.
+		List<string> deSame = keys.Where(k => QolText.Cell(k, QolLang.De) != null && QolText.Cell(k, QolLang.De) == QolText.Cell(k, QolLang.En) && latinWord.IsMatch(QolText.Cell(k, QolLang.En)) && !SameInGerman(QolText.Cell(k, QolLang.En))).ToList();
+		Check("rows.de is not a copy of en (except shared words)", deSame.Count == 0, deSame.Count + ": " + string.Join(", ", deSame.Take(30).Select(k => k + "=" + QolText.Cell(k, QolLang.En))));
+		List<string> deTooLong = keys.Where(k => !k.EndsWith(".info", StringComparison.Ordinal) && QolText.Cell(k, QolLang.De) != null && QolText.Cell(k, QolLang.En).Length >= 4
+			&& QolText.Cell(k, QolLang.De).Length > Math.Max(QolText.Cell(k, QolLang.En).Length * 2 + 6, 24)).ToList();
+		Check("rows.de not far longer than en (UI widths)", deTooLong.Count == 0, string.Join(", ", deTooLong.Take(20).Select(k => k + "=" + QolText.Cell(k, QolLang.De))));
 	}
+
+	/// <summary>English texts that are also correct German (brand / proper names, units, symbols, words German uses unchanged).</summary>
+	private static readonly HashSet<string> SharedWords = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"PlateUp QoL", "Host", "Softcore", "System", "Normal", "Original", "Blacklist", "Whitelist", "Upgrade", "Upgrades", "Extra", "Extras",
+		"Filter", "Auto", "Vanilla", "Desserts", "Franchise", "Halloween", "Mods"
+	};
+
+	private static bool SameInGerman(string en) => SharedWords.Contains(en);
 
 	private static string Prefix(string key)
 	{

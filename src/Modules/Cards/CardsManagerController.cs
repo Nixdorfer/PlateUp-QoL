@@ -251,7 +251,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			{
 				foreach (int item in hashSet)
 				{
-					NotifyCompleted(item, success: false, CMText.Choose("Card operation cancelled because the restaurant changed.", "餐厅已切换，卡片操作已取消。"));
+					NotifyCompleted(item, success: false, CMText.Choose("Card operation cancelled because the restaurant changed.", "餐厅已切换，卡片操作已取消。", "Kartenaktion abgebrochen, weil das Restaurant gewechselt hat."));
 				}
 			}
 		}
@@ -294,13 +294,13 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 					Set<CRequireStartDayWarningRecalculation>(base.EntityManager.CreateEntity());
 				}
 				string delivered = DeliverEssentials(value);
-				NotifyCompleted(value, success: true, CMText.Choose("Added ", "已添加：") + CardName(value) + delivered);
+				NotifyCompleted(value, success: true, CMText.Choose("Added ", "已添加：", "Hinzugefügt: ") + CardName(value) + delivered);
 			}
 			else if (++MissingAddUpdates >= 5)
 			{
 				CurrentUnlockIDsTemp.Remove(value);
 				AddingID = null;
-				NotifyCompleted(value, success: false, CMText.Choose("The game did not apply this card: ", "游戏未能应用此卡片：") + CardName(value));
+				NotifyCompleted(value, success: false, CMText.Choose("The game did not apply this card: ", "游戏未能应用此卡片：", "Das Spiel hat diese Karte nicht angewendet: ") + CardName(value));
 			}
 		}
 		else
@@ -342,7 +342,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 							base.EntityManager.DestroyEntity(entity);
 						}
 						CardsModule.LogInfo("Could not queue card " + num + ": " + ex);
-						NotifyCompleted(num, success: false, CMText.Choose("Could not add ", "无法添加：") + CardName(num));
+						NotifyCompleted(num, success: false, CMText.Choose("Could not add ", "无法添加：", "Hinzufügen fehlgeschlagen: ") + CardName(num));
 						return;
 					}
 				}
@@ -369,7 +369,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 				catch (Exception ex2)
 				{
 					CardsModule.LogInfo("Card removal failed for " + num2 + ": " + ex2);
-					statusMessage2 = CMText.Choose("The game could not finish removing this card; check the log: ", "游戏未能完成删卡，请查看日志：") + CardName(num2);
+					statusMessage2 = CMText.Choose("The game could not finish removing this card; check the log: ", "游戏未能完成删卡，请查看日志：", "Das Spiel konnte das Entfernen dieser Karte nicht abschließen; siehe Log: ") + CardName(num2);
 				}
 				finally
 				{
@@ -393,7 +393,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 	{
 		if (!UnlockHelpers.TryGetUnlock(unlockID, out var unlock))
 		{
-			message = CMText.Choose("This card no longer exists.", "此卡片已不存在。");
+			message = CMText.Choose("This card no longer exists.", "此卡片已不存在。", "Diese Karte existiert nicht mehr.");
 			return false;
 		}
 		if (!CanUndoUnlock(unlock, out message))
@@ -418,7 +418,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			{
 				if (!IsStandaloneEffect(item))
 				{
-					message = CMText.Choose("This card is attached to a game object and cannot be safely removed.", "此卡片附着于游戏物件，无法安全移除。");
+					message = CMText.Choose("This card is attached to a game object and cannot be safely removed.", "此卡片附着于游戏物件，无法安全移除。", "Diese Karte hängt an einem Spielobjekt und kann nicht sicher entfernt werden.");
 					return false;
 				}
 				num++;
@@ -440,7 +440,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		}
 		if (num != 1)
 		{
-			message = CMText.Choose("The active card state changed or contains duplicates. Nothing was removed.", "当前卡片状态已改变或存在重复，未执行删除。");
+			message = CMText.Choose("The active card state changed or contains duplicates. Nothing was removed.", "当前卡片状态已改变或存在重复，未执行删除。", "Der Kartenstand hat sich geändert oder enthält Duplikate. Nichts wurde entfernt.");
 			return false;
 		}
 		if (!CheckDependents(unlockID, list, out message))
@@ -449,7 +449,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		}
 		if (!Require<SKitchenParameters>(ParametersEntity, out removalPlan.Parameters))
 		{
-			message = CMText.Choose("Restaurant parameters are not ready.", "餐厅参数尚未就绪。");
+			message = CMText.Choose("Restaurant parameters are not ready.", "餐厅参数尚未就绪。", "Die Restaurantparameter sind noch nicht bereit.");
 			return false;
 		}
 		if (flag)
@@ -465,7 +465,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 				}
 				if (!RequireEntity<SGlobalStatusList>(out removalPlan.StatusEntity) || !Require<SGlobalStatusList>(removalPlan.StatusEntity, out removalPlan.Statuses))
 				{
-					message = CMText.Choose("Restaurant status is not ready.", "餐厅状态尚未就绪。");
+					message = CMText.Choose("Restaurant status is not ready.", "餐厅状态尚未就绪。", "Der Restaurantstatus ist noch nicht bereit.");
 					return false;
 				}
 			}
@@ -501,7 +501,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		}
 		if (!Finite(removalPlan.Parameters.Parameters.CustomersPerHour) || !Finite(removalPlan.Parameters.Parameters.CustomersPerHourReduction) || removalPlan.Parameters.Parameters.MinimumGroupSize < 1 || removalPlan.Parameters.Parameters.MaximumGroupSize < removalPlan.Parameters.Parameters.MinimumGroupSize)
 		{
-			message = CMText.Choose("The resulting restaurant parameters are invalid. Nothing was removed.", "移除后的餐厅参数无效，未执行删除。");
+			message = CMText.Choose("The resulting restaurant parameters are invalid. Nothing was removed.", "移除后的餐厅参数无效，未执行删除。", "Die Restaurantparameter wären danach ungültig. Nichts wurde entfernt.");
 			return false;
 		}
 		using (EntityCommandBuffer entityCommandBuffer = new EntityCommandBuffer(Allocator.TempJob))
@@ -515,7 +515,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			{
 				if (!base.EntityManager.Exists(entity))
 				{
-					message = CMText.Choose("The card effects changed during validation. Nothing was removed.", "校验期间卡片效果发生变化，未执行删除。");
+					message = CMText.Choose("The card effects changed during validation. Nothing was removed.", "校验期间卡片效果发生变化，未执行删除。", "Die Karteneffekte haben sich während der Prüfung geändert. Nichts wurde entfernt.");
 					return false;
 				}
 				entityCommandBuffer.DestroyEntity(entity);
@@ -530,7 +530,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			}
 			entityCommandBuffer.Playback(base.EntityManager);
 		}
-		message = CMText.Choose("Removed ", "已移除：") + CardName(unlockID);
+		message = CMText.Choose("Removed ", "已移除：", "Entfernt: ") + CardName(unlockID);
 		return true;
 	}
 
@@ -789,7 +789,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 
 	private static bool ValidateGroupParameterInverse(UnlockCard card, IEnumerable<Unlock> remaining, KitchenParameters current, out string message)
 	{
-		message = CMText.Choose("Group sizes have been clamped or changed by another source; they cannot be safely reversed.", "组人数曾被限制或被其他来源修改，无法安全还原。");
+		message = CMText.Choose("Group sizes have been clamped or changed by another source; they cannot be safely reversed.", "组人数曾被限制或被其他来源修改，无法安全还原。", "Die Gruppengrößen wurden begrenzt oder von anderer Stelle geändert; sie lassen sich nicht sicher zurücksetzen.");
 		if (!card.Effects.OfType<ParameterEffect>().Any((ParameterEffect effect) => effect.Parameters.MinimumGroupSize != 0 || effect.Parameters.MaximumGroupSize != 0))
 		{
 			return true;
@@ -889,7 +889,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			return false;
 		}
 		UnlocksToAdd.Enqueue(unlockID);
-		statusMessage = CMText.Choose("Queued adding ", "已加入添加队列：") + CardName(unlockID);
+		statusMessage = CMText.Choose("Queued adding ", "已加入添加队列：", "Hinzufügen eingereiht: ") + CardName(unlockID);
 		return true;
 	}
 
@@ -900,7 +900,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			return false;
 		}
 		UnlocksToRemove.Enqueue(unlockID);
-		statusMessage = CMText.Choose("Queued removing ", "已加入移除队列：") + CardName(unlockID);
+		statusMessage = CMText.Choose("Queued removing ", "已加入移除队列：", "Entfernen eingereiht: ") + CardName(unlockID);
 		return true;
 	}
 
@@ -909,27 +909,27 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		unlock = null;
 		if (!NetworkHelper.IsHost())
 		{
-			message = CMText.Choose("Only the host can change cards in this restaurant.", "只有房主可以修改餐厅卡片。");
+			message = CMText.Choose("Only the host can change cards in this restaurant.", "只有房主可以修改餐厅卡片。", "Nur der Host kann die Karten dieses Restaurants ändern.");
 			return false;
 		}
 		if (!IsInKitchen)
 		{
-			message = CMText.Choose("You must be in a restaurant to change cards.", "请进入餐厅后再修改卡片。");
+			message = CMText.Choose("You must be in a restaurant to change cards.", "请进入餐厅后再修改卡片。", "Karten lassen sich nur in einem Restaurant ändern.");
 			return false;
 		}
 		if (ResettingQueue || ActiveController == null || !ActiveController.World.IsCreated || !ActiveController.BindRestaurantContext())
 		{
-			message = CMText.Choose("The restaurant is loading or changing. Try again when it is ready.", "餐厅正在加载或切换，请就绪后重试。");
+			message = CMText.Choose("The restaurant is loading or changing. Try again when it is ready.", "餐厅正在加载或切换，请就绪后重试。", "Das Restaurant lädt oder wechselt gerade. Bitte erneut versuchen, wenn es bereit ist.");
 			return false;
 		}
 		if (!UnlockHelpers.TryGetUnlock(unlockID, out unlock))
 		{
-			message = CMText.Choose("Invalid card ID: ", "无效卡片 ID：") + unlockID;
+			message = CMText.Choose("Invalid card ID: ", "无效卡片 ID：", "Ungültige Karten-ID: ") + unlockID;
 			return false;
 		}
 		if (UnlocksToAdd.Contains(unlockID) || UnlocksToRemove.Contains(unlockID) || CurrentUnlockIDsTemp.Contains(unlockID))
 		{
-			message = CMText.Choose("An operation is already pending for ", "此卡片已有操作等待完成：") + CardName(unlockID);
+			message = CMText.Choose("An operation is already pending for ", "此卡片已有操作等待完成：", "Für diese Karte wartet bereits eine Aktion: ") + CardName(unlockID);
 			return false;
 		}
 		message = "";
@@ -946,18 +946,18 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		HashSet<int> current = ActiveController.ReadUnlockIDs(out allIDs);
 		if (allIDs.Contains(unlockID))
 		{
-			statusMessage = (current.Contains(unlockID) ? CMText.Choose("Already active: ", "已在本局启用：") : CMText.Choose("Already earned for franchising: ", "已作为特许经营卡片获得：")) + CardName(unlockID);
+			statusMessage = (current.Contains(unlockID) ? CMText.Choose("Already active: ", "已在本局启用：", "Bereits aktiv: ") : CMText.Choose("Already earned for franchising: ", "已作为特许经营卡片获得：", "Bereits durch Franchise erhalten: ")) + CardName(unlockID);
 			return false;
 		}
 		string text = InvalidAdditionData(unlock);
 		if (text != null)
 		{
-			statusMessage = CMText.Choose("This card contains incomplete or invalid game data: ", "此卡片的游戏数据不完整或无效：") + LocaliseAddDataProblem(text);
+			statusMessage = CMText.Choose("This card contains incomplete or invalid game data: ", "此卡片的游戏数据不完整或无效：", "Diese Karte hat unvollständige oder ungültige Spieldaten: ") + LocaliseAddDataProblem(text);
 			return false;
 		}
 		if (unlock is UnlockCard unlockCard && unlockCard.Effects.OfType<StartBonusEffect>().Any((StartBonusEffect effect) => effect.Money > 0) && !ActiveController.Has<SMoney>())
 		{
-			statusMessage = CMText.Choose("Restaurant money is not ready for this reward. Try again when loading is complete.", "餐厅资金数据尚未就绪，请加载完成后再添加此奖励。");
+			statusMessage = CMText.Choose("Restaurant money is not ready for this reward. Try again when loading is complete.", "餐厅资金数据尚未就绪，请加载完成后再添加此奖励。", "Das Restaurantgeld ist für diese Belohnung noch nicht bereit. Nach dem Laden erneut versuchen.");
 			return false;
 		}
 		CardsPrefs prefManager = CardsModule.PrefManager;
@@ -965,18 +965,18 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		{
 			if (!unlock.IsUnlockable && !CardsModule.StartingUnlocks.Contains(unlock.ID))
 			{
-				statusMessage = CMText.Choose("This card is not unlockable: ", "此卡片不可解锁：") + CardName(unlockID);
+				statusMessage = CMText.Choose("This card is not unlockable: ", "此卡片不可解锁：", "Diese Karte ist nicht freischaltbar: ") + CardName(unlockID);
 				return false;
 			}
 			if (unlock.CardType == CardType.FranchiseTier && unlock is UnlockCard unlockCard2 && unlockCard2.Effects.Any((UnlockEffect effect) => effect == null || !SupportedEffects.Contains(effect.GetType())))
 			{
-				statusMessage = CMText.Choose("This card can only be obtained by franchising: ", "此卡片只能通过特许经营获得：") + CardName(unlockID);
+				statusMessage = CMText.Choose("This card can only be obtained by franchising: ", "此卡片只能通过特许经营获得：", "Diese Karte gibt es nur durch Franchise: ") + CardName(unlockID);
 				return false;
 			}
 			List<Unlock> list = (unlock.Requires ?? new List<Unlock>()).Where((Unlock required) => (object)required == null || !current.Contains(required.ID)).ToList();
 			if (list.Count > 0)
 			{
-				statusMessage = CMText.Choose("Missing required cards:", "缺少前置卡片：") + FormatCards(list);
+				statusMessage = CMText.Choose("Missing required cards:", "缺少前置卡片：", "Benötigte Karten fehlen:") + FormatCards(list);
 				return false;
 			}
 			List<Unlock> list2 = (unlock.BlockedBy ?? new List<Unlock>()).Where((Unlock blocker) => (object)blocker != null && current.Contains(blocker.ID)).ToList();
@@ -989,11 +989,11 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 			}
 			if (list2.Count > 0)
 			{
-				statusMessage = CMText.Choose("Conflicts with active cards:", "与本局卡片冲突：") + FormatCards(list2);
+				statusMessage = CMText.Choose("Conflicts with active cards:", "与本局卡片冲突：", "Konflikt mit aktiven Karten:") + FormatCards(list2);
 				return false;
 			}
 		}
-		statusMessage = CMText.Choose("Can add ", "可以添加：") + CardName(unlockID);
+		statusMessage = CMText.Choose("Can add ", "可以添加：", "Kann hinzugefügt werden: ") + CardName(unlockID);
 		return true;
 	}
 
@@ -1007,7 +1007,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		HashSet<int> hashSet = ActiveController.ReadUnlockIDs(out allIDs);
 		if (!hashSet.Contains(unlockID))
 		{
-			statusMessage = CMText.Choose("This card is not active: ", "本局尚未启用此卡片：") + CardName(unlockID);
+			statusMessage = CMText.Choose("This card is not active: ", "本局尚未启用此卡片：", "Diese Karte ist nicht aktiv: ") + CardName(unlockID);
 			return false;
 		}
 		Unlock unlock2;
@@ -1019,14 +1019,14 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		{
 			return false;
 		}
-		statusMessage = CMText.Choose("Can remove ", "可以移除：") + CardName(unlockID);
+		statusMessage = CMText.Choose("Can remove ", "可以移除：", "Kann entfernt werden: ") + CardName(unlockID);
 		return true;
 	}
 
 	private static bool CheckDependents(int unlockID, IEnumerable<Unlock> active, out string message)
 	{
 		List<Unlock> list = active.Where((Unlock unlock) => (object)unlock != null && unlock.ID != unlockID && RequiresUnlock(unlock, unlockID)).ToList();
-		message = ((list.Count == 0) ? "" : (CMText.Choose("Remove these dependent cards first:", "请先移除以下依赖卡片：") + FormatCards(list)));
+		message = ((list.Count == 0) ? "" : (CMText.Choose("Remove these dependent cards first:", "请先移除以下依赖卡片：", "Zuerst diese abhängigen Karten entfernen:") + FormatCards(list)));
 		return list.Count == 0;
 	}
 
@@ -1167,16 +1167,16 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 	{
 		return problem switch
 		{
-			"type" => CMText.Choose("unsupported card type.", "不支持此卡片类型。"), 
-			"rewards" => CMText.Choose("missing reward item.", "缺少奖励物品。"), 
-			"choices" => CMText.Choose("missing sub-card choice.", "缺少子卡选项。"), 
-			"group" => CMText.Choose("invalid customer group.", "顾客组数据无效。"), 
-			"pack" => CMText.Choose("missing card pack.", "缺少卡包。"), 
-			"numbers" => CMText.Choose("invalid effect numbers.", "效果数值无效。"), 
-			"dish" => CMText.Choose("missing dish collections.", "菜品数据不完整。"), 
-			"ingredients" => CMText.Choose("missing ingredient or process.", "缺少食材或工序。"), 
-			"menu" => CMText.Choose("invalid menu item.", "菜单条目无效。"), 
-			_ => CMText.Choose("invalid effect data.", "效果数据无效。"), 
+			"type" => CMText.Choose("unsupported card type.", "不支持此卡片类型。", "Kartentyp wird nicht unterstützt."), 
+			"rewards" => CMText.Choose("missing reward item.", "缺少奖励物品。", "Belohnungsgegenstand fehlt."), 
+			"choices" => CMText.Choose("missing sub-card choice.", "缺少子卡选项。", "Unterkarten-Auswahl fehlt."), 
+			"group" => CMText.Choose("invalid customer group.", "顾客组数据无效。", "ungültige Kundengruppe."), 
+			"pack" => CMText.Choose("missing card pack.", "缺少卡包。", "Kartenpaket fehlt."), 
+			"numbers" => CMText.Choose("invalid effect numbers.", "效果数值无效。", "ungültige Effektwerte."), 
+			"dish" => CMText.Choose("missing dish collections.", "菜品数据不完整。", "Gerichtsdaten unvollständig."), 
+			"ingredients" => CMText.Choose("missing ingredient or process.", "缺少食材或工序。", "Zutat oder Arbeitsschritt fehlt."), 
+			"menu" => CMText.Choose("invalid menu item.", "菜单条目无效。", "ungültiger Menüeintrag."), 
+			_ => CMText.Choose("invalid effect data.", "效果数据无效。", "ungültige Effektdaten."), 
 		};
 	}
 
@@ -1184,14 +1184,14 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 	{
 		if ((unlock.ItemRewards != null && unlock.ItemRewards.Count > 0) || unlock.HasSubOptions)
 		{
-			message = CMText.Choose("This card grants rewards or additional choices that cannot be safely taken back.", "此卡片已提供奖励或额外选择，无法安全撤回。");
+			message = CMText.Choose("This card grants rewards or additional choices that cannot be safely taken back.", "此卡片已提供奖励或额外选择，无法安全撤回。", "Diese Karte hat Belohnungen oder Zusatzwahlen vergeben, die sich nicht sicher zurücknehmen lassen.");
 			return false;
 		}
 		if (unlock is Dish dish)
 		{
 			if (dish.UnlocksMenuItems == null || dish.UnlocksMenuItems.Any((Dish.MenuItem menu) => (object)menu.Item == null) || (dish.UnlocksIngredients != null && dish.UnlocksIngredients.Any((Dish.IngredientUnlock item) => (object)item.MenuItem == null || (object)item.Ingredient == null)) || (dish.ExtraOrderUnlocks != null && dish.ExtraOrderUnlocks.Any((Dish.IngredientUnlock item) => (object)item.MenuItem == null || (object)item.Ingredient == null)) || (dish.BlockProviders != null && dish.BlockProviders.Any((Item item) => (object)item == null)))
 			{
-				message = CMText.Choose("This dish contains missing ingredient or menu data.", "此菜品缺少食材或菜单数据。");
+				message = CMText.Choose("This dish contains missing ingredient or menu data.", "此菜品缺少食材或菜单数据。", "Diesem Gericht fehlen Zutaten- oder Menüdaten.");
 				return false;
 			}
 		}
@@ -1199,7 +1199,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 		{
 			if (!(unlock is UnlockCard { Effects: not null } unlockCard))
 			{
-				message = CMText.Choose("Removal is not supported for this card type.", "尚不支持移除此类卡片。");
+				message = CMText.Choose("Removal is not supported for this card type.", "尚不支持移除此类卡片。", "Entfernen wird für diesen Kartentyp nicht unterstützt.");
 				return false;
 			}
 			foreach (UnlockEffect effect in unlockCard.Effects)
@@ -1207,7 +1207,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 				string text = UnsupportedEffectReason(effect);
 				if (text != null)
 				{
-					message = CMText.Choose("This card cannot be safely reversed: ", "此卡片无法安全还原：") + LocaliseRejection(text);
+					message = CMText.Choose("This card cannot be safely reversed: ", "此卡片无法安全还原：", "Diese Karte lässt sich nicht sicher zurücknehmen: ") + LocaliseRejection(text);
 					return false;
 				}
 			}
@@ -1271,13 +1271,13 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 	{
 		return reason switch
 		{
-			"reward" => CMText.Choose("starting rewards have already been granted.", "开局奖励已发放。"), 
-			"blueprints" => CMText.Choose("starting blueprints have already been granted.", "开局蓝图已发放。"), 
-			"courses" => CMText.Choose("the course count cannot be reliably restored.", "无法可靠还原餐点道数。"), 
-			"clamped" => CMText.Choose("the original group sizes are not recorded.", "未记录修改前的组人数。"), 
-			"invalid" => CMText.Choose("effect data is incomplete or invalid.", "效果数据不完整或无效。"), 
-			"global" => CMText.Choose("a global effect or its condition is unsupported.", "包含尚不支持的全局效果或触发条件。"), 
-			_ => CMText.Choose("it contains an unsupported effect.", "包含尚不支持的效果。"), 
+			"reward" => CMText.Choose("starting rewards have already been granted.", "开局奖励已发放。", "Startbelohnungen wurden bereits vergeben."), 
+			"blueprints" => CMText.Choose("starting blueprints have already been granted.", "开局蓝图已发放。", "Start-Baupläne wurden bereits vergeben."), 
+			"courses" => CMText.Choose("the course count cannot be reliably restored.", "无法可靠还原餐点道数。", "die Anzahl der Gänge lässt sich nicht zuverlässig wiederherstellen."), 
+			"clamped" => CMText.Choose("the original group sizes are not recorded.", "未记录修改前的组人数。", "die ursprünglichen Gruppengrößen sind nicht gespeichert."), 
+			"invalid" => CMText.Choose("effect data is incomplete or invalid.", "效果数据不完整或无效。", "Effektdaten sind unvollständig oder ungültig."), 
+			"global" => CMText.Choose("a global effect or its condition is unsupported.", "包含尚不支持的全局效果或触发条件。", "ein globaler Effekt oder seine Bedingung wird nicht unterstützt."), 
+			_ => CMText.Choose("it contains an unsupported effect.", "包含尚不支持的效果。", "sie enthält einen nicht unterstützten Effekt."), 
 		};
 	}
 
@@ -1292,7 +1292,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 
 	private static string MissingEffectMessage()
 	{
-		return CMText.Choose("An expected card effect is missing or still being applied. Nothing was removed; try again when the game is ready.", "部分卡片效果缺失或尚在应用，未执行删除；请等待游戏处理完成后重试。");
+		return CMText.Choose("An expected card effect is missing or still being applied. Nothing was removed; try again when the game is ready.", "部分卡片效果缺失或尚在应用，未执行删除；请等待游戏处理完成后重试。", "Ein erwarteter Karteneffekt fehlt oder wird noch angewendet. Nichts wurde entfernt; erneut versuchen, wenn das Spiel bereit ist.");
 	}
 
 	private static string CardName(int id)
@@ -1306,7 +1306,7 @@ public partial class CardsManagerController : GameSystemBase, IModSystem
 
 	private static string FormatCards(IEnumerable<Unlock> cards)
 	{
-		return string.Concat(cards.Select((Unlock card) => "\n- " + (((object)card == null) ? CMText.Choose("Missing card data", "卡片数据缺失") : (card.Name + " (" + card.ID + ")"))));
+		return string.Concat(cards.Select((Unlock card) => "\n- " + (((object)card == null) ? CMText.Choose("Missing card data", "卡片数据缺失", "Kartendaten fehlen") : (card.Name + " (" + card.ID + ")"))));
 	}
 
 	private static void NotifyCompleted(int id, bool success, string message)
