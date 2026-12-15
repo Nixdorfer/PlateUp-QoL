@@ -429,28 +429,14 @@ public partial class ApplianceGUI : MonoBehaviour
 	/// <summary>An OS font that covers both Latin and CJK text, so translated names never show as boxes.</summary>
 	internal static Font LoadFont()
 	{
-		try
-		{
-			Font font = Font.CreateDynamicFontFromOSFont(new string[8] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Segoe UI", "Arial" }, 16);
-			if (font != null)
-			{
-				return font;
-			}
-		}
-		catch (Exception ex)
-		{
-			UnityEngine.Debug.LogWarning("[Dory's Appliance Picker] OS font unavailable: " + ex.Message);
-		}
-		return Resources.GetBuiltinResource<Font>("Arial.ttf");
+		// Shared, cached, and recreated when zh-Hant is switched on or off (Traditional glyph shapes first).
+		return PlateUpQoL.Core.UI.QolUi.Font;
 	}
 
 	private void BuildWindow()
 	{
 		_builtForLocale = Localisation.CurrentLocale;
-		if (_font == null)
-		{
-			_font = LoadFont();
-		}
+		_font = LoadFont();
 		_root = new GameObject("DorysAppliancePickerWindow", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
 		UnityEngine.Object.DontDestroyOnLoad(_root);
 		Canvas canvas = _root.GetComponent<Canvas>();
@@ -1119,7 +1105,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		List<DetailRow> rows = ApplianceDetails.GetRows(entry, NativeMenu.SpawnAtOriginalPrice);
 		if (_tooltipTmp != null)
 		{
-			text = RichText.Compose(rows, textMeshPro: true, L10n.IsChinese);
+			text = RichText.Compose(rows, textMeshPro: true, L10n.Lang);
 			_tooltipTmp.text = text;
 			float height = _tooltipTmp.GetPreferredValues(text, TooltipWidth, 0f).y;
 			_tooltipTmp.rectTransform.sizeDelta = new Vector2(TooltipWidth, height);
@@ -1127,7 +1113,7 @@ public partial class ApplianceGUI : MonoBehaviour
 		}
 		else
 		{
-			text = RichText.Compose(rows, textMeshPro: false, L10n.IsChinese);
+			text = RichText.Compose(rows, textMeshPro: false, L10n.Lang);
 			_tooltipText.text = text;
 			float height = _tooltipText.preferredHeight;
 			_tooltipText.rectTransform.sizeDelta = new Vector2(TooltipWidth, height);

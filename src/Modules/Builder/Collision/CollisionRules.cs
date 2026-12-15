@@ -4,6 +4,7 @@ using Kitchen;
 using Kitchen.Layouts;
 using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Collision;
 
@@ -230,7 +231,7 @@ public sealed class CollisionRules : MonoBehaviour
 	/// Options menu line under the heading "collOriginal": the groups the original mods run on this
 	/// machine, by their option names ("Players, Doors"), or null when no original mod is loaded.
 	/// </summary>
-	public static string OriginalsInfo(PointerL10n.Lang lang)
+	public static string OriginalsInfo(QolLang lang)
 	{
 		DetectOriginals();
 		List<string> names = new List<string>();
@@ -241,7 +242,7 @@ public sealed class CollisionRules : MonoBehaviour
 				names.Add(PointerL10n.T(Options.OptionLayout.ToggleLabelKey(CollisionMath.OptionKeys[i]), lang));
 			}
 		}
-		return names.Count == 0 ? null : string.Join(lang == PointerL10n.Lang.Chinese ? "、" : ", ", names);
+		return names.Count == 0 ? null : string.Join(PointerL10n.IsChinese(lang) ? "、" : ", ", names);
 	}
 
 	private void Awake()

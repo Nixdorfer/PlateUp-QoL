@@ -58,6 +58,28 @@ public static class NameDisambiguator
 		{ "Provider - Mixing Bowls", "搅拌碗" }
 	};
 
+	/// <summary>
+	/// German qualifiers for the same assets (WP17): only shown when the game's German names of several cards collide (same rule as
+	/// Chinese: a qualifier equal to the game's own name means "the plain one").
+	/// </summary>
+	private static readonly Dictionary<string, string> German = new Dictionary<string, string>
+	{
+		{ "Big Cake Tin", "Kuchen" },
+		{ "Brownie Tray", "Brownies" },
+		{ "Cookie Tray", "Kekse" },
+		{ "Cupcake Tray", "Cupcakes" },
+		{ "Doughnut Tray", "Donuts" },
+		{ "Tray Stand", "Tablettständer" },
+		{ "Meat", "Fleisch" },
+		{ "Boned Meat", "Fleisch mit Knochen" },
+		{ "Corn", "Mais" },
+		{ "Strawberry", "Erdbeeren" },
+		{ "Ghost Rolling Pin", "Geister-Nudelholz" },
+		{ "Ghost Scrubber", "Schrubben" },
+		{ "Pot Stack", "Topfstapel" },
+		{ "Provider - Mixing Bowls", "Rührschüsseln" }
+	};
+
 	private static readonly Regex Spaces = new Regex("\\s+");
 
 	/// <summary>Chinese qualifier for an asset name (without "Source - "), or null.</summary>
@@ -66,6 +88,16 @@ public static class NameDisambiguator
 		string key = Spaces.Replace(asset ?? "", " ").Trim();
 		return Chinese.TryGetValue(key, out var value) ? value : null;
 	}
+
+	/// <summary>German qualifier for an asset name (without "Source - "), or null.</summary>
+	public static string GermanQualifier(string asset)
+	{
+		string key = Spaces.Replace(asset ?? "", " ").Trim();
+		return German.TryGetValue(key, out var value) ? value : null;
+	}
+
+	/// <summary>Qualifier in <paramref name="lang"/> (English: none, the English / asset names are used instead).</summary>
+	public static string Qualifier(string asset, TextLang lang) => lang == TextLang.Zh ? ChineseQualifier(asset) : lang == TextLang.De ? GermanQualifier(asset) : null;
 
 	/// <param name="allowForeign">The UI is in English: English and asset names may be used as qualifiers.</param>
 	public static Dictionary<int, string> Labels(IEnumerable<NameCandidate> items, bool allowForeign = true)

@@ -1,0 +1,426 @@
+{
+  "_comment": "Acceptance specs per model, UNITY coordinates (1 tile = 1.0, origin = floor centre, +Z = front). Checked by models/tools/validate.py and tests/Models/ModelAssetTests. bounds = hard box the mesh must stay inside (tol 0.005); minSize = smallest allowed extent per axis; anchors = required keys -> number of values (3 = x,y,z; 4 = x,y,z,yawDeg); anchorBox = box every anchor position must lie in. Host measurements (in game, refs.json 2026-12-14): corner conveyor static input half = rails x +-0.205 y 0.327..0.441 z -0.458..-0.172, input belt x +-0.22 y 0.28..0.483 z -0.5..-0.139, legs x +-0.274 y 0..0.397 z -0.431..-0.204; ordering terminal machine top y 0.821, x +-0.343, z -0.172..0.191; customer body height 1.14 (y 0.055..1.197), depth 0.42. previewHost = translucent boxes [min, max] drawn by render.py around the model to show the vanilla host (measured), never exported.",
+  "smart_corner_stripe": {
+    "maxTris": 300,
+    "bounds": {
+      "min": [
+        -0.32,
+        0.2,
+        -0.56
+      ],
+      "max": [
+        0.32,
+        0.66,
+        0.0
+      ]
+    },
+    "minSize": [
+      0.44,
+      0.03,
+      0.2
+    ],
+    "materials": [
+      "Plastic - Yellow",
+      "Plastic - Light Yellow",
+      "Metal Dark"
+    ],
+    "anchors": {
+      "stripeRoot": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.01,
+        -0.01,
+        -0.01
+      ],
+      "max": [
+        0.01,
+        0.01,
+        0.01
+      ]
+    },
+    "previewHost": [
+      [
+        [
+          -0.22,
+          0.28,
+          -0.5
+        ],
+        [
+          0.226,
+          0.483,
+          -0.139
+        ]
+      ],
+      [
+        [
+          -0.205,
+          0.327,
+          -0.458
+        ],
+        [
+          0.205,
+          0.441,
+          -0.172
+        ]
+      ],
+      [
+        [
+          -0.274,
+          0.0,
+          -0.431
+        ],
+        [
+          -0.24,
+          0.397,
+          -0.397
+        ]
+      ],
+      [
+        [
+          0.24,
+          0.0,
+          -0.431
+        ],
+        [
+          0.274,
+          0.397,
+          -0.397
+        ]
+      ],
+      [
+        [
+          -0.274,
+          0.0,
+          -0.238
+        ],
+        [
+          -0.24,
+          0.397,
+          -0.204
+        ]
+      ],
+      [
+        [
+          0.24,
+          0.0,
+          -0.238
+        ],
+        [
+          0.274,
+          0.397,
+          -0.204
+        ]
+      ],
+      [
+        [
+          -0.457,
+          0.287,
+          -0.178
+        ],
+        [
+          0.042,
+          0.476,
+          0.17
+        ]
+      ],
+      [
+        [
+          0.19,
+          0.646,
+          -0.576
+        ],
+        [
+          0.363,
+          0.802,
+          -0.342
+        ]
+      ],
+      [
+        [
+          0.242,
+          0.356,
+          -0.475
+        ],
+        [
+          0.341,
+          0.688,
+          -0.352
+        ]
+      ]
+    ]
+  },
+  "takeout_shelf": {
+    "maxTris": 2000,
+    "bounds": {
+      "min": [
+        -0.5,
+        0.0,
+        -0.25
+      ],
+      "max": [
+        0.5,
+        1.4,
+        0.25
+      ]
+    },
+    "minSize": [
+      0.95,
+      1.33,
+      0.45
+    ],
+    "materials": [
+      "Metal",
+      "Metal Dark",
+      "Plastic - Yellow",
+      "Plastic - Black",
+      "Wood - Default"
+    ],
+    "anchors": {
+      "slot0": 3,
+      "slot1": 3,
+      "slot2": 3,
+      "slot3": 3,
+      "rider0": 4,
+      "rider1": 4,
+      "rider2": 4,
+      "rider3": 4,
+      "orderBubble": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.8,
+        0.0,
+        -0.3
+      ],
+      "max": [
+        0.8,
+        1.8,
+        1.4
+      ]
+    },
+    "symmetricX": true,
+    "previewHost": [
+      [
+        [
+          -1.0,
+          0.0,
+          -0.1
+        ],
+        [
+          -0.5,
+          1.6,
+          0.1
+        ]
+      ],
+      [
+        [
+          0.5,
+          0.0,
+          -0.1
+        ],
+        [
+          1.0,
+          1.6,
+          0.1
+        ]
+      ]
+    ]
+  },
+  "takeout_rider": {
+    "maxTris": 2500,
+    "bounds": {
+      "min": [
+        -0.19,
+        0.0,
+        -0.45
+      ],
+      "max": [
+        0.19,
+        1.15,
+        0.45
+      ]
+    },
+    "minSize": [
+      0.22,
+      0.8,
+      0.55
+    ],
+    "materials": [
+      "Clothing Hard Hat Yellow",
+      "Clothing Black",
+      "Plastic - Yellow",
+      "Plastic - Black",
+      "Plastic - Black Dark",
+      "Metal- Shiny"
+    ],
+    "anchors": {
+      "root": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.01,
+        -0.01,
+        -0.01
+      ],
+      "max": [
+        0.01,
+        0.01,
+        0.01
+      ]
+    },
+    "previewHost": [
+      [
+        [
+          0.25,
+          0.055,
+          -0.21
+        ],
+        [
+          0.67,
+          1.197,
+          0.21
+        ]
+      ]
+    ]
+  },
+  "sushi_console_topper": {
+    "maxTris": 800,
+    "bounds": {
+      "min": [
+        -0.18,
+        0.0,
+        -0.18
+      ],
+      "max": [
+        0.18,
+        0.25,
+        0.18
+      ]
+    },
+    "minSize": [
+      0.3,
+      0.1,
+      0.3
+    ],
+    "materials": [
+      "Plastic - White",
+      "Plastic - Blue",
+      "Plastic - Yellow",
+      "Plastic - Red",
+      "Plastic - Orange"
+    ],
+    "anchors": {
+      "topperRoot": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.05,
+        0.78,
+        -0.05
+      ],
+      "max": [
+        0.05,
+        0.86,
+        0.05
+      ]
+    },
+    "previewHost": [
+      [
+        [
+          -0.5,
+          -0.821,
+          -0.5
+        ],
+        [
+          0.5,
+          -0.321,
+          0.5
+        ]
+      ],
+      [
+        [
+          -0.343,
+          -0.33,
+          -0.182
+        ],
+        [
+          0.343,
+          0.0,
+          0.181
+        ]
+      ]
+    ]
+  },
+  "dish_cabinet": {
+    "maxTris": 1500,
+    "bounds": {
+      "min": [
+        -0.45,
+        0.0,
+        -0.45
+      ],
+      "max": [
+        0.45,
+        1.45,
+        0.45
+      ]
+    },
+    "minSize": [
+      0.85,
+      1.38,
+      0.8
+    ],
+    "materials": [
+      "Plastic - White",
+      "Metal - Silver",
+      "Metal- Shiny",
+      "Metal - Tint Blue",
+      "Metal Dark",
+      "Plastic - Black",
+      "Plastic - Black Dark",
+      "Plastic - Blue",
+      "Indicator Light"
+    ],
+    "anchors": {
+      "plate0": 3,
+      "plate1": 3,
+      "plate2": 3,
+      "plate3": 3,
+      "plate4": 3,
+      "plate5": 3,
+      "plate6": 3,
+      "plate7": 3,
+      "statusLight": 3,
+      "progressAnchor": 3,
+      "doorHinge": 3
+    },
+    "anchorBox": {
+      "min": [
+        -0.46,
+        0.0,
+        -0.46
+      ],
+      "max": [
+        0.46,
+        1.7,
+        0.5
+      ]
+    },
+    "previewHost": [
+      [
+        [
+          -0.5,
+          0.0,
+          -0.5
+        ],
+        [
+          0.5,
+          0.9,
+          0.5
+        ]
+      ]
+    ],
+    "previewHostWire": true
+  }
+}

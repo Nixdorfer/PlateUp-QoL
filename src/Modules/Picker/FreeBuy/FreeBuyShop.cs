@@ -33,6 +33,9 @@ public sealed class FreeBuyItem
 
 	/// <summary>The letter's price with tonight's discounts (what the blueprint costs when it is bought).</summary>
 	public int Price;
+
+	/// <summary>A wallpaper / floor roll of the renovation shop (then <see cref="Appliance" /> is null).</summary>
+	public Decor Decor;
 }
 
 /// <summary>
@@ -92,10 +95,36 @@ public static class FreeBuyShop
 
 	public static NightShopMode Mode => TestMode ?? NativeMenu.NightShop;
 
+	/// <summary>Self-test: the renovation shop switch regardless of the setting (null: the setting).</summary>
+	internal static bool? TestRenovationShop;
+
+	/// <summary>Host setting picker.renovation.mode = shop (batch 3 E1): the renovation night opens the renovation shop.</summary>
+	public static bool RenovationShop => TestRenovationShop ?? (Core.Settings.Registry.PickerSettings.RenovationMode != null && Core.Settings.Registry.PickerSettings.RenovationMode.Applies && Core.Settings.Registry.PickerSettings.RenovationMode.Value == Core.Settings.Registry.PickerSettings.RenovationShop);
+
+	/// <summary>Host setting picker.renovation.decorFree: wallpapers / floors cost nothing in the renovation shop (greyed out = the default, free).</summary>
+	public static bool DecorFree => Core.Settings.Registry.PickerSettings.RenovationDecorFree == null || !Core.Settings.Registry.PickerSettings.RenovationDecorFree.Applies || Core.Settings.Registry.PickerSettings.RenovationDecorFree.Value;
+
+	/// <summary>Tonight opens the shop window (free purchase, or the renovation shop's night).</summary>
+	public static bool ShopOpens(int day)
+	{
+		return FreeBuyRules.ShopOpens(Mode, day, RenovationShop);
+	}
+
+	/// <summary>Wallpaper / floor rolls the last finished session delivered, and the coins they cost (self-test).</summary>
+	internal static List<int> LastDecorIds { get; private set; } = new List<int>();
+
+	internal static int LastDecorSpent { get; private set; }
+
+	/// <summary>Paid wallpaper / floor rolls the coins did not cover in the last finished session (self-test).</summary>
+	internal static int LastDecorUnpaid { get; private set; }
+
+	/// <summary>The last suppressed night's decision (self-test).</summary>
+	internal static RollDecision LastRollDecision { get; private set; }
+
 	/// <summary>Called by the CreateShopRequests prefix. True: skip the vanilla roll.</summary>
 	internal static bool ShouldSuppress(EntityManager em)
 	{
-		if (Mode != NightShopMode.FreePurchase)
+		if (Mode != NightShopMode.FreePurchase && !RenovationShop)
 		{
 			return false;
 		}
@@ -106,13 +135,15 @@ public static class FreeBuyShop
 			return false;
 		}
 		int day = DayOf(em);
-		if (day < 1)
+		RollDecision decision = FreeBuyRules.Roll(Mode, day, RenovationShop);
+		if (decision == RollDecision.Vanilla)
 		{
 			return false;
 		}
-		if (day % 5 == 0)
+		if (decision == RollDecision.SkipKeepDecorRolls)
 		{
-			// The wallpaper / floor rolls of a decoration night stay (CreateShopRequests.AddDecorShop).
+			// Free purchase without the renovation shop: the wallpaper / floor rolls of a decoration night stay
+			// (CreateShopRequests.AddDecorShop). With the renovation shop they are sold in the shop instead.
 			for (int i = 0; i < 6; i++)
 			{
 				em.CreateEntity(typeof(CNewDecorShop));
@@ -120,8 +151,9 @@ public static class FreeBuyShop
 		}
 		SuppressedRolls++;
 		LastSuppressedDay = day;
+		LastRollDecision = decision;
 		PendingDay = day;
-		Debug.Log("[Dory's Appliance Picker] Free purchase: night " + day + " roll skipped, the night shop opens for every player");
+		Debug.Log("[Dory's Appliance Picker] Night " + day + " roll skipped (" + decision + (FreeBuyRules.IsRenovationNight(day) && RenovationShop ? ", renovation shop" : "") + "), the night shop opens for every player");
 		return true;
 	}
 
@@ -141,8 +173,18 @@ public static class FreeBuyShop
 		return query.GetSingleton<SDay>().Day;
 	}
 
-	/// <summary>Tonight's catalog from the host world's live shop options (empty when there are none).</summary>
+	/// <summary>Tonight's catalog of a normal night from the host world's live shop options (empty when there are none).</summary>
 	public static List<FreeBuyItem> BuildCatalog(EntityManager em)
+	{
+		return BuildCatalog(em, FreeBuyKind.Normal);
+	}
+
+	/// <summary>
+	/// Tonight's catalog: normal night = staples + default blueprints (with the renovation shop on, nothing with the
+	/// Decoration tag and no pure cosmetics); renovation shop = the decoration / special event blueprints plus every
+	/// visible wallpaper and floor (free, or PriceTier.DecoCheap with the "free" setting off).
+	/// </summary>
+	public static List<FreeBuyItem> BuildCatalog(EntityManager em, FreeBuyKind kind)
 	{
 		List<ShopOptionFacts> options = ReadOptions(em);
 		if (!ApplianceRegistry.IsReady)
@@ -151,8 +193,9 @@ public static class FreeBuyShop
 		}
 		Dictionary<int, string> pool = ApplianceRegistry.Pool;
 		float multiplier = PriceMultiplier(em, out _, out _);
-		List<int> ids = FreeBuyRules.Catalog(options, (int id) => FreeBuyRules.IsShopPoolEntry(pool, id), IsAllowed);
-		List<string> order = PickerCategories.Build(includeAllAndFavourites: false).Select((SidebarCategory c) => c.Key).ToList();
+		bool renovationShop = RenovationShop || kind == FreeBuyKind.Renovation;
+		List<int> ids = FreeBuyRules.Catalog(options, kind, renovationShop, (int id) => FreeBuyRules.IsShopPoolEntry(pool, id), (int id) => IsAllowed(id, kind, renovationShop));
+		List<string> order = CategoryOrder();
 		List<FreeBuyItem> items = new List<FreeBuyItem>();
 		foreach (int id in ids)
 		{
@@ -162,15 +205,64 @@ public static class FreeBuyShop
 				items.Add(item);
 			}
 		}
+		if (kind == FreeBuyKind.Renovation)
+		{
+			bool free = DecorFree;
+			foreach (Decor decor in ApplianceRegistry.Decors)
+			{
+				FreeBuyItem item = Describe(decor.ID, multiplier);
+				if (item != null)
+				{
+					item.Price = FreeBuyRules.DecorPrice(free, multiplier);
+					items.Add(item);
+				}
+			}
+		}
 		return items.OrderBy((FreeBuyItem i) => CategoryIndex(order, i.CategoryKey)).ThenBy((FreeBuyItem i) => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 	}
 
-	/// <summary>Name, category and prices of one appliance (null when the game data has no such appliance).</summary>
+	/// <summary>Category key of a wallpaper roll in the night shop (renovation shop).</summary>
+	public const string WallpaperCategory = "Wallpaper";
+
+	/// <summary>Category key of a floor roll in the night shop (renovation shop).</summary>
+	public const string FloorCategory = "Floor";
+
+	/// <summary>The F6 picker's categories, then wallpapers and floors (renovation shop).</summary>
+	public static List<string> CategoryOrder()
+	{
+		List<string> order = PickerCategories.Build(includeAllAndFavourites: false).Select((SidebarCategory c) => c.Key).ToList();
+		order.Add(WallpaperCategory);
+		order.Add(FloorCategory);
+		return order;
+	}
+
+	/// <summary>A wallpaper / floor of the game data (null when <paramref name="id" /> is none).</summary>
+	public static Decor DecorOf(int id)
+	{
+		return (GameData.Main != null && GameData.Main.TryGet<Decor>(id, out var decor, warn_if_fail: false)) ? decor : null;
+	}
+
+	/// <summary>Name, category and prices of one appliance or wallpaper / floor (null when the game data has neither).</summary>
 	public static FreeBuyItem Describe(int id, float multiplier)
 	{
 		if (!GameData.Main.TryGet<Appliance>(id, out var appliance, warn_if_fail: false))
 		{
-			return null;
+			Decor decor = DecorOf(id);
+			if (decor == null)
+			{
+				return null;
+			}
+			PickerEntry decorEntry = ApplianceRegistry.GetEntry(id);
+			return new FreeBuyItem
+			{
+				Id = id,
+				Decor = decor,
+				Entry = decorEntry,
+				Name = (decorEntry != null) ? ApplianceRegistry.GetDisplayName(decorEntry) : id.ToString(),
+				CategoryKey = (decor.Type == LayoutMaterialType.Floor) ? FloorCategory : WallpaperCategory,
+				BasePrice = DecorFree ? 0 : FreeBuyRules.DecorBasePrice,
+				Price = FreeBuyRules.DecorPrice(DecorFree, multiplier)
+			};
 		}
 		PickerEntry entry = ApplianceRegistry.GetEntry(id);
 		return new FreeBuyItem
@@ -191,15 +283,18 @@ public static class FreeBuyShop
 		return index < 0 ? order.Count : index;
 	}
 
-	/// <summary>Nothing the picker hides as junk / scenery (pure cosmetics are allowed: the roll offers them on decoration nights).</summary>
-	private static bool IsAllowed(int id)
+	/// <summary>
+	/// Nothing the picker hides as junk / scenery. Pure cosmetics are allowed where the roll offers them (decoration
+	/// nights; every night without the renovation shop, the earlier catalog).
+	/// </summary>
+	private static bool IsAllowed(int id, FreeBuyKind kind, bool renovationShop)
 	{
 		if (!GameData.Main.TryGet<Appliance>(id, out var appliance, warn_if_fail: false))
 		{
 			return false;
 		}
 		string reason = CatalogRules.HiddenReason(ApplianceRegistry.FactsOf(appliance, ApplianceRegistry.Pool.Keys));
-		return reason == null || reason == "cosmetic";
+		return FreeBuyRules.AllowsHiddenReason(reason, kind, renovationShop);
 	}
 
 	public static List<ShopOptionFacts> ReadOptions(EntityManager em)
@@ -268,6 +363,9 @@ public static class FreeBuyShop
 		LastIds = new List<int>();
 		LastLetters = new List<CLetterBlueprint>();
 		LastForcedPrices = new List<int>();
+		LastDecorIds = new List<int>();
+		LastDecorSpent = 0;
+		LastDecorUnpaid = 0;
 		if (letters == null || letters.Count == 0)
 		{
 			return 0;
@@ -279,17 +377,31 @@ public static class FreeBuyShop
 		EntityManager em = world.EntityManager;
 		float multiplier = PriceMultiplier(em, out var randomPrices, out var red);
 		LastMultiplier = multiplier;
+		// Wallpaper / floor rolls (renovation shop): free, or charged from the coins now while they last.
+		letters = PayDecors(em, letters, multiplier);
 		List<SpawnPlacer.Spot> spots = SpawnService.Place(world, letters.Count, PlayerUpdatePatch.LocalPlayerPosition);
 		Dictionary<int, List<Placement>> kinds = new Dictionary<int, List<Placement>>();
 		List<int> order = new List<int>();
 		for (int i = 0; i < letters.Count && i < spots.Count; i++)
 		{
 			int id = letters[i];
-			int forcePrice = randomPrices ? RandomPrice() : (-1);
-			Entity letter = PostHelpers.CreateBlueprintLetter(em, spots[i].Position, id, multiplier, forcePrice, red);
-			LastEntities.Add(letter);
-			LastLetters.Add(em.HasComponent<CLetterBlueprint>(letter) ? em.GetComponentData<CLetterBlueprint>(letter) : default(CLetterBlueprint));
-			LastForcedPrices.Add(forcePrice);
+			Decor decor = DecorOf(id);
+			if (decor != null)
+			{
+				// Same components as the vanilla roll's roll inside, without CShopEntity: kept until it is used.
+				LastEntities.Add(SpawnService.SpawnDecor(em, decor, spots[i].Position));
+				LastLetters.Add(default(CLetterBlueprint));
+				LastForcedPrices.Add(-1);
+				LastDecorIds.Add(id);
+			}
+			else
+			{
+				int forcePrice = randomPrices ? RandomPrice() : (-1);
+				Entity letter = PostHelpers.CreateBlueprintLetter(em, spots[i].Position, id, multiplier, forcePrice, red);
+				LastEntities.Add(letter);
+				LastLetters.Add(em.HasComponent<CLetterBlueprint>(letter) ? em.GetComponentData<CLetterBlueprint>(letter) : default(CLetterBlueprint));
+				LastForcedPrices.Add(forcePrice);
+			}
 			LastSpots.Add(spots[i]);
 			LastIds.Add(id);
 			if (!kinds.TryGetValue(id, out var list))
@@ -303,8 +415,42 @@ public static class FreeBuyShop
 		{
 			SpawnService.Announce(id, kinds[id]);
 		}
-		Debug.Log("[Dory's Appliance Picker] Night shop: " + LastEntities.Count + " blueprint letter(s) at the door (price x" + multiplier.ToString("0.###") + (randomPrices ? ", random prices" : "") + ")");
+		Debug.Log("[Dory's Appliance Picker] Night shop: " + (LastEntities.Count - LastDecorIds.Count) + " blueprint letter(s) and " + LastDecorIds.Count + " wallpaper / floor roll(s) at the door (price x" + multiplier.ToString("0.###") + (randomPrices ? ", random prices" : "") + (LastDecorSpent > 0 ? ", rolls paid " + LastDecorSpent : "") + (LastDecorUnpaid > 0 ? ", " + LastDecorUnpaid + " roll(s) not affordable" : "") + ")");
 		return LastEntities.Count;
+	}
+
+	/// <summary>
+	/// The cart's copies with the paid wallpaper / floor rolls the coins do not cover left out (in cart order); the
+	/// covered ones are charged from SMoney now. Free rolls (the default) and blueprints pass unchanged.
+	/// </summary>
+	private static List<int> PayDecors(EntityManager em, List<int> letters, float multiplier)
+	{
+		if (DecorFree || !letters.Any((int id) => DecorOf(id) != null))
+		{
+			return letters;
+		}
+		List<int> decorIndexes = new List<int>();
+		for (int i = 0; i < letters.Count; i++)
+		{
+			if (DecorOf(letters[i]) != null)
+			{
+				decorIndexes.Add(i);
+			}
+		}
+		int price = FreeBuyRules.DecorPrice(free: false, multiplier);
+		using EntityQuery query = em.CreateEntityQuery(typeof(SMoney));
+		if (query.CalculateEntityCount() != 1)
+		{
+			return letters;
+		}
+		SMoney money = query.GetSingleton<SMoney>();
+		List<int> paid = FreeBuyRules.AffordableDecors(decorIndexes.Select((int _) => price).ToList(), money.Amount, out var spent);
+		HashSet<int> dropped = new HashSet<int>(decorIndexes.Where((int index, int n) => !paid.Contains(n)));
+		money.Amount -= spent;
+		query.SetSingleton(money);
+		LastDecorSpent = spent;
+		LastDecorUnpaid = dropped.Count;
+		return letters.Where((int id, int index) => !dropped.Contains(index)).ToList();
 	}
 }
 

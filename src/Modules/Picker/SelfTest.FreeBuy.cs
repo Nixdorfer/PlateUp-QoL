@@ -97,14 +97,15 @@ public partial class SelfTest
 			yield return null;
 			if (InRestaurant(out em))
 			{
-				// The run's first night (day 0) is the vanilla start: nothing to open from the sidebar.
+				// The run's first night (day 0) is the vanilla start: nothing to open from the sidebar (no state at all, or one
+				// that cannot start: both refuse).
 				int day0 = FreeBuyShop.DayOf(em);
 				PickerResult refused = null;
 				yield return SendAndWait(FbRequest(FreeBuyOps.Open, 0, 0), delegate(PickerResult r)
 				{
 					refused = r;
 				});
-				Check("night shop: fb_open over the channel is refused on the run's first night", day0 >= 1 || (refused != null && FreeBuyNet.Session == null && FreeBuyNet.State != null && !FreeBuyNet.State.CanStart), "day " + day0 + ", reply " + (refused != null) + ", session " + (FreeBuyNet.Session != null));
+				Check("night shop: fb_open over the channel is refused on the run's first night", day0 >= 1 || (refused != null && FreeBuyNet.Session == null && (FreeBuyNet.State == null || !FreeBuyNet.State.CanStart)), "day " + day0 + ", reply " + (refused != null) + ", session " + (FreeBuyNet.Session != null) + ", state " + (FreeBuyNet.State == null ? "none (no shop tonight)" : "can start " + FreeBuyNet.State.CanStart));
 				FreeBuyNet.TestStart(day0);
 				yield return ShopSession("night0", openThroughChannel: false);
 			}
@@ -134,7 +135,7 @@ public partial class SelfTest
 		{
 			byId[o.Appliance] = o;
 		}
-		List<string> outsideRoll = items.Where((FreeBuyItem i) => !byId.ContainsKey(i.Id) || !FreeBuyRules.NightRollCanOffer(byId[i.Id])).Select((FreeBuyItem i) => i.Name).ToList();
+		List<string> outsideRoll = items.Where((FreeBuyItem i) => !byId.ContainsKey(i.Id) || !FreeBuyRules.CanOffer(byId[i.Id], FreeBuyKind.Normal, FreeBuyShop.RenovationShop)).Select((FreeBuyItem i) => i.Name).ToList();
 		Check("night shop catalog: only what the night roll can offer (live option, not removed, roll tags)", outsideRoll.Count == 0, string.Join(", ", outsideRoll.ToArray()));
 		List<string> upgrades = items.Where((FreeBuyItem i) => i.Appliance.IsPurchasableAsUpgrade || (byId.TryGetValue(i.Id, out var o) && o.SellAsUpgrade)).Select((FreeBuyItem i) => i.Name).ToList();
 		Check("night shop catalog: no upgraded items (IsPurchasableAsUpgrade / SellAsUpgrade)", upgrades.Count == 0, string.Join(", ", upgrades.ToArray()));
@@ -145,7 +146,7 @@ public partial class SelfTest
 		List<string> removed = items.Where((FreeBuyItem i) => byId.TryGetValue(i.Id, out var o) && o.IsRemoved).Select((FreeBuyItem i) => i.Name).ToList();
 		Check("night shop catalog: nothing the shop filters removed (dish, theme, blocked)", removed.Count == 0, string.Join(", ", removed.ToArray()));
 		HashSet<int> shown = new HashSet<int>(items.Select((FreeBuyItem i) => i.Id));
-		List<string> missing = options.Where((ShopOptionFacts o) => FreeBuyRules.NightRollCanOffer(o) && FreeBuyRules.IsShopPoolEntry(pool, o.Appliance) && !shown.Contains(o.Appliance) && ApplianceRegistry.GetEntry(o.Appliance) != null).Select((ShopOptionFacts o) => SourceName(o.Appliance)).ToList();
+		List<string> missing = options.Where((ShopOptionFacts o) => FreeBuyRules.CanOffer(o, FreeBuyKind.Normal, FreeBuyShop.RenovationShop) && FreeBuyRules.IsShopPoolEntry(pool, o.Appliance) && !shown.Contains(o.Appliance) && ApplianceRegistry.GetEntry(o.Appliance) != null).Select((ShopOptionFacts o) => SourceName(o.Appliance)).ToList();
 		Check("night shop catalog: every visible roll candidate is offered", missing.Count == 0, string.Join(", ", missing.ToArray()));
 		List<string> wrongPrice = items.Where((FreeBuyItem i) => i.Price != FreeBuyRules.LetterPrice(i.Appliance.PurchaseCost, multiplier)).Select((FreeBuyItem i) => i.Name).ToList();
 		Check("night shop catalog: prices = vanilla letter price (PurchaseCost x discounts)", wrongPrice.Count == 0, string.Join(", ", wrongPrice.ToArray()));

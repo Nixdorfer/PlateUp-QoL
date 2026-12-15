@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the pure takeout rules and the takeout.state codec (src/Modules/Takeout/Logic, no Unity / game references). Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Modules\Takeout\Logic\*.cs" LinkBase="Logic" />
+  </ItemGroup>
+</Project>

@@ -53,7 +53,17 @@ public static class PointerFeature
 		Crane.CraneAutoPref.RegisterHandler();
 		LocalPointer.Create();
 		UiBlockers.Extra.Add(() => EditMode.CapturesMouse);
+		// Ping route (WP10): handlers may ask whether the L key was aimed with the pointer; no module window while F8 is open.
+		global::PlateUpQoL.Core.Interact.QolPingRouter.ViaPointer = PointerInteractionSystem.PingViaPointer;
+		global::PlateUpQoL.Core.Interact.QolPingRouter.RemoteUsesGamepad = global::PlateUpQoL.Builder.Crane.CraneHost.RemoteUsesGamepad;
+		global::PlateUpQoL.Core.Interact.QolPingRouter.AddClientBlocker(PingBlockedByEditor);
 		Debug.Log("[FreeBuild] Pointer facing, reach, walk-through and camera features loaded.");
+	}
+
+	/// <summary>No ping window while the F8 layout editor is open on this machine.</summary>
+	public static bool PingBlockedByEditor()
+	{
+		return EditMode.IsActive;
 	}
 
 	public static void AttemptInteractionPrefix(AttemptInteraction __instance)

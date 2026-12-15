@@ -55,6 +55,25 @@ public static class EditContext
 {
 	public static Func<LayoutPosition, bool> Occupied;
 
+	/// <summary>
+	/// WP16: another module may refuse an edge type on an edge (a UiText key, null = allowed), e.g. a door or wall where a sushi belt
+	/// crosses ("why.sushiCrossing"). Asked by the edge tools on every player; the host checks applied layouts again
+	/// (<see cref="ConstructionSystem.LayoutGuard"/>).
+	/// </summary>
+	public static Func<LayoutPosition, LayoutPosition, FeatureType, string> EdgeRefusal;
+
+	public static string RefuseEdge(LayoutPosition a, LayoutPosition b, FeatureType type)
+	{
+		try
+		{
+			return EdgeRefusal?.Invoke(a, b, type);
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
 	public static bool IsOccupied(LayoutPosition p)
 	{
 		try
@@ -81,7 +100,14 @@ public static class Shape
 {
 	public const int MinSize = 3;
 
-	public const int MaxSize = 30;
+	/// <summary>
+	/// Largest lot side (WP09: F1 builder.map.maxSize, default 32 = the vanilla room-layout texture; 48 / 64 experimental). Host value:
+	/// the host validates every applied layout with it, clients read the synced copy.
+	/// </summary>
+	public static int MaxSize => MapRules.MaxSizeOf(global::PlateUpQoL.Core.Settings.Registry.BuilderMapSettings.MaxSizeChoice);
+
+	/// <summary>Localised text of a shape refusal key; "err.sizeLimit" names the current limit.</summary>
+	public static string Explain(string key) => key == "err.sizeLimit" ? UiText.Format("err.sizeLimitN", MaxSize) : UiText.Get(key);
 
 	public const int FallbackOutdoorId = -19010;
 

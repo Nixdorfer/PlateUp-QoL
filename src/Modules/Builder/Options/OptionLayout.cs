@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using PlateUpQoL.Builder.Collision;
 using PlateUpQoL.Builder.DayEnd;
-using PlateUpQoL.Builder.Softcore;
 
 namespace PlateUpQoL.Builder.Options;
 
@@ -94,6 +93,9 @@ public static class OptionLayout
 	public const string KeyCentreBuild = "cameraCentreBuild";
 
 	public const string KeyCentreEditor = "cameraCentreEditor";
+
+	/// <summary>Old PreferenceSystem key of the softcore toggle (the old menu layout keeps it; F1 has the game mode choice builder.gameMode since batch 3).</summary>
+	public const string KeySoftcore = "softcoreMode";
 
 	/// <summary>Text keys ("ptr.&lt;key&gt;") of the centring values, in stored order (0 Auto, 1 Map, 2 Player).</summary>
 	public static readonly string[] CentreValueKeys = new string[3] { "centreAuto", "centreMap", "centrePlayer" };
@@ -195,7 +197,7 @@ public static class OptionLayout
 			ButtonKey = "softcore",
 			Items = new OptionItem[3]
 			{
-				T(SoftcoreRules.Key),
+				T(KeySoftcore),
 				I("softcoreInfo"),
 				I("softcoreInfo2")
 			}
@@ -303,7 +305,7 @@ public static class OptionLayout
 			KeyCentrePlay => "centrePlay",
 			KeyCentreBuild => "centreBuild",
 			KeyCentreEditor => "centreEditor",
-			SoftcoreRules.Key => "softcore",
+			KeySoftcore => "softcore",
 			DayEndRules.Key => "dayEnd",
 			"collisionPlayers" => "collPlayers",
 			"collisionCustomers" => "collCustomers",
@@ -473,7 +475,7 @@ public static class OptionLayout
 	/// <summary>The options the menu had before it was split into pages (saved keys must stay).</summary>
 	public static readonly string[] LegacyKeys = new string[12]
 	{
-		KeyFacing, KeyArm, KeyObstacles, KeyWalkThrough, KeyCentred, KeyZoom, SoftcoreRules.Key,
+		KeyFacing, KeyArm, KeyObstacles, KeyWalkThrough, KeyCentred, KeyZoom, KeySoftcore,
 		"collisionPlayers", "collisionCustomers", "collisionDoors", "collisionBuilding", KeyItemSwap
 	};
 

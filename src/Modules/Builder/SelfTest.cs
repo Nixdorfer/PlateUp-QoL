@@ -57,8 +57,8 @@ public static class SelfTest
 	/// <summary>Only <c>--freebuild-pointer-selftest</c> was given: offline checks + pointer phase.</summary>
 	public static bool PointerOnly { get; private set; }
 
-	/// <summary><c>--freebuild-softcore-selftest</c>: offline checks + the softcore phase (ends the run).</summary>
-	public static bool SoftcoreOnly { get; private set; }
+	/// <summary><c>--qol-gamemode-selftest</c> (old name <c>--freebuild-softcore-selftest</c>): offline checks + the game mode phase (ends the run).</summary>
+	public static bool GameModeOnly { get; private set; }
 
 	/// <summary>F1 settings checks only (registry, module gate, F1 window, Esc), in the HQ with <c>--freebuild-selftest-startrun</c>. Was the PreferenceSystem options menu phase.</summary>
 	public const string MenuArgument = "--freebuild-menu-selftest";
@@ -78,36 +78,47 @@ public static class SelfTest
 	/// <summary><c>--qol-f1-selftest</c>: offline checks + the F1 layout phase (title, HQ, restaurant night).</summary>
 	public static bool F1LayoutOnly { get; private set; }
 
+	/// <summary><c>--qol-ping-selftest</c> (WP10): offline checks + the ping phase (L at the pointer, ping route; restaurant night).</summary>
+	public static bool PingOnly { get; private set; }
+
+	/// <summary><c>--qol-f8map-selftest</c> (WP09): offline checks + F8 wall group / right-drag removal / unified floors / lot size /
+	/// new-restaurant padding (starts its own run).</summary>
+	public static bool F8MapOnly { get; private set; }
+
 	public static void Init()
 	{
 		string[] args = Environment.GetCommandLineArgs();
 		bool full = args.Contains(Argument);
 		bool pointer = args.Contains(PointerArgument);
-		bool softcore = args.Contains(Softcore.SoftcoreSelfTest.Argument);
+		bool softcore = args.Contains(GameMode.GameModeSelfTest.Argument) || args.Contains(GameMode.GameModeSelfTest.OldArgument);
 		bool menu = args.Contains(MenuArgument);
 		bool swap = args.Contains(ItemSwap.ItemSwapSelfTest.Argument);
 		bool dayEnd = args.Contains(DayEnd.DayEndSelfTest.Argument);
 		bool hotkeys = args.Contains(HotkeySelfTest.Argument);
 		bool f1Layout = args.Contains(F1LayoutSelfTest.Argument);
-		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout)
+		bool ping = args.Contains(Pointer.PingSelfTest.Argument);
+		bool f8map = args.Contains(F8MapSelfTest.Argument);
+		if (!full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping && !f8map)
 		{
 			return;
 		}
 		Enabled = true;
 		PointerOnly = pointer && !full;
-		SoftcoreOnly = softcore && !full && !pointer;
+		GameModeOnly = softcore && !full && !pointer;
 		MenuOnly = menu && !full && !pointer && !softcore;
 		SwapOnly = swap && !full && !pointer && !softcore && !menu;
 		DayEndOnly = dayEnd && !full && !pointer && !softcore && !menu;
 		HotkeysOnly = hotkeys && !full && !pointer && !softcore && !menu && !swap && !dayEnd;
 		F1LayoutOnly = f1Layout && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys;
+		PingOnly = ping && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout;
+		F8MapOnly = f8map && !full && !pointer && !softcore && !menu && !swap && !dayEnd && !hotkeys && !f1Layout && !ping;
 		Directory.CreateDirectory(Folder);
 		Writer = new StreamWriter(Path.Combine(Folder, "result.txt"), append: false);
 		Writer.AutoFlush = true;
 		// Camera centring per mode in memory (defaults), so X presses / test settings never change the
 		// player's saved values; the persistence check writes the real option once and puts it back.
 		Options.PointerOptions.TestCentre = new Dictionary<CameraControl.CameraMode, CameraControl.CentreSetting>();
-		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (SoftcoreOnly ? " (softcore sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : ""));
+		Line("SELFTEST START " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " FreeBuild " + BuilderModule.Version + (PointerOnly ? " (pointer sub-mode)" : "") + (GameModeOnly ? " (game mode sub-mode)" : "") + (MenuOnly ? " (menu sub-mode)" : "") + (SwapOnly ? " (item swap sub-mode)" : "") + (DayEndOnly ? " (day-end sub-mode)" : "") + (HotkeysOnly ? " (hotkeys sub-mode)" : "") + (F1LayoutOnly ? " (F1 layout sub-mode)" : "") + (PingOnly ? " (ping sub-mode)" : "") + (F8MapOnly ? " (f8map sub-mode)" : ""));
 		// A MonoBehaviour created during mod activation is destroyed by the boot sequence before
 		// Start() runs, so the runner is created lazily once the title screen (or later) exists.
 		Application.onBeforeRender += EnsureRunner;
@@ -388,7 +399,7 @@ public class SelfTestRunner : MonoBehaviour
 	/// cover the middle of every screenshot. Close them like a player would: accept a generic
 	/// choice, dismiss an informational popup.
 	/// </summary>
-	private static int DismissPopups()
+	internal static int DismissPopups()
 	{
 		World world = Pointer.PointerNet.GameWorld;
 		if (world == null)
@@ -500,11 +511,11 @@ public class SelfTestRunner : MonoBehaviour
 		yield return Wait(0.5f);
 		EditMode.FlushLayers();
 		yield return Wait(0.3f);
-		SelfTest.Check("l10n.zh-follows-game", L10n.IsChinese && UiText.Get("tool.wall") == UiText.GetIn("tool.wall", 3), UiText.Get("tool.wall"));
+		SelfTest.Check("l10n.zh-follows-game", L10n.IsChinese && UiText.Get("tool.wall") == UiText.GetIn("tool.wall", Core.L10n.QolLang.ZhHans), UiText.Get("tool.wall"));
 		yield return SelfTest.Shot("18-chinese");
 		KitchenData.Localisation.CurrentLocale = previous;
 		yield return Wait(0.5f);
-		SelfTest.Check("l10n.back-to-" + previous, L10n.Language != L10n.ChineseLanguage || previous == KitchenData.Locale.ChineseSimplified || previous == KitchenData.Locale.ChineseTraditional);
+		SelfTest.Check("l10n.back-to-" + previous, !L10n.IsChinese || previous == KitchenData.Locale.ChineseSimplified || previous == KitchenData.Locale.ChineseTraditional);
 	}
 
 	/// <summary>Title screen → HQ → random restaurant (scene Kitchen, first night). See _test/HOWTO-ingame.md.</summary>
@@ -934,11 +945,10 @@ public class SelfTestRunner : MonoBehaviour
 		SelfTest.Try("offline.channel-serialization", NetChannel.RunTests);
 		SelfTest.Try("offline.channel-notify", NetChannel.RunNotifyTests);
 		List<string> missing = UiText.MissingTranslations();
-		SelfTest.Check("offline.l10n.en-ru-de-zh", missing.Count == 0, string.Join(",", missing));
-		List<string> missingMessages = L10n.MissingTranslations();
-		SelfTest.Check("offline.l10n.messages-en-de-zh", missingMessages.Count == 0, string.Join(",", missingMessages));
+		SelfTest.Check("offline.l10n.en-zh", missing.Count == 0, string.Join(",", missing));
+		SelfTest.Check("offline.l10n.messages-ascii-keys", UiText.Message(UiText.Msg("srv.notApplied", UiText.Msg("srv.notEnoughCoins", 25))) == UiText.Format("srv.notApplied", UiText.Format("srv.notEnoughCoins", "25")) && UiText.Message("srv.hostOnly") == UiText.Get("srv.hostOnly"), UiText.Message(UiText.Msg("srv.notApplied", UiText.Msg("srv.notEnoughCoins", 25))));
 		Pointer.PointerSelfTest.PureChecks();
-		Softcore.SoftcoreSelfTest.PureChecks();
+		GameMode.GameModeSelfTest.PureChecks();
 		Collision.CollisionSelfTest.PureChecks();
 		Crane.CraneSelfTest.PureChecks();
 		ItemSwap.ItemSwapSelfTest.PureChecks();
@@ -966,9 +976,23 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Finish();
 			yield break;
 		}
+		if (SelfTest.F8MapOnly)
+		{
+			// Starts its own run (the new-restaurant padding is checked on that run's first night).
+			yield return new F8MapSelfTest().Run(this);
+			SelfTest.Finish();
+			yield break;
+		}
 		if (Environment.GetCommandLineArgs().Contains(SelfTest.StartRunArgument))
 		{
 			yield return StartRun();
+		}
+		if (SelfTest.PingOnly)
+		{
+			yield return Crane.CraneSelfTest.EnsureCharacter();
+			yield return new Pointer.PingSelfTest().Run();
+			SelfTest.Finish();
+			yield break;
 		}
 		if (SelfTest.PointerOnly)
 		{
@@ -984,9 +1008,9 @@ public class SelfTestRunner : MonoBehaviour
 			SelfTest.Finish();
 			yield break;
 		}
-		if (SelfTest.SoftcoreOnly)
+		if (SelfTest.GameModeOnly)
 		{
-			yield return new Softcore.SoftcoreSelfTest().Run();
+			yield return new GameMode.GameModeSelfTest().Run();
 			SelfTest.Finish();
 			yield break;
 		}

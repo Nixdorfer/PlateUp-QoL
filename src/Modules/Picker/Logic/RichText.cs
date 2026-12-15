@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -53,74 +54,87 @@ public static class RichText
 
 	private static readonly Regex TmpOnlyTag = new Regex("</?(nobr|align|voffset|mspace|cspace|line-height|font|style|indent|margin|mark|sprite|link|pos|space|width|rotate|lowercase|uppercase|smallcaps|allcaps|sup|sub|u|s|alpha|noparse|page|br)\\b[^>]*>", RegexOptions.IgnoreCase);
 
-	private static readonly (string key, string en, string zh)[] SpriteLabels = new(string, string, string)[]
+	private static readonly (string key, string en, string zh, string de)[] SpriteLabels = new(string, string, string, string)[]
 	{
-		("waitforfood", "Waiting", "等餐"),
-		("cook", "Cook", "烹饪"),
-		("chop", "Chop", "切"),
-		("knead", "Knead", "揉"),
-		("clean", "Clean", "清洗"),
-		("wash", "Clean", "清洗"),
-		("range", "Range", "范围"),
-		("thinking", "Thinking", "思考"),
-		("deliver", "Delivery", "上菜"),
-		("service", "Service", "服务"),
-		("money", "Coins", "金币"),
-		("coin", "Coins", "金币"),
-		("enchant", "Enchant", "附魔"),
-		("copy", "Copy", "复制"),
-		("manual", "Manual", "手动"),
-		("split", "Split", "分份"),
-		("upgrad", "Upgradable", "可升级"),
-		("exclusive", "Exclusive", "独家美味"),
-		("affordable", "Affordable", "实惠"),
-		("cosy", "Charming", "魅力"),
-		("charming", "Charming", "魅力"),
-		("formal", "Formal", "庄重"),
-		("refined", "Refined", "雅致"),
-		("speed", "Speed", "速度"),
-		("patience", "Patience", "耐心")
+		("waitforfood", "Waiting", "等餐", "Warten"),
+		("cook", "Cook", "烹饪", "Kochen"),
+		("chop", "Chop", "切", "Schneiden"),
+		("knead", "Knead", "揉", "Kneten"),
+		("clean", "Clean", "清洗", "Reinigen"),
+		("wash", "Clean", "清洗", "Reinigen"),
+		("range", "Range", "范围", "Reichweite"),
+		("thinking", "Thinking", "思考", "Überlegen"),
+		("deliver", "Delivery", "上菜", "Servieren"),
+		("service", "Service", "服务", "Service"),
+		("money", "Coins", "金币", "Münzen"),
+		("coin", "Coins", "金币", "Münzen"),
+		("enchant", "Enchant", "附魔", "Verzaubern"),
+		("copy", "Copy", "复制", "Kopieren"),
+		("manual", "Manual", "手动", "Manuell"),
+		("split", "Split", "分份", "Teilen"),
+		("upgrad", "Upgradable", "可升级", "Aufrüstbar"),
+		("exclusive", "Exclusive", "独家美味", "Exklusiv"),
+		("affordable", "Affordable", "实惠", "Günstig"),
+		("cosy", "Charming", "魅力", "Charmant"),
+		("charming", "Charming", "魅力", "Charmant"),
+		("formal", "Formal", "庄重", "Formell"),
+		("refined", "Refined", "雅致", "Edel"),
+		("speed", "Speed", "速度", "Tempo"),
+		("patience", "Patience", "耐心", "Geduld")
 	};
 
+	/// <summary>Maps a Simplified Chinese label to the current Chinese variant (runtime: QolText.Zh; identity offline).</summary>
+	public static Func<string, string> Zh = s => s;
+
+	private static TextLang Of(bool chinese) => chinese ? TextLang.Zh : TextLang.En;
+
 	/// <summary>Readable label for a TMP sprite name (falls back to the sprite name itself).</summary>
-	public static string SpriteLabel(string spriteName, bool chinese)
+	public static string SpriteLabel(string spriteName, bool chinese) => SpriteLabel(spriteName, Of(chinese));
+
+	public static string SpriteLabel(string spriteName, TextLang lang)
 	{
 		string lower = (spriteName ?? "").ToLowerInvariant();
-		foreach (var (key, en, zh) in SpriteLabels)
+		foreach (var (key, en, zh, de) in SpriteLabels)
 		{
 			if (lower.Contains(key))
 			{
-				return chinese ? zh : en;
+				return lang == TextLang.Zh ? Zh(zh) : lang == TextLang.De ? de : en;
 			}
 		}
 		return spriteName ?? "";
 	}
 
 	/// <summary>Plain Unity UI version of a TextMeshPro string.</summary>
-	public static string ToUiText(string tmp, bool chinese)
+	public static string ToUiText(string tmp, bool chinese) => ToUiText(tmp, Of(chinese));
+
+	public static string ToUiText(string tmp, TextLang lang)
 	{
 		if (string.IsNullOrEmpty(tmp))
 		{
 			return "";
 		}
-		string text = SpriteTag.Replace(tmp, (Match m) => "[" + SpriteLabel(m.Groups[1].Value, chinese) + "]");
+		string text = SpriteTag.Replace(tmp, (Match m) => "[" + SpriteLabel(m.Groups[1].Value, lang) + "]");
 		return TmpOnlyTag.Replace(text, "").Trim();
 	}
 
 	/// <summary>Text without any markup at all (used by the self-test and for logging).</summary>
-	public static string Plain(string tmp, bool chinese)
+	public static string Plain(string tmp, bool chinese) => Plain(tmp, Of(chinese));
+
+	public static string Plain(string tmp, TextLang lang)
 	{
-		return Regex.Replace(ToUiText(tmp, chinese), "</?(b|i|color|size|material|quad)\\b[^>]*>", "", RegexOptions.IgnoreCase);
+		return Regex.Replace(ToUiText(tmp, lang), "</?(b|i|color|size|material|quad)\\b[^>]*>", "", RegexOptions.IgnoreCase);
 	}
 
 	/// <summary>Rich text for the hover card. Sizes are absolute so both TextMeshPro and Unity UI read them the same way.</summary>
-	public static string Compose(IList<DetailRow> rows, bool textMeshPro, bool chinese)
+	public static string Compose(IList<DetailRow> rows, bool textMeshPro, bool chinese) => Compose(rows, textMeshPro, Of(chinese));
+
+	public static string Compose(IList<DetailRow> rows, bool textMeshPro, TextLang lang)
 	{
 		StringBuilder sb = new StringBuilder();
 		bool tagsOpen = false;
 		foreach (DetailRow row in rows)
 		{
-			string body = textMeshPro ? (row.Body ?? "") : ToUiText(row.Body, chinese);
+			string body = textMeshPro ? (row.Body ?? "") : ToUiText(row.Body, lang);
 			if (row.Kind != DetailKind.Tag)
 			{
 				tagsOpen = false;
@@ -138,8 +152,8 @@ public static class RichText
 				break;
 			case DetailKind.Section:
 			{
-				string title = textMeshPro ? (row.Title ?? "") : ToUiText(row.Title, chinese);
-				string range = textMeshPro ? (row.Range ?? "") : ToUiText(row.Range, chinese);
+				string title = textMeshPro ? (row.Title ?? "") : ToUiText(row.Title, lang);
+				string range = textMeshPro ? (row.Range ?? "") : ToUiText(row.Range, lang);
 				sb.Append("<size=6>\n</size>");
 				sb.Append("<b><color=#FFD166>").Append(title).Append("</color></b>");
 				if (range.Length > 0)

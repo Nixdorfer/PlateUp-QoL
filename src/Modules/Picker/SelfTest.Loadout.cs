@@ -271,6 +271,7 @@ public partial class SelfTest
 		// near the chef are taken) and get opened there: one can land on the spot of a removed layout piece.
 		Dictionary<int, int> storageLeft = report.StorageItems.GroupBy((int id) => id).ToDictionary((IGrouping<int, int> g) => g.Key, (IGrouping<int, int> g) => g.Count());
 		List<string> storageThere = new List<string>();
+		List<string> paddedAway = new List<string>();
 		// Ingredient slots ("Item Source Reservation") are consumed by the dish setup (the equipment / ingredient box
 		// takes the slot's place during the first night): judged separately.
 		List<FurnitureReport.Item> slots = report.Items.Where((FurnitureReport.Item i) => TrimOriginalFurniture.IsIngredientSlot(i.Appliance)).ToList();
@@ -290,6 +291,14 @@ public partial class SelfTest
 			}
 			if (expected && !there)
 			{
+				// Builder start padding (F1, on by default) grows the new lot and rebuilds its outdoor ground, which takes
+				// the game's outdoor scenery away: that is the padding's job, not the loadout's (round 2: trees / rocks on
+				// the padded lot's outer rows "missing" once the padding worked).
+				if (item.Verdict == OriginalFurnitureRules.Verdict.Scenery && global::PlateUpQoL.Builder.StartPadding.Applied > 0 && !global::PlateUpQoL.Builder.StartPadding.LastIndoor.Contains(new Kitchen.Layouts.LayoutPosition(Mathf.RoundToInt(item.Position.x), Mathf.RoundToInt(item.Position.z))))
+				{
+					paddedAway.Add(TrimOriginalFurniture.Name(item.Appliance) + "@" + Key(item.Position));
+					continue;
+				}
 				missing.Add(TrimOriginalFurniture.Name(item.Appliance) + "@" + Key(item.Position));
 			}
 			if (!expected && there)
@@ -315,6 +324,10 @@ public partial class SelfTest
 			int removed = report.Count(OriginalFurnitureRules.Verdict.Removed);
 			Check("original furniture off: generic pieces taken out of the layout before creation", bufferLength == report.Items.Count - removed && removed > 0, bufferLength + " left of " + report.Items.Count + ", " + removed + " removed");
 			Check("original furniture off: no generic counter / sink / table / cabinet created", present.Count == 0, string.Join(" ", present.ToArray()) + ((storageThere.Count > 0) ? (" (HQ storage item opened on a removed piece's tile: " + string.Join(" ", storageThere.ToArray()) + ")") : ""));
+			if (paddedAway.Count > 0)
+			{
+				Info("outdoor scenery taken away by the start padding (" + global::PlateUpQoL.Builder.StartPadding.LastChange + "): " + string.Join(" ", paddedAway.ToArray()));
+			}
 			Check("original furniture off: dish needs and scenery created where the game put them", missing.Count == 0, string.Join(" ", missing.ToArray()));
 			int replaceable = report.Items.Count((FurnitureReport.Item i) => i.Verdict == OriginalFurnitureRules.Verdict.Removed);
 			int handedOut = ProvideStartingLoadout.LastReplacements.Values.Sum();

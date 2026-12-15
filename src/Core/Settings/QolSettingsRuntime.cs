@@ -54,9 +54,9 @@ public static class QolSettingsRuntime
 		};
 		Application.quitting += () => SettingsStore.Save();
 		// Module switches drive the runtime gates (hot, decision 7).
-		foreach (string module in new[] { ModuleIds.Builder, ModuleIds.Picker, ModuleIds.Cards, "desks" })
+		foreach (ModuleIds.Entry module in ModuleIds.All)
 		{
-			QolGate.Set(module, QolSettings.ModuleOn(module));
+			QolGate.Set(module.Id, QolSettings.ModuleOn(module.Id));
 		}
 		QolSettings.Changed += key =>
 		{

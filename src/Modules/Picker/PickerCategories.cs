@@ -36,6 +36,17 @@ public static class PickerCategories
 		{ DecorationType.Kitchen, "厨房" }
 	};
 
+	/// <summary>German series names when the game data has none (WP17; normally the theme card's own German name is used).</summary>
+	private static readonly Dictionary<DecorationType, string> SeriesFallbackGerman = new Dictionary<DecorationType, string>
+	{
+		{ DecorationType.Exclusive, "Exklusiv" },
+		{ DecorationType.Affordable, "Günstig" },
+		{ DecorationType.Charming, "Charmant" },
+		{ DecorationType.Formal, "Formell" },
+		{ DecorationType.Kitchen, "Küche" },
+		{ DecorationType.Refined, "Edel" }
+	};
+
 	/// <summary>DecorationType names in enum order, without Null.</summary>
 	public static IEnumerable<string> SeriesOrder()
 	{
@@ -67,12 +78,16 @@ public static class PickerCategories
 		{
 			if (type == DecorationType.Refined)
 			{
-				return "雅致";
+				return L10n.Zh("雅致");
 			}
 			if (SeriesFallbackChinese.TryGetValue(type, out var zh))
 			{
-				return zh;
+				return L10n.Zh(zh);
 			}
+		}
+		if (L10n.Lang == TextLang.De && SeriesFallbackGerman.TryGetValue(type, out var de))
+		{
+			return de;
 		}
 		return series;
 	}
@@ -101,6 +116,11 @@ public static class PickerCategories
 			return L10n.T("Other Decorations");
 		case "Beautify":
 			return L10n.T("Beautify");
+		case "Wallpaper":
+			// Night shop only (renovation shop, batch 3 E1).
+			return L10n.T("Wallpapers");
+		case "Floor":
+			return L10n.T("Floors");
 		}
 		if (key.StartsWith("Series:"))
 		{

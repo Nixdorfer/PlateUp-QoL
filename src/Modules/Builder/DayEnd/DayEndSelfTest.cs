@@ -16,6 +16,7 @@ using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.DayEnd;
 
@@ -49,14 +50,14 @@ public static class DayEndSelfTest
 		bool registeredOn = PointerOptions.PreferenceSystemAvailable ? registered is bool b && b : DayEndRules.Default;
 		Check("default-on", DayEndRules.Default && registeredOn, "PreferenceSystem default=" + (registered ?? "none") + " available=" + PointerOptions.PreferenceSystemAvailable + " current=" + DayEndMode.LocalOption);
 		bool l10n = true;
-		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		foreach (QolLang lang in PointerL10n.All)
 		{
 			foreach (string key in new string[4] { "dayFlow", "dayEnd", "dayEndInfo", "dayEndInfo2" })
 			{
 				l10n &= PointerL10n.Has(key) && PointerL10n.T(key, lang) != key;
 			}
 		}
-		l10n &= UiText.Has("dayend.closed") && UiText.Has("dayend.hint") && UiText.GetIn("dayend.closed", 3) == "今天已打烊" && UiText.GetIn("dayend.hint", 3).Contains("{0}") && UiText.GetIn("dayend.hint", 0).Contains("{0}");
+		l10n &= UiText.Has("dayend.closed") && UiText.Has("dayend.hint") && UiText.GetIn("dayend.closed", QolLang.ZhHans) == "今天已打烊" && UiText.GetIn("dayend.closed", QolLang.ZhHant) == "今天已打烊" && UiText.GetIn("dayend.hint", QolLang.ZhHans).Contains("{0}") && UiText.GetIn("dayend.hint", QolLang.En).Contains("{0}") && UiText.GetIn("dayend.hint", QolLang.De).Contains("{0}");
 		Check("l10n", l10n, "title=" + DayEndBanner.Title() + " hint=" + UiText.Get("dayend.hint"));
 		Check("rules", DayEndRules.Decide(true, true, false, false, false, false, false, true) == DayEndStep.Enter && DayEndRules.Decide(false, true, false, false, false, true, false, true) == DayEndStep.Drop && DayEndRules.Decide(true, true, true, false, false, false, false, true) == DayEndStep.Vanilla);
 	}
@@ -547,7 +548,7 @@ public static class DayEndSelfTest
 			yield break;
 		}
 		Locale previous = Localisation.CurrentLocale;
-		Locale[] locales = new Locale[3] { Locale.ChineseSimplified, Locale.Russian, Locale.German };
+		Locale[] locales = new Locale[4] { Locale.ChineseSimplified, Locale.ChineseTraditional, Locale.German, Locale.Russian };
 		try
 		{
 			foreach (Locale locale in locales)
@@ -555,7 +556,7 @@ public static class DayEndSelfTest
 				SetLocale(locale);
 				yield return Wait(0.6f);
 				List<string> texts = ShownTexts(view);
-				Check("on.banner-follows-language." + locale, texts.Contains(DayEndBanner.Title()) && texts.Contains(DayEndBanner.Hint(view)) && DayEndBanner.Title() == UiText.GetIn("dayend.closed", L10nColumn(locale)), "shown=[" + string.Join(" | ", texts) + "]");
+				Check("on.banner-follows-language." + locale, texts.Contains(DayEndBanner.Title()) && texts.Contains(DayEndBanner.Hint(view)) && DayEndBanner.Title() == UiText.GetIn("dayend.closed", QolLocale.From(locale)), "shown=[" + string.Join(" | ", texts) + "]");
 				yield return Shot("dayend-02-closed-" + locale);
 			}
 		}
@@ -564,18 +565,6 @@ public static class DayEndSelfTest
 			SetLocale(previous);
 		}
 		yield return Wait(0.6f);
-	}
-
-	private static int L10nColumn(Locale locale)
-	{
-		return locale switch
-		{
-			Locale.Russian => 1,
-			Locale.German => 2,
-			Locale.ChineseSimplified => 3,
-			Locale.ChineseTraditional => 3,
-			_ => 0,
-		};
 	}
 
 	private static void SetLocale(Locale locale)

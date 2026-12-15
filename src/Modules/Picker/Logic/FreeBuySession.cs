@@ -98,6 +98,14 @@ public sealed class FreeBuyState
 	/// <summary>Letters spawned when the session was done.</summary>
 	public int Spawned;
 
+	/// <summary>Session kind (FreeBuyKind as int): 0 = normal night, 1 = renovation shop. Key "t" (older decoders ignore it).</summary>
+	public int Kind;
+
+	/// <summary>The restaurant's coins (host SMoney), -1 = unknown. Key "g" (older decoders ignore it).</summary>
+	public int Money = -1;
+
+	public bool IsRenovation => Kind == (int)FreeBuyKind.Renovation;
+
 	public List<int> Catalog = new List<int>();
 
 	/// <summary>Letter price of each catalog entry (same order).</summary>
@@ -177,6 +185,8 @@ public sealed class FreeBuyState
 		Put(sb, "m", I(Mode));
 		Put(sb, "f", I((Open ? 1 : 0) | (Done ? 2 : 0) | (Blocked ? 4 : 0) | (CanStart ? 8 : 0) | (RandomPrices ? 16 : 0) | (EndedByHost ? 32 : 0)));
 		Put(sb, "n", I(Spawned));
+		Put(sb, "t", I(Kind));
+		Put(sb, "g", I(Money));
 		Put(sb, "c", string.Join(",", Catalog.Select(I).ToArray()));
 		Put(sb, "p", string.Join(",", Prices.Select(I).ToArray()));
 		Put(sb, "k", string.Join(",", Cart.Select((KeyValuePair<int, int> p) => I(p.Key) + ":" + I(p.Value)).ToArray()));
@@ -221,6 +231,8 @@ public sealed class FreeBuyState
 			RandomPrices = (flags & 16) != 0,
 			EndedByHost = (flags & 32) != 0,
 			Spawned = ToInt(Get(map, "n")),
+			Kind = ToInt(Get(map, "t")),
+			Money = map.ContainsKey("g") ? ToInt(Get(map, "g")) : (-1),
 			Catalog = Ints(Get(map, "c")),
 			Prices = Ints(Get(map, "p")),
 			Present = Ints(Get(map, "o")),
@@ -323,12 +335,31 @@ public sealed class FreeBuySession
 
 	private List<int> _prices = new List<int>();
 
-	public FreeBuySession(int id, int day)
+	public FreeBuySession(int id, int day, FreeBuyKind kind = FreeBuyKind.Normal)
 	{
 		Id = id;
 		Day = day;
+		Kind = kind;
 		Open = true;
 		CartStamp = FirstCartStamp(id);
+	}
+
+	/// <summary>Normal night or the renovation shop (fixed for the session).</summary>
+	public FreeBuyKind Kind { get; }
+
+	/// <summary>The restaurant's coins as the host sees them (-1 = unknown), shown in every window.</summary>
+	public int Money { get; private set; } = -1;
+
+	/// <summary>The host's coins changed (the window shows them). True when anything changed.</summary>
+	public bool SetMoney(int money)
+	{
+		if (money == Money)
+		{
+			return false;
+		}
+		Money = money;
+		Changed();
+		return true;
 	}
 
 	/// <summary>
@@ -713,6 +744,8 @@ public sealed class FreeBuySession
 			RandomPrices = RandomPrices,
 			EndedByHost = EndedByHost,
 			Spawned = Spawned,
+			Kind = (int)Kind,
+			Money = Money,
 			Catalog = _catalog.ToList(),
 			Prices = _prices.ToList(),
 			Cart = Cart.Items,
@@ -758,7 +791,7 @@ public sealed class LoadedNightOpener
 	/// <param name="daytime">SIsDayTime.</param>
 	/// <param name="dayKnown">SDay exists (otherwise <paramref name="day" /> means nothing yet).</param>
 	/// <param name="day">SDay.Day (0 = the run's first night: the vanilla start, no shop).</param>
-	/// <param name="freePurchase">The host's option is free purchase.</param>
+	/// <param name="freePurchase">The shop opens on night <paramref name="day" /> (FreeBuyRules.ShopOpens: free purchase, or the renovation shop's night).</param>
 	/// <param name="hasSession">A session exists already (e.g. the night's roll was skipped this frame).</param>
 	/// <param name="nightDone">This night was shopped and stays done (only after leaving practice mode, see <see cref="CompletedNights" />).</param>
 	public bool Step(bool night, bool daytime, bool dayKnown, int day, bool freePurchase, bool hasSession, bool nightDone)

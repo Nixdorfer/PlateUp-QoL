@@ -83,6 +83,26 @@ public static class PickerSettings
 	/// <summary>NEW: FreeBuyCart.MaxTotal (60).</summary>
 	public static IntSetting NightShopMaxTotal;
 
+	/// <summary>
+	/// Batch 3 C2 (user U6): the blueprint desk's night letter costs half (rounded up; duplicator copies too) every
+	/// night, any night shop mode. Host.
+	/// </summary>
+	public static BoolSetting NightShopDeskHalfPrice;
+
+	// ---- picker/renovation (batch 3 E1)
+	public const string RenovationVanilla = "vanilla";
+
+	public const string RenovationShop = "shop";
+
+	/// <summary>
+	/// Every 5th night: "shop" = the night shop window sells wallpapers, floors and decoration furniture (no vanilla
+	/// roll, no random rolls inside; the other nights no longer sell decorations); "vanilla" = the earlier behaviour. Host.
+	/// </summary>
+	public static ChoiceSetting RenovationMode;
+
+	/// <summary>Wallpapers / floors in the renovation shop cost nothing (off: 30 each with the shop discounts, paid when they arrive). Host.</summary>
+	public static BoolSetting RenovationDecorFree;
+
 
 
 	internal static void Register()
@@ -107,5 +127,9 @@ public static class PickerSettings
 		NightShopMode = Def.Choice("picker.nightShop.mode", "random", new[] { "random", "freePurchase" }, "picker/nightShop", Host, legacy: "PS:nightShopMode");
 		NightShopMaxPerItem = Def.Int("picker.nightShop.maxPerItem", 20, 1, 99, "picker/nightShop", Host, legacy: "const:FreeBuyCart.MaxPerItem");
 		NightShopMaxTotal = Def.Int("picker.nightShop.maxTotal", 60, 5, 300, "picker/nightShop", Host, legacy: "const:FreeBuyCart.MaxTotal", step: 5);
+		NightShopDeskHalfPrice = Def.Bool("picker.nightShop.deskHalfPrice", true, "picker/nightShop", Host);
+
+		RenovationMode = Def.Choice("picker.renovation.mode", RenovationShop, new[] { RenovationVanilla, RenovationShop }, "picker/renovation", Host);
+		RenovationDecorFree = Def.Bool("picker.renovation.decorFree", true, "picker/renovation", Host, "picker.renovation.mode=" + RenovationShop);
 	}
 }

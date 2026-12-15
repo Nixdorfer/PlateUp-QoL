@@ -28,6 +28,15 @@ public static class RoomPartition
 
 	private static readonly System.Random Rng = new System.Random();
 
+	/// <summary>
+	/// WP09 (design §I2): rooms opened into one take the floor (and wallpaper / floor decor) of the largest old room. F1 Build ›
+	/// Layout editor › "Connected rooms share one floor" (host value); off = the old behaviour (every tile keeps its floor).
+	/// </summary>
+	public static bool UnifyFloors => global::PlateUpQoL.Core.Settings.Registry.BuilderMapSettings.UnifyFloorOn;
+
+	/// <summary>Self-test / overlay: regions <see cref="Normalize"/> unified in its last run (dominant old id per region).</summary>
+	public static int LastUnifiedRegions { get; private set; }
+
 	/// <summary>True when tiles a and b belong to the same enclosed area.</summary>
 	public static bool Open(LayoutBlueprint bp, LayoutPosition a, LayoutPosition b)
 	{
@@ -120,6 +129,17 @@ public static class RoomPartition
 	/// </summary>
 	public static bool Normalize(LayoutBlueprint bp)
 	{
+		return Normalize(bp, out _);
+	}
+
+	/// <summary>
+	/// <see cref="Normalize(LayoutBlueprint)"/>; <paramref name="merges"/> = new room id → dominant old room id of every enclosed area
+	/// that merged two or more old rooms with <see cref="UnifyFloors"/> on (empty otherwise). <see cref="SyncDecor"/> gives those rooms
+	/// the dominant room's wallpaper / floor decor.
+	/// </summary>
+	public static bool Normalize(LayoutBlueprint bp, out Dictionary<int, int> merges)
+	{
+		merges = new Dictionary<int, int>();
 		List<List<LayoutPosition>> regions = Regions(bp);
 		// Visual floor of every tile, so re-typing a room never repaints a single tile.
 		Dictionary<LayoutPosition, RoomType> visual = (from t in bp.Tiles
@@ -132,6 +152,9 @@ public static class RoomPartition
 		RoomType[] types = new RoomType[regions.Count];
 		int[] ids = new int[regions.Count];
 		List<(int region, int id, int count)> candidates = new List<(int, int, int)>();
+		bool unify = UnifyFloors;
+		int[] dominantIds = new int[regions.Count];
+		bool[] merged = new bool[regions.Count];
 		for (int i = 0; i < regions.Count; i++)
 		{
 			List<LayoutPosition> region = regions[i];
@@ -139,10 +162,29 @@ public static class RoomPartition
 				group p by old[p].ID into g
 				orderby g.Count() descending, g.Key
 				select old[g.First()].Type).First();
-			types[i] = (from p in region
-				group p by Effective(bp, p) into g
-				orderby g.Count() descending, (g.Key != dominantOld) ? 1 : 0, (int)g.Key
-				select g.Key).First();
+			if (unify && RoomMerge.Plan(region.Select(p => (old[p].ID, (int)visual[p])).ToList(), id => (int)Floors.Natural(old[region.First(p => old[p].ID == id)]), out int dominant, out int floor))
+			{
+				// Two or more old rooms opened into one: the largest old room decides the room type and the floor of every tile.
+				List<LayoutPosition> own = region.Where(p => old[p].ID == dominant).ToList();
+				RoomType ownType = old[own[0]].Type;
+				types[i] = (from p in own
+					group p by Effective(bp, p) into g
+					orderby g.Count() descending, (g.Key != ownType) ? 1 : 0, (int)g.Key
+					select g.Key).First();
+				foreach (LayoutPosition p in region)
+				{
+					visual[p] = (RoomType)floor;
+				}
+				merged[i] = true;
+				dominantIds[i] = dominant;
+			}
+			else
+			{
+				types[i] = (from p in region
+					group p by Effective(bp, p) into g
+					orderby g.Count() descending, (g.Key != dominantOld) ? 1 : 0, (int)g.Key
+					select g.Key).First();
+			}
 			RoomType type = types[i];
 			foreach (IGrouping<int, LayoutPosition> g in from p in region
 				where old[p].Type == type
@@ -151,6 +193,17 @@ public static class RoomPartition
 				candidates.Add((i, g.Key, g.Count()));
 			}
 		}
+		// A merged room keeps the id of its largest old room when that room had the same type (decor and materials follow the id).
+		foreach (int i in Enumerable.Range(0, regions.Count).Where(i => merged[i]).OrderByDescending(i => regions[i].Count(p => old[p].ID == dominantIds[i])).ThenBy(i => i))
+		{
+			int dom = dominantIds[i];
+			if (!usedIds.Contains(dom) && regions[i].Any(p => old[p].ID == dom && old[p].Type == types[i]))
+			{
+				ids[i] = dom;
+				usedIds.Add(dom);
+			}
+		}
+		LastUnifiedRegions = merged.Count(m => m);
 		foreach ((int region, int id, int count) c in from c in candidates
 			orderby c.count descending, c.region, c.id
 			select c)
@@ -177,6 +230,10 @@ public static class RoomPartition
 			foreach (LayoutPosition p in regions[j])
 			{
 				bp.Tiles[p] = new Room(ids[j], types[j]);
+			}
+			if (merged[j])
+			{
+				merges[ids[j]] = dominantIds[j];
 			}
 		}
 		int repainted = 0;
@@ -230,11 +287,52 @@ public static class RoomPartition
 	}
 
 	/// <summary>
+	/// WP09: the draft with the floors it will have after <see cref="Normalize"/> (merged rooms unified), room ids unchanged so the
+	/// view's materials still apply. Draft view / compare marks use it, so the unified floor is visible before Apply.
+	/// </summary>
+	public static LayoutBlueprint FloorPreview(LayoutBlueprint draft, LayoutBlueprint normalized = null)
+	{
+		List<LayoutPosition> tiles = UnifiedTiles(draft, normalized);
+		if (tiles.Count == 0)
+		{
+			return draft;
+		}
+		normalized = normalized ?? Preview(draft);
+		LayoutBlueprint copy = new LayoutBlueprint(draft);
+		foreach (LayoutPosition p in tiles)
+		{
+			Floors.Set(copy, p, Floors.Get(normalized, p));
+		}
+		return copy;
+	}
+
+	/// <summary>Interior tiles whose floor <see cref="Normalize"/> will change (merged rooms); empty with unify off.</summary>
+	public static List<LayoutPosition> UnifiedTiles(LayoutBlueprint draft, LayoutBlueprint normalized = null)
+	{
+		List<LayoutPosition> tiles = new List<LayoutPosition>();
+		if (draft == null || !UnifyFloors)
+		{
+			return tiles;
+		}
+		normalized = normalized ?? Preview(draft);
+		foreach (KeyValuePair<LayoutPosition, Room> t in draft.Tiles)
+		{
+			if (Editing.Interior(t.Value) && normalized.Tiles.TryGetValue(t.Key, out Room n) && Editing.Interior(n) && Floors.Get(normalized, t.Key) != Floors.Get(draft, t.Key))
+			{
+				tiles.Add(t.Key);
+			}
+		}
+		return tiles;
+	}
+
+	/// <summary>
 	/// Keeps wallpaper/floor decorations attached to rooms after they are re-derived:
 	/// rooms that got a new ID inherit decor from the previous room covering most of their tiles,
 	/// and decor of rooms that no longer exist is removed (the decor map only holds ~15 rooms).
+	/// WP09: a room in <paramref name="merges"/> (rooms opened into one, unify on) gets exactly the dominant old room's decor per
+	/// material (none when the dominant room had none); the other old rooms' decor goes with them.
 	/// </summary>
-	public static void SyncDecor(EntityManager em, LayoutBlueprint before, LayoutBlueprint after)
+	public static void SyncDecor(EntityManager em, LayoutBlueprint before, LayoutBlueprint after, IReadOnlyDictionary<int, int> merges = null)
 	{
 		using EntityQuery query = em.CreateEntityQuery(typeof(CChangeDecorEvent));
 		using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
@@ -245,7 +343,9 @@ public static class RoomPartition
 			decor[(events[i].RoomID, events[i].Type)] = events[i].DecorID;
 		}
 		HashSet<int> live = new HashSet<int>(after.Tiles.Values.Select((Room r) => r.ID));
+		HashSet<int> destroyed = new HashSet<int>();
 		int added = 0;
+		int unified = 0;
 		foreach (IGrouping<int, KeyValuePair<LayoutPosition, Room>> room in from t in after.Tiles
 			where Editing.Interior(t.Value)
 			group t by t.Value.ID)
@@ -256,12 +356,41 @@ public static class RoomPartition
 				group t by before[t.Key] into g
 				orderby (g.Key.Type != type) ? 1 : 0, g.Count() descending, g.Key.ID
 				select g.Key.ID).ToList();
+			bool merged = merges != null && merges.ContainsKey(room.Key);
 			foreach (LayoutMaterialType mat in new LayoutMaterialType[2]
 			{
 				LayoutMaterialType.Wallpaper,
 				LayoutMaterialType.Floor
 			})
 			{
+				if (merged)
+				{
+					int want = RoomMerge.MergedDecor(merges[room.Key], DecorOf(decor, mat));
+					int have = decor.TryGetValue((room.Key, mat), out int h) ? h : 0;
+					if (want == have)
+					{
+						continue;
+					}
+					for (int k = 0; k < events.Length; k++)
+					{
+						if (events[k].RoomID == room.Key && events[k].Type == mat && destroyed.Add(k))
+						{
+							em.DestroyEntity(entities[k]);
+						}
+					}
+					if (want != 0)
+					{
+						Entity e = em.CreateEntity();
+						em.AddComponentData(e, new CChangeDecorEvent
+						{
+							RoomID = room.Key,
+							DecorID = want,
+							Type = mat
+						});
+					}
+					unified++;
+					continue;
+				}
 				if (decor.ContainsKey((room.Key, mat)))
 				{
 					continue;
@@ -286,14 +415,32 @@ public static class RoomPartition
 		int dropped = 0;
 		for (int j = 0; j < events.Length; j++)
 		{
-			if (!live.Contains(events[j].RoomID))
+			if (!live.Contains(events[j].RoomID) && destroyed.Add(j))
 			{
 				em.DestroyEntity(entities[j]);
 				dropped++;
 			}
 		}
-		Debug.Log("[FreeBuild] Room decor synced; inherited=" + added + "; removed stale=" + dropped);
+		LastDecorUnified = unified;
+		Debug.Log("[FreeBuild] Room decor synced; inherited=" + added + "; unified=" + unified + "; removed stale=" + dropped);
 	}
+
+	/// <summary>Old room id → decor id of one material (input of <see cref="RoomMerge.MergedDecor"/>).</summary>
+	private static Dictionary<int, int> DecorOf(Dictionary<(int, LayoutMaterialType), int> decor, LayoutMaterialType mat)
+	{
+		Dictionary<int, int> of = new Dictionary<int, int>();
+		foreach (KeyValuePair<(int, LayoutMaterialType), int> d in decor)
+		{
+			if (d.Key.Item2 == mat)
+			{
+				of[d.Key.Item1] = d.Value;
+			}
+		}
+		return of;
+	}
+
+	/// <summary>Self-test: decor materials <see cref="SyncDecor"/> set from a merged room's dominant room in its last run.</summary>
+	public static int LastDecorUnified { get; private set; }
 
 	/// <summary>Gives freshly created kitchens the kitchen floor and re-applies room decor on a rebuilt view.</summary>
 	public static void PrepareMaterials(LayoutBlueprint bp, LayoutBuilder builder)

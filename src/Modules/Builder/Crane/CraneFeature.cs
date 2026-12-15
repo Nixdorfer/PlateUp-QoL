@@ -702,6 +702,20 @@ public static class CraneHost
 {
 	public static readonly KeyboardRegistry Keyboard = new KeyboardRegistry();
 
+	/// <summary>
+	/// Ping route (<see cref="global::PlateUpQoL.Core.Interact.QolPingRouter.RemoteUsesGamepad"/>): a remote player without a recent
+	/// keyboard heartbeat (<see cref="CraneFeature.OpKeyboard"/>, every <see cref="CraneMath.KeyboardHeartbeat"/> s) plays with a gamepad.
+	/// Unknown while the Builder module is off (no heartbeat is handled then).
+	/// </summary>
+	public static bool? RemoteUsesGamepad(int playerId)
+	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder)
+		{
+			return null;
+		}
+		return !Keyboard.IsKeyboard(playerId, UnityEngine.Time.realtimeSinceStartup);
+	}
+
 	public static readonly AutoEntry Auto = new AutoEntry();
 
 	private static readonly List<int> Toggles = new List<int>();

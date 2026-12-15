@@ -167,6 +167,12 @@ public static class QolSettings
 		return Find(key) == null || GetBool(key);
 	}
 
+	/// <summary>The <see cref="SettingDescriptor.Requires"/> condition (see <see cref="SettingRequirement"/>) holds for the effective values.</summary>
+	public static bool RequirementMet(string requires) => SettingRequirement.Met(requires, Get);
+
+	/// <summary>Module on and parent condition met: the row is live (F1 dims it otherwise; <see cref="QolSetting.Applies"/>).</summary>
+	public static bool Applies(SettingDescriptor d) => d != null && ModuleOn(d.Module) && RequirementMet(d.Requires);
+
 	/// <summary>Whether this machine may change the row right now (client + host setting + host forbids = no).</summary>
 	public static bool CanEdit(string key)
 	{
@@ -421,7 +427,9 @@ public static class QolSettings
 	{
 		// 2026-12-14: the shared "walls & appliances collide" toggle overlapped with walk through walls and was removed;
 		// someone who had switched building collision off walks through walls now.
-		["builder.collision.building"] = ("builder.pointer.walkThroughWalls", old => old is bool b && !b ? (object)true : null)
+		["builder.collision.building"] = ("builder.pointer.walkThroughWalls", old => old is bool b && !b ? (object)true : null),
+		// 2026-12-14 (batch 3 WP07): the softcore Bool became the game mode choice; on = softcore, off = default (vanilla).
+		["builder.softcore.enabled"] = ("builder.gameMode", old => old is bool b && b ? "softcore" : null)
 	};
 
 	/// <summary>Replaces the local table with a file's "values" object. Known keys are coerced (bad ones dropped), unknown ones kept.</summary>

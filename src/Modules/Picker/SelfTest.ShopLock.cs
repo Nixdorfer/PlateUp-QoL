@@ -114,7 +114,7 @@ public partial class SelfTest
 	private IEnumerator LockChecks(FreeBuySession session, FreeBuyWindow window, int machine)
 	{
 		List<string> texts = window.RootObject.GetComponentsInChildren<Text>(includeInactive: true).Select((Text t) => t.text ?? "").ToList();
-		string[] closeWords = new string[6] { "×", "Cancel", "取消", "Abbrechen", "Отмена", "Close" };
+		string[] closeWords = new string[6] { "×", "Cancel", "取消", "Abbrechen", "Close", "Schließen" };
 		List<string> found = texts.Where((string t) => closeWords.Contains(t.Trim())).ToList();
 		Check("shop lock: no Cancel / close button in the window", !window.HasCloseControls && found.Count == 0 && session.Cart.IsEmpty, string.Join(", ", found.ToArray()));
 		Check("shop lock: the Ready button is the only bottom button", window.RootObject.transform.Find("Window/Ready") != null && window.RootObject.transform.Find("Window/Cancel") == null);
@@ -168,6 +168,9 @@ public partial class SelfTest
 		Info("shop lock sidebar: " + string.Join(" | ", items.Where((FreeBuyWindow.SideItem i) => i.Button.gameObject.activeSelf).Select((FreeBuyWindow.SideItem i) => i.Key + "=" + i.Count).ToArray()));
 		List<string> f6 = new List<string> { PickerCategories.All, PickerCategories.Favourites };
 		f6.AddRange(PickerCategories.Build(includeAllAndFavourites: false).Select((SidebarCategory c) => c.Key));
+		// Batch 3 E1: the renovation shop's wallpaper / floor categories follow (hidden while empty).
+		f6.Add(FreeBuyShop.WallpaperCategory);
+		f6.Add(FreeBuyShop.FloorCategory);
 		Check("shop lock sidebar: the F6 categories (All, Favourites, Ingredients, ...) in F6 order", items.Select((FreeBuyWindow.SideItem i) => i.Key).SequenceEqual(f6), string.Join(",", items.Select((FreeBuyWindow.SideItem i) => i.Key).ToArray()));
 		Check("shop lock sidebar: All is selected and shows every blueprint", window.SelectedCategory == PickerCategories.All && VisibleShopCells(window).Count == window.Cells.Count && items[0].Count == window.Cells.Count);
 		Check("shop lock sidebar: empty categories are hidden, the counts add up", items.All((FreeBuyWindow.SideItem i) => i.Key == PickerCategories.All || i.Button.gameObject.activeSelf == i.Count > 0) && items.Where((FreeBuyWindow.SideItem i) => i.Key != PickerCategories.All && i.Key != PickerCategories.Favourites).Sum((FreeBuyWindow.SideItem i) => i.Count) == window.Cells.Count);

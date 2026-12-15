@@ -6,6 +6,7 @@ using PlateUpQoL.Builder.CameraControl;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder;
 
@@ -98,7 +99,7 @@ public static class EditHud
 
 	private static Text TooltipText;
 
-	private static int BuiltLanguage = -1;
+	private static QolLang? BuiltLanguage;
 
 	private static float ClearArmedUntil = -1f;
 
@@ -800,6 +801,18 @@ public static class EditHud
 		List<string> parts = new List<string>();
 		parts.Add(busy ? UiText.Get("top.busy") : ((changes == 0) ? UiText.Get("top.noChanges") : ((changes == 1) ? UiText.Get("top.oneChange") : UiText.Format("top.changes", changes))));
 		parts.Add(UiText.Format("top.rooms", EditMode.RoomCount));
+		// WP09: the vanilla decor map holds 15 rooms; a lot over 32 is experimental (room-layout texture).
+		bool roomsOver = MapRules.TooManyRooms(EditMode.RoomCount);
+		bool bigLot = !lot.IsEmpty && MapRules.BeyondTexture(lot.Width, lot.Height);
+		if (roomsOver)
+		{
+			parts.Add(UiText.Format("top.roomsOver", MapRules.DecorRoomLimit));
+		}
+		if (bigLot)
+		{
+			parts.Add(UiText.Get("top.experimentalLot"));
+		}
+		LastWarnings = (roomsOver ? 1 : 0) + (bigLot ? 2 : 0);
 		if (costs)
 		{
 			parts.Add(UiText.Format("top.cost", quote));
@@ -832,6 +845,12 @@ public static class EditHud
 		ApplyButton.interactable = EditMode.CanApply;
 		ApplyText.text = (costs && quote > 0) ? UiText.Format("act.applyCost", quote) : UiText.Get("act.apply");
 	}
+
+	/// <summary>Self-test (WP09): warnings in the top bar at the last refresh: 1 = over 15 rooms, 2 = lot over 32.</summary>
+	public static int LastWarnings { get; private set; }
+
+	/// <summary>Self-test: the top bar summary text.</summary>
+	public static string SummaryText => TopSummary != null ? TopSummary.text : "";
 
 	/// <summary>Self-test access to buttons by name.</summary>
 	public static Button FindButton(string name)

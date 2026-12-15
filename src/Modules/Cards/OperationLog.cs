@@ -52,7 +52,7 @@ internal static class OperationLog
 			string text = ResultTextPager.FirstLine(ResultText);
 			if (ResultTextPager.NeedsDetails(ResultText))
 			{
-				text += CMText.Choose(" · Settings: last operation details", " · 设置中查看上次操作详情");
+				text += CMText.Choose(" · Settings: last operation details", " · 设置中查看上次操作详情", " · Einstellungen: Details der letzten Aktion");
 			}
 			return text;
 		}

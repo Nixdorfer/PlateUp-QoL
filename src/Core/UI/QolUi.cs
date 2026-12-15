@@ -33,16 +33,24 @@ public static class QolUi
 
 	private static Font _font;
 
-	/// <summary>OS font covering Latin and CJK (same list as Picker), Arial as the last resort.</summary>
+	private static bool _fontHant;
+
+	/// <summary>OS font covering Latin and CJK (QolLocale.OsFontNames: Traditional glyph shapes first in zh-Hant), Arial as the last resort.</summary>
 	public static Font Font
 	{
 		get
 		{
+			bool hant = L10n.QolLocale.IsHant;
+			if (_font != null && hant != _fontHant)
+			{
+				_font = null;
+			}
 			if (_font == null)
 			{
+				_fontHant = hant;
 				try
 				{
-					_font = Font.CreateDynamicFontFromOSFont(new string[8] { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Segoe UI", "Arial" }, 16);
+					_font = Font.CreateDynamicFontFromOSFont(L10n.QolLocale.OsFontNames(), 16);
 				}
 				catch (Exception ex)
 				{

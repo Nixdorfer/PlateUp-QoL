@@ -318,6 +318,12 @@ public sealed class EdgeTool : EditTool
 			reasonKey = "why.same";
 			return CheckResult.NoChange;
 		}
+		string refused = EditContext.RefuseEdge(t.A, t.B, Type);
+		if (refused != null)
+		{
+			reasonKey = refused;
+			return CheckResult.Invalid;
+		}
 		return CheckResult.Valid;
 	}
 
@@ -546,9 +552,8 @@ public static class EditTools
 	public static readonly List<EditTool> All = new List<EditTool>
 	{
 		new EdgeTool { Id = "wall", NameKey = "tool.wall", HintKey = "hint.wall", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = WallColour, Type = Editing.Solid },
-		new EdgeTool { Id = "door", NameKey = "tool.door", HintKey = "hint.door", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = DoorColour, Type = FeatureType.Door },
 		new EdgeTool { Id = "hatch", NameKey = "tool.hatch", HintKey = "hint.hatch", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = HatchColour, Type = FeatureType.Hatch },
-		new EdgeTool { Id = "passage", NameKey = "tool.passage", HintKey = "hint.passage", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = PassageColour, Type = Editing.Passage },
+		new EdgeTool { Id = "door", NameKey = "tool.door", HintKey = "hint.door", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = DoorColour, Type = FeatureType.Door },
 		new FloorTool { Id = "floor.dining", NameKey = "tool.dining", HintKey = "hint.dining", GroupKey = "group.floors", Target = TargetKind.Tile, Swatch = DiningColour, Type = RoomType.Dining },
 		new FloorTool { Id = "floor.kitchen", NameKey = "tool.kitchen", HintKey = "hint.kitchen", GroupKey = "group.floors", Target = TargetKind.Tile, Swatch = KitchenColour, Type = RoomType.Kitchen },
 		new ShapeTool { Id = "shape.indoor", NameKey = "tool.indoor", HintKey = "hint.indoor", GroupKey = "group.shape", Target = TargetKind.Tile, Swatch = IndoorColour, MakeIndoor = true },
@@ -556,9 +561,26 @@ public static class EditTools
 		new EntranceTool { Id = "shape.entrance", NameKey = "tool.entrance", HintKey = "hint.entrance", GroupKey = "group.shape", Target = TargetKind.Edge, Swatch = EntranceColour }
 	};
 
-	public static EditTool Find(string id) => All.FirstOrDefault(t => t.Id == id);
+	/// <summary>
+	/// Tools that exist but have no button / hotkey (WP09, user U8: the wall group shows only wall / half wall / door). "passage"
+	/// (remove) is what the right-button drag of a wall tool draws (<see cref="RemoveTool"/>); tests and ops still find it by id.
+	/// </summary>
+	public static readonly List<EditTool> Hidden = new List<EditTool>
+	{
+		new EdgeTool { Id = "passage", NameKey = "tool.passage", HintKey = "hint.passage", GroupKey = "group.walls", Target = TargetKind.Edge, Swatch = PassageColour, Type = Editing.Passage },
+	};
 
-	/// <summary>Adds a tool (PART 2 extension point). Ignored if the id already exists.</summary>
+	/// <summary>A listed or hidden tool by id.</summary>
+	public static EditTool Find(string id) => All.FirstOrDefault(t => t.Id == id) ?? Hidden.FirstOrDefault(t => t.Id == id);
+
+	/// <summary>The remove tool of the right-button drag (hidden "passage").</summary>
+	public static EditTool RemoveTool => Find("passage");
+
+	/// <summary>Wall tools (wall / half wall / door): their right-button drag removes (<see cref="DragStep.RightStart"/>); other tools keep
+	/// the right click = revert the draft change under the pointer.</summary>
+	public static bool RightDragRemoves(EditTool tool) => tool is EdgeTool && tool.Target == TargetKind.Edge && RemoveTool != null;
+
+	/// <summary>Adds a tool (PART 2 extension point). Ignored if the id already exists (listed or hidden).</summary>
 	public static void Register(EditTool tool)
 	{
 		if (tool != null && Find(tool.Id) == null)

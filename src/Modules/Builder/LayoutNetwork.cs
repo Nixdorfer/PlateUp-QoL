@@ -24,11 +24,11 @@ public static class LayoutNetwork
 	{
 		if (!NetworkRole.IsHost)
 		{
-			throw new InvalidOperationException("Изменять ресторан может только хост.");
+			throw new InvalidOperationException("srv.hostOnly");
 		}
 		if (router == null)
 		{
-			throw new InvalidOperationException("Сетевой канал ресторана ещё не готов.");
+			throw new InvalidOperationException("srv.channelNotReady");
 		}
 		EntityQuery entityQuery = em.CreateEntityQuery(typeof(CLayoutView), typeof(CLinkedView));
 		int num = 0;
@@ -54,7 +54,7 @@ public static class LayoutNetwork
 		}
 		if (num == 0)
 		{
-			throw new InvalidOperationException("Не найден сетевой вид ресторана. Открой панель заново.");
+			throw new InvalidOperationException("srv.noNetView");
 		}
 		Debug.Log("[FreeBuild] Layout broadcast queued; views=" + num);
 	}

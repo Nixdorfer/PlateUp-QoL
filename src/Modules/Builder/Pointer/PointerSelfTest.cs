@@ -14,6 +14,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Pointer;
 
@@ -80,7 +81,7 @@ public sealed class PointerSelfTest
 		Restore();
 	}
 
-	private static List<Entity> ReleaseInputCaptures()
+	internal static List<Entity> ReleaseInputCaptures()
 	{
 		List<Entity> released = new List<Entity>();
 		World world = PointerNet.GameWorld;
@@ -101,7 +102,7 @@ public sealed class PointerSelfTest
 		return released;
 	}
 
-	private static void RestoreInputCaptures(List<Entity> released)
+	internal static void RestoreInputCaptures(List<Entity> released)
 	{
 		World world = PointerNet.GameWorld;
 		if (world == null)
@@ -222,6 +223,7 @@ public sealed class PointerSelfTest
 		PointerOptions.TestArm = null;
 		PointerOptions.TestObstacles = null;
 		PointerOptions.TestWalkThrough = null;
+		PointerOptions.TestPingAtPointer = null;
 		PointerOptions.TestCentred = null;
 		PointerOptions.TestZoom = null;
 		LocalPointer.Instance?.MaintainWalkThrough(force: true);
@@ -288,7 +290,7 @@ public sealed class PointerSelfTest
 		};
 		Check("wire_roundtrip", PointerWire.TryParse(PointerWire.Format(s), out var r) && r.SameTargetAs(s) && r.Arm == 4 && r.WalkThrough && !r.Obstacles, PointerWire.Format(s));
 		bool l10n = true;
-		foreach (PointerL10n.Lang lang in Enum.GetValues(typeof(PointerL10n.Lang)))
+		foreach (QolLang lang in PointerL10n.All)
 		{
 			foreach (string key in new string[7] { "title", "facing", "facingToast", "arm", "obstacles", "walk", "zoom" })
 			{

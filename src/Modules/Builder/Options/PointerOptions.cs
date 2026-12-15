@@ -8,6 +8,7 @@ using PlateUpQoL.Builder.CameraControl;
 using PlateUpQoL.Builder.Collision;
 using PlateUpQoL.Builder.Pointer;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder.Options;
 
@@ -61,11 +62,13 @@ public static class PointerOptions
 
 	public static bool? TestWalkThrough;
 
+	public static bool? TestPingAtPointer;
+
 	private static bool Registered;
 
 	private static bool Available;
 
-	private static PointerL10n.Lang BuiltFor;
+	private static QolLang BuiltFor;
 
 	/// <summary>Facing value chosen with C this session (used only when PreferenceSystem is missing).</summary>
 	private static bool? SessionFacing;
@@ -201,6 +204,9 @@ public static class PointerOptions
 
 	public static bool WalkThroughWalls => TestWalkThrough ?? GetBool(KeyWalkThrough, DefaultWalkThrough);
 
+	/// <summary>L pings at the pointer (F1 builder.pointer.pingAtPointer, per player; on while the pointer master and the Builder module are on).</summary>
+	public static bool PingAtPointer => TestPingAtPointer ?? (global::PlateUpQoL.Core.Settings.Registry.BuilderSettings.PingAtPointer?.On ?? true);
+
 	public static bool PreferenceSystemAvailable => Available;
 
 	/// <summary>Reads a boolean option by key (default when PreferenceSystem is missing).</summary>
@@ -263,7 +269,7 @@ public static class PointerOptions
 	public static Action<CollisionKind, bool> CollisionOptionChanged;
 
 	/// <summary>Original collision mods found at registration (info line in the given language, null = none).</summary>
-	public static Func<PointerL10n.Lang, string> CollisionOriginalsInfo;
+	public static Func<QolLang, string> CollisionOriginalsInfo;
 
 	private static bool SuppressCollisionCallback;
 
@@ -437,7 +443,7 @@ public static class PointerOptions
 	}
 
 	/// <summary>Self-test: re-labels the menu in <paramref name="lang"/> (the next periodic refresh puts the game language back).</summary>
-	public static void TestRelabel(PointerL10n.Lang lang)
+	public static void TestRelabel(QolLang lang)
 	{
 		if (!Available)
 		{
@@ -454,7 +460,7 @@ public static class PointerOptions
 		{
 			return;
 		}
-		PointerL10n.Lang lang = PointerL10n.Current;
+		QolLang lang = PointerL10n.Current;
 		if (lang == BuiltFor)
 		{
 			return;
@@ -520,7 +526,6 @@ public static class PointerOptions
 			[KeyCentred] = "builder.camera.playerCentredFeature",
 			[KeyZoom] = "builder.camera.wheelZoom",
 			[OptionLayout.KeyItemSwap] = "builder.itemSwap.enabled",
-			[Softcore.SoftcoreRules.Key] = "builder.softcore.enabled",
 			[DayEnd.DayEndRules.Key] = "builder.dayEnd.manual",
 			[OptionLayout.KeyCentrePlay] = "builder.camera.centre.play",
 			[OptionLayout.KeyCentreEditor] = "builder.camera.centre.editor",
@@ -540,7 +545,6 @@ public static class PointerOptions
 			[KeyCentred] = false,
 			[KeyZoom] = false,
 			[OptionLayout.KeyItemSwap] = false,
-			[Softcore.SoftcoreRules.Key] = false,
 			[DayEnd.DayEndRules.Key] = false,
 			["collisionPlayers"] = true,
 			["collisionCustomers"] = true,
@@ -553,7 +557,7 @@ public static class PointerOptions
 
 		private static bool _hooked;
 
-		public static void Build(PointerL10n.Lang lang)
+		public static void Build(QolLang lang)
 		{
 			if (_hooked)
 			{
@@ -581,7 +585,7 @@ public static class PointerOptions
 				return true;
 			}
 			SettingDescriptor d = QolSettings.Find(Map[oldKey]);
-			return d?.Requires != null && !QolSettings.GetBool(d.Requires);
+			return d?.Requires != null && !QolSettings.RequirementMet(d.Requires);
 		}
 
 		public static bool GetBool(string key, bool fallback)
@@ -667,7 +671,7 @@ public static class PointerOptions
 
 		public static bool RegisteredDefault(string key) => DefaultOf(key) is bool b && b;
 
-		public static void Relabel(PointerL10n.Lang lang)
+		public static void Relabel(QolLang lang)
 		{
 		}
 

@@ -103,14 +103,17 @@ public abstract class QolWindow
 		}
 	}
 
-	/// <summary>Destroys and rebuilds (language change, ui scale change).</summary>
+	/// <summary>Destroys and rebuilds (language change, ui scale change). An open window keeps its stack sorting order (else the new
+	/// canvas sat at order 0 under the game's menus and no click reached it).</summary>
 	public void Rebuild()
 	{
 		bool open = IsOpen;
+		int order = Canvas != null ? Canvas.sortingOrder : 0;
 		Destroy();
 		if (open)
 		{
 			EnsureBuilt();
+			Canvas.sortingOrder = order;
 			Root.SetActive(true);
 			OnShown();
 		}

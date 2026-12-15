@@ -20,7 +20,7 @@ internal static class TurboModeResolver
 		{
 			if (_failed)
 			{
-				return CMText.Choose("Turbo compatibility could not be verified. The game's original card pack is being preserved.", "无法确认 Turbo 模式兼容性，已保留游戏原生卡包。");
+				return CMText.Choose("Turbo compatibility could not be verified. The game's original card pack is being preserved.", "无法确认 Turbo 模式兼容性，已保留游戏原生卡包。", "Turbo-Kompatibilität konnte nicht geprüft werden. Das originale Kartenpaket des Spiels bleibt erhalten.");
 			}
 			return "";
 		}

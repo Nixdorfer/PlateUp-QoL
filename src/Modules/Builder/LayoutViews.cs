@@ -51,12 +51,29 @@ public static class LayoutViews
 			{
 				if (layoutView != null)
 				{
-					throw new InvalidOperationException("Найдено несколько ресторанов с одинаковой схемой. Открой панель заново.");
+					throw new InvalidOperationException("srv.multipleRestaurants");
 				}
 				layoutView = view;
 			}
 		}
 		return layoutView;
+	}
+
+	/// <summary>
+	/// Active, initialised layout views showing exactly <paramref name="original"/>'s tiles. While a new restaurant is built
+	/// two such views can exist for a few frames (batch test: the start padding job hit srv.multipleRestaurants and was lost).
+	/// </summary>
+	public static int CountMatching(LayoutBlueprint original)
+	{
+		int n = 0;
+		foreach (LayoutView view in UnityEngine.Object.FindObjectsOfType<LayoutView>())
+		{
+			if (!(view == null) && view.gameObject.activeInHierarchy && view.IsInitialised && view.Builder != null && SameTiles(original, view.Builder.Blueprint))
+			{
+				n++;
+			}
+		}
+		return n;
 	}
 
 	/// <summary>

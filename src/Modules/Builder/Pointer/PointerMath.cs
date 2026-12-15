@@ -275,6 +275,26 @@ public static class PointerMath
 		return InteractionChoice.Vanilla;
 	}
 
+	/// <summary>
+	/// L key (ping) at the pointer (WP10, design §2.D2). The press frame (Notify) takes the object under the pointer at any distance,
+	/// through walls, and the pointed floor point as the location; the release frame (when the vanilla MakePing puts the marker at
+	/// the attempt location) only moves the location, and only for a Look attempt (a Grab / Act pressed or held in the release
+	/// frame keeps the drop / act location the pointer logic chose). Needs an active pointer (keyboard + mouse, pointer on) and the
+	/// per-player option; otherwise vanilla (marker in front of the chef, target = what the chef faces).
+	/// </summary>
+	public static PingOverride ChoosePing(bool pointerActive, bool pingAtPointer, bool notifyPress, bool pingReleased, bool lookAttempt)
+	{
+		if (!pointerActive || !pingAtPointer)
+		{
+			return PingOverride.None;
+		}
+		if (notifyPress)
+		{
+			return PingOverride.TargetAndLocation;
+		}
+		return pingReleased && lookAttempt ? PingOverride.LocationOnly : PingOverride.None;
+	}
+
 	/// <summary>Stable key of an interaction choice (what, where, holding what).</summary>
 	public static long ChoiceKey(int kind, int a, int b, int held)
 	{
@@ -347,7 +367,19 @@ public enum InteractionChoice
 {
 	Vanilla,
 	PointerTarget,
-	PointerLocation
+	PointerLocation,
+	/// <summary>L key at the pointer: Notify target = object under the pointer (any distance), location = pointed floor point.</summary>
+	PointerPing
+}
+
+/// <summary>Result of <see cref="PointerMath.ChoosePing"/>.</summary>
+public enum PingOverride
+{
+	None,
+	/// <summary>Press frame (Notify): target and location from the pointer.</summary>
+	TargetAndLocation,
+	/// <summary>Release frame: only the location (where MakePing puts the marker).</summary>
+	LocationOnly
 }
 
 /// <summary>
@@ -492,16 +524,20 @@ public struct PointerState
 
 	public bool WalkThrough;
 
+	/// <summary>L key pings at the pointer (per player option builder.pointer.pingAtPointer, WP10).</summary>
+	public bool PingAtPointer;
+
 	public bool SameTargetAs(PointerState o)
 	{
-		return PlayerId == o.PlayerId && Active == o.Active && Arm == o.Arm && Obstacles == o.Obstacles && WalkThrough == o.WalkThrough && PointerMath.RoundTile(GroundX) == PointerMath.RoundTile(o.GroundX) && PointerMath.RoundTile(GroundZ) == PointerMath.RoundTile(o.GroundZ) && PointerMath.RoundTile(TopX) == PointerMath.RoundTile(o.TopX) && PointerMath.RoundTile(TopZ) == PointerMath.RoundTile(o.TopZ);
+		return PlayerId == o.PlayerId && Active == o.Active && Arm == o.Arm && Obstacles == o.Obstacles && WalkThrough == o.WalkThrough && PingAtPointer == o.PingAtPointer && PointerMath.RoundTile(GroundX) == PointerMath.RoundTile(o.GroundX) && PointerMath.RoundTile(GroundZ) == PointerMath.RoundTile(o.GroundZ) && PointerMath.RoundTile(TopX) == PointerMath.RoundTile(o.TopX) && PointerMath.RoundTile(TopZ) == PointerMath.RoundTile(o.TopZ);
 	}
 }
 
 /// <summary>
 /// Compact text format for the client -> host pointer message (sent inside a vanilla
 /// NameplateView.ResponseData string, see PointerTransport). Example:
-/// "FBP1|3|1|5|1|0|2.5|-1.25|2.4|-1.1" = player 3, active, arm 5, obstacles on, walk-through off, ground, top.
+/// "FBP1|3|1|5|1|0|2.5|-1.25|2.4|-1.1|1" = player 3, active, arm 5, obstacles on, walk-through off, ground, top, ping at pointer on.
+/// The trailing ping flag (WP10) is optional when reading: a 10-field message means ping at pointer off (vanilla ping).
 /// </summary>
 public static class PointerWire
 {
@@ -524,7 +560,9 @@ public static class PointerWire
 			.Append('|')
 			.Append(F(s.TopX))
 			.Append('|')
-			.Append(F(s.TopZ));
+			.Append(F(s.TopZ))
+			.Append('|')
+			.Append(s.PingAtPointer ? '1' : '0');
 		return sb.ToString();
 	}
 
@@ -536,7 +574,7 @@ public static class PointerWire
 			return false;
 		}
 		string[] p = text.Split('|');
-		if (p.Length != 10)
+		if (p.Length != 10 && p.Length != 11)
 		{
 			return false;
 		}
@@ -558,7 +596,8 @@ public static class PointerWire
 			GroundX = gx,
 			GroundZ = gz,
 			TopX = tx,
-			TopZ = tz
+			TopZ = tz,
+			PingAtPointer = p.Length == 11 && p[10] == "1"
 		};
 		return true;
 	}

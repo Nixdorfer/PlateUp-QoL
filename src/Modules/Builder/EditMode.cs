@@ -5,6 +5,7 @@ using HarmonyLib;
 using Kitchen;
 using Kitchen.Layouts;
 using UnityEngine;
+using PlateUpQoL.Core.L10n;
 
 namespace PlateUpQoL.Builder;
 
@@ -27,7 +28,7 @@ public static class EditMode
 
 	private static LayoutBuilder LayersBuilder;
 
-	private static int LayersLanguage = -1;
+	private static QolLang? LayersLanguage;
 
 	private static LayoutBlueprint SeenBlueprint;
 
@@ -56,6 +57,12 @@ public static class EditMode
 
 	/// <summary>True when the editor (or its HUD) owns the mouse, including the scroll wheel.</summary>
 	public static bool CapturesMouse => IsActive || EditHud.PointerOverUi(EditInput.MousePosition);
+
+	/// <summary>The open non-layout document (WP14: the sushi belt), or null while the layout is edited / the editor is closed.</summary>
+	public static IEditDocument Document { get; private set; }
+
+	/// <summary>The document the next <see cref="Enter"/> opens (set by <see cref="RequestEnter(IEditDocument)"/>).</summary>
+	private static IEditDocument _pendingDocument;
 
 	public static EditSession Session { get; private set; }
 
@@ -109,7 +116,7 @@ public static class EditMode
 				{
 					Editing.Validate(Session.Draft);
 					string shape = Shape.ValidateChange(Session.Baseline, Session.Draft);
-					Problem = (shape != null) ? UiText.Get(shape) : null;
+					Problem = (shape != null) ? Shape.Explain(shape) : null;
 				}
 				catch (Exception ex)
 				{
@@ -186,6 +193,24 @@ public static class EditMode
 			}
 			SyncBaseline(force: false);
 			ScanOccupancy(force: false);
+			if (Document != null)
+			{
+				// WP14 document mode: the document owns keys, mouse and its panel; the map layers still follow the layout.
+				try
+				{
+					Document.Tick();
+				}
+				catch (Exception ex)
+				{
+					Debug.LogError("[FreeBuild] Edit document " + Document?.Id + " error: " + ex);
+				}
+				if (!IsActive)
+				{
+					return;
+				}
+				UpdateLayers();
+				return;
+			}
 			HandleKeys();
 			if (!IsActive)
 			{
@@ -253,10 +278,20 @@ public static class EditMode
 	/// <summary>Tries to enter edit mode. Shows a message when building is not possible.</summary>
 	public static void RequestEnter()
 	{
+		RequestEnter(null);
+	}
+
+	/// <summary>
+	/// Tries to enter edit mode on <paramref name="document"/> (null = the restaurant layout, as F8). Same rules and messages as F8
+	/// (night only, host state needed); the document's <see cref="IEditDocument.Enter"/> runs once the editor is open.
+	/// </summary>
+	public static void RequestEnter(IEditDocument document)
+	{
 		if (IsActive)
 		{
 			return;
 		}
+		_pendingDocument = document;
 		if (!NetChannel.Connected)
 		{
 			bool client = Session_IsClient();
@@ -318,6 +353,8 @@ public static class EditMode
 			Session.Rebase(bp);
 		}
 		SeenBlueprint = bp;
+		Document = _pendingDocument;
+		_pendingDocument = null;
 		IsActive = true;
 		EditContext.Occupied = IsOccupiedForTools;
 		Buttons.Reset();
@@ -329,11 +366,25 @@ public static class EditMode
 		LayersVersion = -1;
 		FurnitureLayer.Set(Furniture);
 		EditHud.Ensure();
-		EditHud.SetEditVisible(visible: true);
+		// A document (WP14) draws its own panel: the layout tools / actions stay hidden.
+		EditHud.SetEditVisible(visible: Document == null);
 		FreeBuildService.RequestState();
 		UpdateLayers();
 		EditHud.Refresh(force: true);
-		Debug.Log("[FreeBuild] Edit mode entered; role=" + (NetChannel.IsAuthority ? "host" : "client"));
+		if (Document != null)
+		{
+			try
+			{
+				Document.Enter();
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("[FreeBuild] Edit document " + Document.Id + " enter failed: " + ex);
+				Exit("msg.ended");
+				return;
+			}
+		}
+		Debug.Log("[FreeBuild] Edit mode entered; role=" + (NetChannel.IsAuthority ? "host" : "client") + (Document != null ? "; document=" + Document.Id : ""));
 	}
 
 	/// <summary>Leaves edit mode and restores every renderer/overlay. The draft is kept for next time.</summary>
@@ -344,6 +395,20 @@ public static class EditMode
 			return;
 		}
 		IsActive = false;
+		IEditDocument document = Document;
+		Document = null;
+		_pendingDocument = null;
+		if (document != null)
+		{
+			try
+			{
+				document.Exit();
+			}
+			catch (Exception ex)
+			{
+				Debug.LogError("[FreeBuild] Edit document " + document.Id + " exit failed: " + ex);
+			}
+		}
 		Stroking = false;
 		Gesture = null;
 		GestureArea = null;
@@ -471,9 +536,10 @@ public static class EditMode
 	/// </summary>
 	private static void CancelGesture()
 	{
+		bool removing = Gesture != null && Gesture.Removing;
 		CancelStroke();
 		RightCancels++;
-		EditHud.Toast(UiText.Get("msg.drawCancelled"));
+		EditHud.Toast(UiText.Get(removing ? "msg.removeCancelled" : "msg.drawCancelled"));
 	}
 
 	/// <summary>Self-test: the mouse-down part of a stroke (starts the stroke and applies once).</summary>
@@ -495,6 +561,12 @@ public static class EditMode
 
 		public EditTarget Start;
 
+		/// <summary>Tool the gesture previews: the selected tool, or the hidden remove tool for a right-button drag (WP09).</summary>
+		public EditTool Tool;
+
+		/// <summary>Opened by the right button of a wall tool (removes walls / doors / half walls).</summary>
+		public bool Removing;
+
 		public Vector2 Press;
 
 		public Vector2 Current;
@@ -509,7 +581,8 @@ public static class EditMode
 
 	public static bool Dragging => Stroking;
 
-	private static bool GroundPoint(Vector2 screen, out Vector2 point)
+	/// <summary>Layout-space floor point (x, z) under a screen point (documents read the mouse with it too).</summary>
+	public static bool GroundPoint(Vector2 screen, out Vector2 point)
 	{
 		point = default;
 		Camera cam = Camera.main;
@@ -543,7 +616,9 @@ public static class EditMode
 		}
 		// Right press while the left button draws cancels the gesture; both buttons are then ignored
 		// until released (no placement on the left release, no revert from that right click).
-		DragStep step = Buttons.Step(open, EditInput.MouseDown(0), EditInput.MouseHeld(0), EditInput.MouseDown(1), EditInput.MouseHeld(1), !overUi && !AwaitingReply, !overUi && !AwaitingReply && !Stroking);
+		// WP09: with a wall tool the right button draws a remove line (hidden "passage" tool), symmetric to the left gesture.
+		bool rightDraws = EditTools.RightDragRemoves(Tool);
+		DragStep step = Buttons.Step(open, EditInput.MouseDown(0), EditInput.MouseHeld(0), EditInput.MouseDown(1), EditInput.MouseHeld(1), !overUi && !AwaitingReply, !overUi && !AwaitingReply && !Stroking, rightDraws);
 		if ((step & DragStep.Cancel) != 0)
 		{
 			CancelGesture();
@@ -552,7 +627,15 @@ public static class EditMode
 		{
 			StartGesture(Hover, GroundPoint(mouse, out Vector2 press) ? press : Hover.Centre);
 		}
+		if ((step & DragStep.RightStart) != 0)
+		{
+			StartRemoveGesture(Hover, GroundPoint(mouse, out Vector2 rightPress) ? rightPress : Hover.Centre);
+		}
 		if ((step & DragStep.Finish) != 0)
+		{
+			FinishGesture();
+		}
+		if ((step & DragStep.RightFinish) != 0)
 		{
 			FinishGesture();
 		}
@@ -578,7 +661,34 @@ public static class EditMode
 	/// <summary>Mouse down: opens the stroke and shows the first preview (the pressed edge / tile).</summary>
 	public static void StartGesture(EditTarget pressed, Vector2 pressPoint)
 	{
-		if (!IsActive || Session == null)
+		OpenGesture(Tool, removing: false, pressed, pressPoint);
+	}
+
+	/// <summary>
+	/// Right press with a wall tool (WP09, design §I1): opens a line gesture of the hidden remove tool ("passage"): walls, doors and
+	/// half walls along the dragged line are removed on release, one undo step. A left press while it draws cancels it.
+	/// </summary>
+	public static bool StartRemoveGesture(EditTarget pressed, Vector2 pressPoint)
+	{
+		EditTool remove = EditTools.RemoveTool;
+		if (remove == null || !EditTools.RightDragRemoves(Tool))
+		{
+			return false;
+		}
+		OpenGesture(remove, removing: true, pressed, pressPoint);
+		RemoveGestures++;
+		return Gesture != null;
+	}
+
+	/// <summary>Remove gestures opened with the right button (self-test).</summary>
+	public static int RemoveGestures { get; private set; }
+
+	/// <summary>The open gesture removes (right-button drag of a wall tool).</summary>
+	public static bool RemovingGesture => Gesture != null && Gesture.Removing;
+
+	private static void OpenGesture(EditTool tool, bool removing, EditTarget pressed, Vector2 pressPoint)
+	{
+		if (!IsActive || Session == null || tool == null)
 		{
 			return;
 		}
@@ -586,7 +696,9 @@ public static class EditMode
 		Session.BeginStroke();
 		Gesture = new DragGesture
 		{
-			Kind = Tool.Gesture,
+			Kind = tool.Gesture,
+			Tool = tool,
+			Removing = removing,
 			Start = pressed,
 			Press = pressPoint,
 			Current = pressPoint
@@ -617,7 +729,7 @@ public static class EditMode
 			return;
 		}
 		Gesture.Last = targets;
-		if (Session.PreviewStroke(Tool, targets) && DraftView == DraftMode.Original)
+		if (Session.PreviewStroke(Gesture.Tool ?? Tool, targets) && DraftView == DraftMode.Original)
 		{
 			SetDraftView(DraftMode.Compare);
 		}
@@ -944,7 +1056,7 @@ public static class EditMode
 		string why = Session.Resize(width, height);
 		if (why != null)
 		{
-			EditHud.Toast(UiText.Get(why), error: true);
+			EditHud.Toast(Shape.Explain(why), error: true);
 			return why;
 		}
 		if (DraftView == DraftMode.Original)

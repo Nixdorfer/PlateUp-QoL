@@ -26,6 +26,10 @@ public static class BuilderSettings
 	/// Took over from the removed shared "builder.collision.building" (a stored false there migrates to true here, QolSettings.Migrations).</summary>
 	public static BoolSetting WalkThroughWalls;
 
+	/// <summary>NEW (WP10, design §2.D2): L pings at the mouse pointer, any distance / through walls (far appliance info card, module
+	/// windows via the ping router). Per player: travels inside each pointer message (PointerState.PingAtPointer). Off = vanilla ping.</summary>
+	public static BoolSetting PingAtPointer;
+
 	// ---- builder/itemSwap (ItemSwap/ItemSwapSettings.LocalEnabled)
 	/// <summary>Left-click item swap; per player (ItemSwapSettings reports it to the host, op swap.pref).</summary>
 	public static BoolSetting ItemSwap;
@@ -69,9 +73,12 @@ public static class BuilderSettings
 	public const string RemovedCollideBuildingKey = "builder.collision.building";
 
 
-	// ---- builder/softcore
-	/// <summary>SoftcoreRules.Key; host value (SoftcoreMode pushes it on topic fb.softcore — keep or move to cfg.snapshot).</summary>
-	public static BoolSetting Softcore;
+	// ---- builder/gameMode (WP07; replaced builder.softcore.enabled, migrated once by QolSettings.Migrations)
+	/// <summary>GameModeRules.SettingKey: vanilla / softcore / longrun. Host value (Core cfg.snapshot); read every frame (GameModeRuntime.Mode).</summary>
+	public static ChoiceSetting GameMode;
+
+	/// <summary>GameModeRules.PenaltyKey: long run charges ceil(meal price × k) per group that leaves unserved (0 = none). Live only in long run.</summary>
+	public static FloatSetting LongRunPenalty;
 
 	// ---- builder/dayEnd
 	/// <summary>DayEndRules.Key "manualDayEnd": closed-for-today banner, hold K to prep. Host value applies (DayEndMode.LocalOption).</summary>
@@ -117,6 +124,7 @@ public static class BuilderSettings
 		ArmLength = Def.Int("builder.pointer.armLength", 1, 1, 10, "builder/pointer", PerPlayer, "builder.pointer.enabled", "PS:pointerArmLength", unit: "unit.tiles");
 		WallsBlockReach = Def.Bool("builder.pointer.wallsBlockReach", true, "builder/pointer", PerPlayer, "builder.pointer.enabled", "PS:pointerObstacles");
 		WalkThroughWalls = Def.Bool("builder.pointer.walkThroughWalls", false, "builder/pointer", Local, legacy: "PS:pointerWalkThroughWalls");
+		PingAtPointer = Def.Bool("builder.pointer.pingAtPointer", true, "builder/pointer", PerPlayer, "builder.pointer.enabled");
 
 		ItemSwap = Def.Bool("builder.itemSwap.enabled", true, "builder/itemSwap", PerPlayer, legacy: "PS:itemSwap");
 
@@ -134,7 +142,8 @@ public static class BuilderSettings
 		CollideCustomers = Def.Bool("builder.collision.customers", false, "builder/collision", Shared, legacy: "PS:collisionCustomers+PP:FreeBuild.CollisionOwn");
 		CollideDoors = Def.Bool("builder.collision.doors", false, "builder/collision", Shared, legacy: "PS:collisionDoors+PP:FreeBuild.CollisionOwn");
 
-		Softcore = Def.Bool("builder.softcore.enabled", false, "builder/softcore", Host, legacy: "PS:softcoreMode");
+		GameMode = Def.Choice("builder.gameMode", "vanilla", new[] { "vanilla", "softcore", "longrun" }, "builder/gameMode", Host, legacy: "PS:softcoreMode+builder.softcore.enabled(bool)");
+		LongRunPenalty = Def.Float("builder.gameMode.longRunPenalty", 0f, 0f, 10f, 0.25f, "builder/gameMode", Host, "builder.gameMode=longrun", unit: "unit.times");
 
 		ManualDayEnd = Def.Bool("builder.dayEnd.manual", true, "builder/dayEnd", Host, legacy: "PS:manualDayEnd");
 

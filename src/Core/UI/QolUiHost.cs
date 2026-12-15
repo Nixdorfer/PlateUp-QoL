@@ -109,6 +109,7 @@ public sealed class QolUiHost : MonoBehaviour
 		try
 		{
 			QolSettingsRuntime.Tick();
+			global::PlateUpQoL.Core.Net.QolNetTransport.Tick();
 			if (QolLocale.Changed())
 			{
 				foreach (QolWindow w in QolWindowStack.Windows)

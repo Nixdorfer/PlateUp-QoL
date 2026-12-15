@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline acceptance checks of the WP04 model assets (models/out/*.obj + *.anchors.json) against models/tools/specs.json and
+       the vanilla material whitelist (models/tools/palette.json), plus the OBJ -> Unity axis/winding contract on the asymmetric
+       probe models/tools/fixtures/axis_probe.obj. No game assemblies needed. Run: dotnet run -c Release (optional argument: repo root) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

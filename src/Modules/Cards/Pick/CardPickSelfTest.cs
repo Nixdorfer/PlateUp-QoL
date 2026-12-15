@@ -194,7 +194,7 @@ internal sealed class CardPickSelfTest : MonoBehaviour
 	{
 		Check("rules.cost-range", CardPickRules.NormaliseCost(3) == 10 && CardPickRules.NormaliseCost(12) == 10 && CardPickRules.NormaliseCost(13) == 15 && CardPickRules.NormaliseCost(99) == 50);
 		Check("setting.registered", CardsSettings.RerollCost != null && CardsSettings.RerollCost.D.Default is long def && def == 10 && CardsSettings.RerollCost.D.Min == 10 && CardsSettings.RerollCost.D.Max == 50 && CardsSettings.RerollCost.D.Step == 5, "page " + CardsSettings.RerollCost?.D.Page);
-		Check("l10n.title", QolText.T("pick.reroll.title", QolLang.ZhHans) == "重新随机" && QolText.T("pick.reroll.title", QolLang.Ru) != "pick.reroll.title" && QolText.T("pick.reroll.title", QolLang.De) != "pick.reroll.title");
+		Check("l10n.title", QolText.T("pick.reroll.title", QolLang.ZhHans) == "重新随机" && QolText.T("pick.reroll.title", QolLang.ZhHant) == "重新隨機" && QolText.T("pick.reroll.title", QolLang.De) == "Neu würfeln");
 	}
 
 	// ---------------------------------------------------------------- the checks

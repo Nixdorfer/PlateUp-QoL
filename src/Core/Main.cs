@@ -20,11 +20,20 @@ public class Main : BaseMod
 	protected override void OnPostActivate(Mod mod)
 	{
 		Core.Net.AssemblyResolve.Install();
+		// The one language resolver (game locale → QolLang) before any module reads a text.
+		Core.L10n.QolLocale.Install();
+		// The request / push channel of every module (QolNet); gated per module, so it is installed before the modules start.
+		Core.Net.QolNetTransport.Install();
 		// Settings first: module start-up and the gates read them.
 		Core.Settings.QolSettingsRuntime.Init();
 		ModuleRegistry.PostActivate(this, mod);
+		UnityEngine.Application.onBeforeRender += ModuleRegistry.WatchGameData;
 		Core.Settings.Runtime.QolSettingsBindings.Install();
 		Core.UI.QolUiHost.Ensure();
+		Sushi.Geometry.Game.SushiGeoSelfTest.StartIfRequested();
+		Core.Models.QolModelAssetsSelfTest.StartIfRequested();
+		Core.L10n.QolL10nSelfTest.StartIfRequested();
+		Core.UI.QolModelPreviewSelfTest.StartIfRequested(this);
 	}
 
 	protected override void OnInitialise()
