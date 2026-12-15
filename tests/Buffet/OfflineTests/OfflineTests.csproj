@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tests of the pure buffet override rules (src/Modules/Buffet/Logic: counters, plate stacks, the plated-order walk, the plate
+       planner, the buffet.plates codec) and the item swap pass's explicit buffet skip list (no Unity / game references).
+       Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Modules\Buffet\Logic\*.cs" LinkBase="Logic" />
+    <Compile Include="..\..\..\src\Modules\Builder\ItemSwap\ItemSwapRules.cs" Link="ItemSwap\ItemSwapRules.cs" />
+  </ItemGroup>
+</Project>

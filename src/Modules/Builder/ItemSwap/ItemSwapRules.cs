@@ -1,3 +1,5 @@
+using System;
+
 namespace PlateUpQoL.Builder.ItemSwap;
 
 /// <summary>What the host knows about one grab / look attempt before it tries a swap (pure data).</summary>
@@ -228,9 +230,16 @@ public static class ItemSwapRules
 	/// </summary>
 	public static readonly string[] NonSlotAcceptors = new string[9] { "AcceptRefillMergeIntoHolder", "AcceptIntoBin", "AcceptIntoOrderSatisfaction", "AcceptIntoExtraSatisfaction", "AcceptIntoPiecemealSatisfaction", "AcceptIntoProvider", "AcceptIntoStorage", "AcceptIntoToolStorage", "AcceptIntoIntoToolUser" };
 
+	/// <summary>
+	/// The vanilla late-prune systems that also steer customers to buffets (they write CGoingToBuffet / CMoveToLocation): a swap
+	/// re-check must not re-run them. Listed by name (WP18): the buffet override's own systems (QolBuffet*) are not late-prune
+	/// systems and never steer anyone there, so a name merely containing "Buffet" is no longer enough.
+	/// </summary>
+	public static readonly string[] SwapPassSkipped = { "PruneBuffetsByDistance", "MarkBuffetUsersAsUnconfirmed", "HandleBuffetUsers", "HandleInvalidBuffetUsers" };
+
 	/// <summary>Late-prune systems that also steer customers (buffets); a swap re-check must not re-run them.</summary>
 	public static bool SkipInSwapPass(string systemTypeName)
 	{
-		return systemTypeName != null && systemTypeName.Contains("Buffet");
+		return systemTypeName != null && Array.IndexOf(SwapPassSkipped, systemTypeName) >= 0;
 	}
 }
