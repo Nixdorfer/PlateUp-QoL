@@ -390,7 +390,8 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 		}
 		SushiEditorDocument doc = SushiEditorDocument.Instance;
 		until = Time.realtimeSinceStartup + 5f;
-		while (EditMode.IsActive && doc.Blocker == SushiEditorDocument.KeyWait && Time.realtimeSinceStartup < until)
+		// Blocker stays null until the document's first revalidation (batch test: read one frame too early, "blocker " empty).
+		while (EditMode.IsActive && (doc.Blocker == null || doc.Blocker == SushiEditorDocument.KeyWait) && Time.realtimeSinceStartup < until)
 		{
 			yield return null;
 		}

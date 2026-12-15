@@ -526,7 +526,7 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		Fill(true);
 		yield return WaitFor(() => Phase() == PlatePhase.Holding, 45f);
 		Check("ku2.plate-first", Phase() == PlatePhase.Holding && !Items().Contains(BuffetRules.Plate) && Items().Contains(BuffetRuleChecks.TurkeySlice) && QolBuffetPieceAccept.PlatesTaken == plates0 + 1,
-			"items " + Items() + " plates taken " + (QolBuffetPieceAccept.PlatesTaken - plates0) + " stack " + stackBefore + " -> " + Available(_stack));
+			"items " + Items() + " plates taken " + (QolBuffetPieceAccept.PlatesTaken - plates0) + " stack " + stackBefore + " -> " + Available(_stack) + "; " + PlateDiag());
 		Check("ku2.plate-proposals", QolBuffetPlateProposals.PlateProposals > proposals0, (QolBuffetPlateProposals.PlateProposals - proposals0) + " proposals");
 		if (Phase() != PlatePhase.Holding)
 		{
@@ -937,6 +937,16 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 	private Vector3 CustomerPosition() => _customer != Entity.Null && _em.Exists(_customer) && _em.HasComponent<CPosition>(_customer) ? (Vector3)_em.GetComponentData<CPosition>(_customer).Position : Vector3.zero;
 
 	private int Maximum(Entity e) => Ok(e) ? _em.GetComponentData<CItemProvider>(e).Maximum : -1;
+
+	/// <summary>Why no plate trip happened (FAIL detail): the accept system's last plan, the buffets' vanilla path marks, the customer.</summary>
+	private string PlateDiag()
+	{
+		string Marks(string name, Entity e) => name + (Ok(e) ? "[avail " + Available(e) + (_em.HasComponent<CProvidesBuffet>(e) ? " buffet" : " NO-buffet") + (_em.HasComponent<CPathable>(e) ? " pathable" : " NOT-pathable") + (_em.HasComponent<CEmptyAhead>(e) ? " empty-ahead" : " NOT-empty-ahead") + "]" : "[gone]");
+		string customer = _customer == Entity.Null || !_em.Exists(_customer) ? "none" : "at " + CustomerPosition() + (_em.HasComponent<CGoingToBuffet>(_customer) ? " going to buffet " + _em.GetComponentData<CGoingToBuffet>(_customer).Buffet : " not going") + (_em.HasComponent<CMoveToLocation>(_customer) ? " moving to " + _em.GetComponentData<CMoveToLocation>(_customer).Location : "");
+		return "accept: updates " + QolBuffetPieceAccept.DiagUpdates + " with proposals " + QolBuffetPieceAccept.DiagWithProposals + ", last buffet proposals " + QolBuffetPieceAccept.DiagBuffetProposals + " stack proposals " + QolBuffetPieceAccept.DiagStackProposals
+			+ " candidates " + QolBuffetPieceAccept.DiagCandidates + " allowed " + QolBuffetPieceAccept.DiagAllowed + " plate accepts " + QolBuffetPieceAccept.DiagPlateAccepts + "; "
+			+ Marks("stack", _stack) + " " + Marks("counter", _counter) + " " + Marks("slice platter", _platterSlice) + " " + Marks("sauce platter", _platterSauce) + "; customer " + customer;
+	}
 
 	private int Available(Entity e) => Ok(e) && _em.HasComponent<CItemProvider>(e) ? _em.GetComponentData<CItemProvider>(e).Available : -1;
 

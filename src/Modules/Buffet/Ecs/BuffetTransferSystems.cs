@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Kitchen;
 using KitchenData;
 using KitchenMods;
@@ -290,6 +291,10 @@ public class QolBuffetPieceAccept : TransferAcceptSystem, IModSystem
 	/// <summary>Plated orders completed at a buffet since the game started (self-test).</summary>
 	public static int Completed { get; private set; }
 
+	/// <summary>Diagnostics of the last update with buffet proposals (self-test FAIL details): buffet / stack proposals seen for
+	/// plated members, plate candidates, members allowed a plate, plate acceptances made.</summary>
+	public static int DiagBuffetProposals, DiagStackProposals, DiagCandidates, DiagAllowed, DiagPlateAccepts, DiagUpdates, DiagWithProposals;
+
 	protected override void Initialise()
 	{
 		base.Initialise();
@@ -299,10 +304,13 @@ public class QolBuffetPieceAccept : TransferAcceptSystem, IModSystem
 
 	protected override void OnUpdate()
 	{
+		DiagUpdates++;
 		if (!QolGate.Buffet || _buffets.IsEmpty || _proposals.IsEmpty)
 		{
 			return;
 		}
+		DiagWithProposals++;
+		Core.QolTransferRegistry.Ensure(this);
 		bool selfCleaning = BuffetSettings.SelfCleaningOn;
 		Dictionary<Entity, List<(Entity e, CItemTransferProposal p)>> byTable = new Dictionary<Entity, List<(Entity, CItemTransferProposal)>>();
 		using (NativeArray<Entity> entities = _proposals.ToEntityArray(Allocator.Temp))
@@ -433,6 +441,10 @@ public class QolBuffetPieceAccept : TransferAcceptSystem, IModSystem
 			}
 		}
 		HashSet<long> allowed = BuffetRules.PlanPlates(candidates, units, plates);
+		DiagBuffetProposals = byKey.Values.Sum(t => t.work.Buffets.Count);
+		DiagStackProposals = byKey.Values.Sum(t => t.work.Stacks.Count);
+		DiagCandidates = candidates.Count;
+		DiagAllowed = allowed.Count;
 		foreach (long key in allowed)
 		{
 			if (!byKey.TryGetValue(key, out (Entity group, Entity table, MemberWork work) t))
@@ -442,6 +454,7 @@ public class QolBuffetPieceAccept : TransferAcceptSystem, IModSystem
 			foreach ((Entity e, CItemTransferProposal p) in t.work.Stacks)
 			{
 				AcceptPartial(ctx, e, p, t.group, t.work, BuffetRules.Plate);
+				DiagPlateAccepts++;
 			}
 		}
 	}

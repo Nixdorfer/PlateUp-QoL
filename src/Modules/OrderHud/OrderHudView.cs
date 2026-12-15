@@ -359,6 +359,26 @@ public sealed class OrderHudView : MonoBehaviour
 		}
 	}
 
+	private static GameObject _itemViewPrefab;
+
+	/// <summary>The game's generic item view prefab (AssetDirectory.ViewPrefabs[ViewType.Item]), or null.</summary>
+	private static GameObject ItemViewPrefab()
+	{
+		if (_itemViewPrefab != null)
+		{
+			return _itemViewPrefab;
+		}
+		foreach (AssetDirectory dir in Resources.FindObjectsOfTypeAll<AssetDirectory>())
+		{
+			if (dir != null && dir.ViewPrefabs != null && dir.ViewPrefabs.TryGetValue(ViewType.Item, out GameObject go) && go != null && go.GetComponent<ItemView>() != null)
+			{
+				_itemViewPrefab = go;
+				break;
+			}
+		}
+		return _itemViewPrefab;
+	}
+
 	private static Icon Render(int itemId, int[] comps)
 	{
 		if (GameData.Main == null || !GameData.Main.TryGet<Item>(itemId, out Item item, warn_if_fail: false) || item.Prefab == null)
@@ -372,7 +392,15 @@ public sealed class OrderHudView : MonoBehaviour
 				ItemID = itemId,
 				Components = new ItemList(new List<int>(comps ?? OrderHudEntry.NoComponents))
 			};
-			Texture2D tex = PrefabSnapshot.GetFoodSnapshot(item.Prefab, data);
+			// GetFoodSnapshot wants the generic item view prefab (ItemView, which instantiates the item's prefab and feeds the
+			// components to its IItemSpecificView), as vanilla TwitchOptionsView passes it. item.Prefab has no ItemView: NRE, and
+			// the plain snapshot of an item group (Sundae) is empty (batch test b4r1: icon area 0 %).
+			GameObject itemView = ItemViewPrefab();
+			if (itemView == null)
+			{
+				throw new InvalidOperationException("no item view prefab");
+			}
+			Texture2D tex = PrefabSnapshot.GetFoodSnapshot(itemView, data);
 			if (tex != null)
 			{
 				return new Icon { Texture = tex, Owned = true };

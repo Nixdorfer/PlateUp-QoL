@@ -596,14 +596,21 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		Info("after the day-start save: shelf " + oldShelf + " -> " + _shelf + ", player " + _player + ", shelves " + ShelfEntities().Count);
 		Check("day.planned", TakeoutHost.PlannedDay == Day() && TakeoutHost.PlannedGroups > 0 && TakeoutHost.PlannedOrders == TakeoutHost.Times.Count, "groups " + TakeoutHost.PlannedGroups + " orders " + TakeoutHost.PlannedOrders + " times " + TakeoutHost.Times.Count);
 		TakeoutOrderSpawner spawner = _world.GetExistingSystem<TakeoutOrderSpawner>();
+		// The day's menu items can appear a moment after the day start (batch test b4r1: 0 main dishes 1 s in, no order, no push).
+		float menuUntil = Time.realtimeSinceStartup + 15f;
+		while (DistinctMains() == 0 && Time.realtimeSinceStartup < menuUntil)
+		{
+			yield return new WaitForSecondsRealtime(0.5f);
+		}
 		int mains = DistinctMains();
+		Info("menu: " + Count(typeof(CMenuItem)) + " menu items, " + mains + " distinct main dishes, " + (15f - (menuUntil - Time.realtimeSinceStartup)).ToString("F1") + " s waited");
 		for (int i = 0; i < 6 && spawner != null; i++)
 		{
 			spawner.TrySpawn();
 		}
 		List<CTakeoutOrder> orders = Orders();
 		int want = Math.Min(mains, TakeoutRules.SlotsPerShelf);
-		Check("order.spawned-one-per-dish", orders.Count == want && orders.Select(o => o.Request.ID).Distinct().Count() == orders.Count, orders.Count + " orders (main dishes " + mains + ")");
+		Check("order.spawned-one-per-dish", mains > 0 && orders.Count == want && orders.Select(o => o.Request.ID).Distinct().Count() == orders.Count, orders.Count + " orders (main dishes " + mains + ")");
 		Check("order.slots-distinct", orders.Select(o => o.Slot).Distinct().Count() == orders.Count && orders.All(o => o.Slot >= 0 && o.Slot < 4 && o.Shelf == _shelf), string.Join(",", orders.Select(o => o.Slot)));
 		Check("order.not-saved", AllOrdersHave<CDoNotPersist>(), "CDoNotPersist on every order");
 		yield return new WaitForSecondsRealtime(1f);

@@ -460,6 +460,8 @@ public class AcceptIntoTakeout : TransferAcceptSystem, IModSystem
 		{
 			return;
 		}
+		// Mod accept systems are not in vanilla ResolveTransfers' table (collected before mods exist): add it, else no delivery resolves.
+		global::PlateUpQoL.Core.QolTransferRegistry.Ensure(this);
 		EntityContext ctx = new EntityContext(EntityManager);
 		using NativeArray<Entity> proposals = _proposals.ToEntityArray(Allocator.Temp);
 		using NativeArray<CItemTransferProposal> data = _proposals.ToComponentDataArray<CItemTransferProposal>(Allocator.Temp);

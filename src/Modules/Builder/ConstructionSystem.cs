@@ -345,6 +345,9 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		}
 		catch (Exception ex)
 		{
+			// The error is a UiText key: read it before anything logs the exception (batch test: the message came back as
+			// "[PlateUp!] why.sushiCrossing" after Debug.LogException), and drop a "[...] " log prefix if one is there anyway.
+			string why = ErrorKey(ex.Message);
 			if (changed)
 			{
 				try
@@ -360,12 +363,28 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 					Debug.LogException(exception);
 				}
 			}
-			Status = UiText.Msg("srv.notApplied", ex.Message);
+			Status = UiText.Msg("srv.notApplied", why);
 			Debug.LogException(ex);
-			job.Request?.Reply(ok: false, null, ex.Message);
-			job.OnDone?.Invoke(false, ex.Message);
+			job.Request?.Reply(ok: false, null, why);
+			job.OnDone?.Invoke(false, why);
 		}
 		PushState(force: true);
+	}
+
+	/// <summary>The message of a refused job without a leading "[tag] " log prefix.</summary>
+	internal static string ErrorKey(string message)
+	{
+		string m = message ?? "srv.notApplied";
+		while (m.StartsWith("[", StringComparison.Ordinal))
+		{
+			int close = m.IndexOf(']');
+			if (close < 0)
+			{
+				break;
+			}
+			m = m.Substring(close + 1).TrimStart();
+		}
+		return m.Length == 0 ? "srv.notApplied" : m;
 	}
 
 	/// <summary>Shape rules with the host's real appliance positions (TileManager occupancy).</summary>
