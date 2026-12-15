@@ -38,6 +38,11 @@ public sealed class OrderHudView : MonoBehaviour
 	/// <summary>Frames the bar was drawn (OnGUI repaint with cells; self-test).</summary>
 	public static int DrawnFrames { get; private set; }
 
+	/// <summary>OnGUI repaint calls and why the last one drew nothing (self-test diagnostics).</summary>
+	internal static int Repaints { get; private set; }
+
+	internal static string LastSkip = "";
+
 	/// <summary>Pushes that failed to decode (self-test).</summary>
 	public static int BadPushes { get; private set; }
 
@@ -195,24 +200,29 @@ public sealed class OrderHudView : MonoBehaviour
 		{
 			return;
 		}
+		Repaints++;
 		try
 		{
 			if (!Allowed())
 			{
+				LastSkip = "not allowed";
 				return;
 			}
 			float now = Time.realtimeSinceStartup;
 			int total = State.Total(now);
 			if (total == 0)
 			{
+				LastSkip = "no orders";
 				return;
 			}
 			List<OrderHudEntry> entries = State.Current(now);
 			List<HudOp> ops = OrderHudLayout.Paint(entries, total, Screen.width, Screen.height, UiScale, MaxCells, TakeoutTag, ExtraTag, out _, out _, out _);
 			if (ops.Count == 0)
 			{
+				LastSkip = "no ops (" + entries.Count + " entries, screen " + Screen.width + "x" + Screen.height + ", max " + MaxCells + ")";
 				return;
 			}
+			LastSkip = "";
 			GUI.depth = -1000;
 			Color old = GUI.color;
 			foreach (HudOp op in ops)

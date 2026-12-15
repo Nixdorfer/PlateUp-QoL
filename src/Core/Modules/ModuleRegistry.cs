@@ -150,8 +150,12 @@ public static class ModuleRegistry
 		OnGameDataBuilt(main);
 	}
 
+	/// <summary>How often the module game data hooks ran (self-tests wait for the first run before checking GDOs).</summary>
+	public static int GameDataBuilds { get; private set; }
+
 	public static void OnGameDataBuilt(GameData data)
 	{
+		GameDataBuilds++;
 		_built = data;
 		_builtSample = Sample(data);
 		foreach (IQolModule module in All)

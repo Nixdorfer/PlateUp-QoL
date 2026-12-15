@@ -241,10 +241,26 @@ internal sealed class DishSelfTest : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// The self-test starts before the game has built its data with every mod (batch test: the GDO checks ran at line 712,
+	/// QoL's game data hooks at 907), so the GDO checks wait for the first run of the hooks.
+	/// </summary>
+	private IEnumerator WaitGameDataHooks()
+	{
+		float until = Time.realtimeSinceStartup + 180f;
+		while (Core.Modules.ModuleRegistry.GameDataBuilds == 0 && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		yield return null;
+		Info("game data hooks ran " + Core.Modules.ModuleRegistry.GameDataBuilds + " time(s)");
+	}
+
 	private IEnumerator Body()
 	{
 		MonoChecks();
 		ExportChecks();
+		yield return WaitGameDataHooks();
 		GdoChecks();
 		yield return PrefabChecks();
 		yield return StartRun();
@@ -456,7 +472,7 @@ internal sealed class DishSelfTest : MonoBehaviour
 		}
 		Check("spawn.components", _em.GetComponentData<CItemProvider>(_cabinet).Maximum == DishCabinetRules.Capacity && _em.HasComponent<CDisplayDuration>(_cabinet) && _em.HasComponent<CApplianceSinkBin>(_cabinet) && _em.HasComponent<CIsInactive>(_cabinet) && _em.HasComponent<CRequiresActivation>(_cabinet), "");
 		yield return StartDay();
-		Check("setup.day", Count(typeof(SIsDayTime)) > 0 && Exists(_cabinet) && Exists(_stack), "day=" + Count(typeof(SIsDayTime)));
+		Check("setup.day", Count(typeof(SIsDayTime)) > 0 && Exists(_cabinet) && Exists(_stack), "day=" + Count(typeof(SIsDayTime)) + " blockers: " + Core.QolSelfTestDay.Blockers(_em));
 		if (Count(typeof(SIsDayTime)) == 0 || !Exists(_cabinet) || !Exists(_stack))
 		{
 			yield break;
@@ -852,14 +868,7 @@ internal sealed class DishSelfTest : MonoBehaviour
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
 		{
-			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
-			{
-				_em.RemoveComponent<CPreventStartDayPost>(prevent);
-			}
-			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
-			{
-				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
-			}
+			Core.QolSelfTestDay.Nudge(_em);
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(3f);

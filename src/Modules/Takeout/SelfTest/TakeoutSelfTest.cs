@@ -572,18 +572,11 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		float until = Time.realtimeSinceStartup + 45f;
 		while (!(Count(typeof(SIsDayTime)) > 0 && Day() == day + 1) && Time.realtimeSinceStartup < until)
 		{
-			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
-			{
-				_em.RemoveComponent<CPreventStartDayPost>(prevent);
-			}
-			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
-			{
-				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
-			}
+			Core.QolSelfTestDay.Nudge(_em);
 			yield return new WaitForSecondsRealtime(0.5f);
 		}
 		yield return new WaitForSecondsRealtime(1f);
-		Check("day.started", Count(typeof(SIsDayTime)) > 0 && !GameInfo.IsPreparationTime, "day " + day + " -> " + Day());
+		Check("day.started", Count(typeof(SIsDayTime)) > 0 && !GameInfo.IsPreparationTime, "day " + day + " -> " + Day() + " blockers: " + Core.QolSelfTestDay.Blockers(_em));
 		if (Count(typeof(SIsDayTime)) == 0)
 		{
 			yield break;

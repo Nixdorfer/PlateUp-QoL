@@ -528,9 +528,15 @@ internal sealed class OrderHudSelfTest : MonoBehaviour
 		int delta = OrderHudCollector.Pushes - pushes;
 		Check("push.period-0.5s", delta >= 3 && delta <= 15, delta + " pushes in 2.1 s");
 		int drawn = OrderHudView.DrawnFrames;
+		int repaints = OrderHudView.Repaints;
 		bool show = OrderHudView.ShouldShow();
-		yield return new WaitForSecondsRealtime(0.5f);
-		Check("view.shows-during-day", show && OrderHudView.ShouldShow() && OrderHudView.DrawnFrames > drawn, "show=" + show + " drawn frames +" + (OrderHudView.DrawnFrames - drawn));
+		float drawUntil = Time.realtimeSinceStartup + 2f;
+		do
+		{
+			yield return new WaitForSecondsRealtime(0.25f);
+		}
+		while (OrderHudView.DrawnFrames == drawn && Time.realtimeSinceStartup < drawUntil);
+		Check("view.shows-during-day", show && OrderHudView.ShouldShow() && OrderHudView.DrawnFrames > drawn, "show=" + show + " drawn frames +" + (OrderHudView.DrawnFrames - drawn) + " repaints +" + (OrderHudView.Repaints - repaints) + " last skip '" + OrderHudView.LastSkip + "' view " + (OrderHudView.Instance != null ? OrderHudView.Instance.isActiveAndEnabled.ToString() : "none"));
 		yield return CountdownCheck();
 		List<OrderHudEntry> visible = OrderHudView.State.Current(Time.realtimeSinceStartup).Take(OrderHudView.MaxCells).ToList();
 		yield return WaitIcons(visible);

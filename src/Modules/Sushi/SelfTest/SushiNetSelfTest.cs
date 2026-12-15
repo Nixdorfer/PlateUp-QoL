@@ -557,18 +557,11 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
 		{
-			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
-			{
-				_em.RemoveComponent<CPreventStartDayPost>(prevent);
-			}
-			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
-			{
-				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
-			}
+			Core.QolSelfTestDay.Nudge(_em);
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(3f);
-		Check("day.started", Count(typeof(SIsDayTime)) > 0 && SushiHost.IsDay && SushiHost.Carriers.Count == 8, "day " + (Count(typeof(SIsDayTime)) > 0));
+		Check("day.started", Count(typeof(SIsDayTime)) > 0 && SushiHost.IsDay && SushiHost.Carriers.Count == 8, "day " + (Count(typeof(SIsDayTime)) > 0) + " blockers: " + Core.QolSelfTestDay.Blockers(_em));
 		// a client's copy: built from the last track push, moved by the phase pushes exactly as SushiNet does on a client
 		SushiTrack pushed = null;
 		bool haveTrack = _trackPushes.Count > 0 && SushiWire.TryDecodeTrack(_trackPushes.Last().Payload, out pushed) && pushed.SameAs(SushiHost.Track);

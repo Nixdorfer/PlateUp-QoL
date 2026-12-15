@@ -974,7 +974,7 @@ internal sealed class TablesSelfTest : MonoBehaviour
 				Vector3 across = (axis == TableAxis.EastWest ? Vector3.forward : Vector3.right) * 0.3f;
 				Vector3 side = camera.WorldToScreenPoint((p0 + p1) / 2f + across);
 				bool sideClean = !LineColourExact(texture, (int)side.x, (int)side.y);
-				Check("overlay.pixels." + name + "." + tile.x + "_" + tile.y, visible >= 5 && hits >= visible * 7 / 10 && sideClean, hits + " of " + visible + " points on the " + axis + " line show its colour; across the line clean=" + sideClean);
+				Check("overlay.pixels." + name + "." + tile.x + "_" + tile.y, visible >= 5 && hits >= visible * 7 / 10 && sideClean, hits + " of " + visible + " points on the " + axis + " line show its colour; across the line clean=" + sideClean + "; line y " + p0.y.ToString("F2") + " view y " + view.transform.position.y.ToString("F2") + " top renderers " + string.Join(",", view.GetComponentsInChildren<Renderer>().Where(r => r.enabled).Select(r => r.name + "@" + r.bounds.max.y.ToString("F2")).Take(6)));
 			}
 		}
 		catch (Exception ex)

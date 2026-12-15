@@ -605,7 +605,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		{
 			PutInto(grabber, PlateId);
 		}
-		Check("setup.day", day && spawned && SushiHost.IsDay, "day " + day + " grabber " + spawned);
+		Check("setup.day", day && spawned && SushiHost.IsDay, "day " + day + " grabber " + spawned + " blockers: " + Core.QolSelfTestDay.Blockers(_em));
 		if (!day)
 		{
 			yield break;
@@ -845,14 +845,7 @@ public sealed class SushiSelfTest : MonoBehaviour
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
 		{
-			using (EntityQuery prevent = _em.CreateEntityQuery(ComponentType.ReadOnly<CPreventStartDayPost>()))
-			{
-				_em.RemoveComponent<CPreventStartDayPost>(prevent);
-			}
-			if (Count(typeof(StartNewDay.STriggerStartDay)) == 0)
-			{
-				_em.CreateEntity(typeof(StartNewDay.STriggerStartDay));
-			}
+			Core.QolSelfTestDay.Nudge(_em);
 			yield return null;
 		}
 		yield return new WaitForSecondsRealtime(3f);

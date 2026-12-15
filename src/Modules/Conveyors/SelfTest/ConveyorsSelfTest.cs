@@ -192,6 +192,21 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		}
 	}
 
+	/// <summary>
+	/// The self-test starts before the game has built its data with every mod (batch test: the GDO checks ran at line 712,
+	/// QoL's game data hooks at 907), so the GDO checks wait for the first run of the hooks.
+	/// </summary>
+	private IEnumerator WaitGameDataHooks()
+	{
+		float until = Time.realtimeSinceStartup + 180f;
+		while (Core.Modules.ModuleRegistry.GameDataBuilds == 0 && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		yield return null;
+		Info("game data hooks ran " + Core.Modules.ModuleRegistry.GameDataBuilds + " time(s)");
+	}
+
 	private IEnumerator Start()
 	{
 		_runnerStarted = true;
@@ -273,6 +288,7 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			Check("mono.exception", ok: false, ex.ToString());
 		}
 		Check("mono.offline-checks", fail == 0 && pass >= 60, pass + " passed, " + fail + " failed on " + Environment.Version);
+		yield return WaitGameDataHooks();
 		GameData data = GameData.Main;
 		bool have = data.TryGet<Appliance>(SmartCornerAppliance.FixedId, out Appliance mine, warn_if_fail: false);
 		Check("gdo.registered", have && ConveyorsModule.SmartCornerId == SmartCornerAppliance.FixedId, "id " + ConveyorsModule.SmartCornerId);
@@ -605,6 +621,14 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		{
 			overnight.Enabled = false;
 		}
+		// Vanilla ResetConveyorsAtNight zeroes every grabber's push progress each night frame (round 2: the grabbers took the
+		// item but never pushed it on): paused as well.
+		ResetConveyorsAtNight reset = _world.GetExistingSystem<ResetConveyorsAtNight>();
+		bool resetWas = reset != null && reset.Enabled;
+		if (reset != null)
+		{
+			reset.Enabled = false;
+		}
 		try
 		{
 			foreach (Entity e in new[] { _smart, _corner, _smartCorner })
@@ -651,6 +675,10 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			if (overnight != null)
 			{
 				overnight.Enabled = overnightWas;
+			}
+			if (reset != null)
+			{
+				reset.Enabled = resetWas;
 			}
 			night.Enabled = true;
 		}

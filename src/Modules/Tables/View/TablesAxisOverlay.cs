@@ -235,15 +235,22 @@ public sealed class TablesAxisOverlay : MonoBehaviour
 	/// <summary>Height of the table top (highest renderer bound of the view; 0.8 when it has none yet).</summary>
 	private static float TopOf(ApplianceView view)
 	{
+		// Only renderers whose top is table-like count: one far above (a label, an effect) used to throw the whole value
+		// away for the 0.8 fallback, which can sit inside a higher table top (batch test: no line visible on a dropped table).
+		float baseY = view.transform.position.y;
 		float top = float.MinValue;
 		foreach (Renderer r in view.GetComponentsInChildren<Renderer>())
 		{
 			if (r.enabled && !(r is ParticleSystemRenderer))
 			{
-				top = Mathf.Max(top, r.bounds.max.y);
+				float y = r.bounds.max.y;
+				if (y > baseY + 0.1f && y < baseY + 3f)
+				{
+					top = Mathf.Max(top, y);
+				}
 			}
 		}
-		return top > view.transform.position.y + 0.1f && top < view.transform.position.y + 3f ? top : view.transform.position.y + 0.8f;
+		return top > float.MinValue ? top : baseY + 0.8f;
 	}
 
 	private void Place()

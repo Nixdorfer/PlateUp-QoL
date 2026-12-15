@@ -427,7 +427,8 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		// At night vanilla ReplaceLimitedProvidersAtNight rewrites every limited provider each frame (EmptyAtNight → 0, else the
 		// maximum), so the 5 portions cannot survive the night anyway (batch test: 0): there the check is size 6 + vanilla's value.
 		bool night = Count(typeof(SIsNightTime)) > 0;
-		bool emptyAtNight = Ok(_platterSlice) && _em.GetComponentData<CItemProvider>(_platterSlice).EmptyAtNight;
+		// The platter is a dynamic provider: vanilla RemoveDynamicProvidersAtNight empties it every night frame (round 2: 0).
+		bool emptyAtNight = Ok(_platterSlice) && (_em.GetComponentData<CItemProvider>(_platterSlice).EmptyAtNight || (_em.HasComponent<CDynamicItemProvider>(_platterSlice) && !_em.HasComponent<CPreservesContentsOvernight>(_platterSlice)));
 		int wantPortions = night ? (emptyAtNight ? 0 : 6) : 5;
 		Check("platter.reapplied-after-save", Maximum(_platterSlice) == 6 && Available(_platterSlice) == wantPortions, "max " + Maximum(_platterSlice) + " portions " + Available(_platterSlice) + " want " + wantPortions + (night ? " (night: vanilla refills/empties)" : " (5 given back)"));
 		SetProvider(_platterSlice, BuffetRuleChecks.TurkeySlice, new ItemList(), 0);
