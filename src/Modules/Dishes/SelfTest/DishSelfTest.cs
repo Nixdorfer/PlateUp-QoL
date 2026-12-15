@@ -96,6 +96,10 @@ internal sealed class DishSelfTest : MonoBehaviour
 
 	private Vector2Int _cabinetTile;
 
+	private Vector2Int _stackTile;
+
+	private Vector2Int? _backTile;
+
 	private static void Log(object m) => Debug.Log(DishesModule.LogPrefix + m);
 
 	private static bool HasArgument(string argument)
@@ -205,7 +209,7 @@ internal sealed class DishSelfTest : MonoBehaviour
 		bool diagnostics = QolGdoSaveSwap.Diagnostics;
 		// The start of the day writes a real autosave: keep the swap side file in the result folder.
 		QolGdoSaveSwap.SidecarOverride = Path.Combine(OutDir, "gdo-swap.json");
-		IEnumerator body = Body();
+		IEnumerator body = Core.QolSelfTestDay.Flatten(Body());
 		while (true)
 		{
 			object current;
@@ -394,7 +398,10 @@ internal sealed class DishSelfTest : MonoBehaviour
 	{
 		Appliance c = Cabinet;
 		GameObject prefab = c?.Prefab;
-		Check("prefab.built", prefab != null && prefab.GetComponentInChildren<ApplianceView>(true) != null, DishCabinetPrefab.Problem + " gdo prefab " + (prefab != null ? prefab.name + " views " + prefab.GetComponentsInChildren<ApplianceView>(true).Length + " same-as-built " + ReferenceEquals(prefab, DishCabinetPrefab.Get()) : "null"));
+		// A GDO prefab has no ApplianceView of its own: vanilla's generic appliance view instantiates it into its Container.
+		GameObject washerPrefab = DishCabinetGdo.Washer?.Prefab;
+		Check("prefab.built", prefab != null && ReferenceEquals(prefab, DishCabinetPrefab.Get()) && !ReferenceEquals(prefab, washerPrefab) && prefab.GetComponentInChildren<LimitedItemSourceView>(true) != null,
+			DishCabinetPrefab.Problem + " gdo prefab " + (prefab != null ? prefab.name + " same-as-built " + ReferenceEquals(prefab, DishCabinetPrefab.Get()) + " washer prefab " + ReferenceEquals(prefab, washerPrefab) + " item views " + prefab.GetComponentsInChildren<LimitedItemSourceView>(true).Length : "null"));
 		if (prefab == null)
 		{
 			yield break;
@@ -457,6 +464,8 @@ internal sealed class DishSelfTest : MonoBehaviour
 			yield break;
 		}
 		_cabinetTile = cabinetTile;
+		_stackTile = stackTile;
+		_backTile = backTile;
 		Info("cabinet " + cabinetTile + " stack (door side) " + stackTile + " back stack " + (backTile.HasValue ? backTile.Value.ToString() : "none") + " door " + _door);
 		yield return Spawn(DishCabinetGdo.Id, cabinetTile, e => _cabinet = e);
 		yield return Spawn(PlateStackId, stackTile, e => _stack = e);
@@ -475,6 +484,10 @@ internal sealed class DishSelfTest : MonoBehaviour
 		Check("spawn.components", _em.GetComponentData<CItemProvider>(_cabinet).Maximum == DishCabinetRules.Capacity && _em.HasComponent<CDisplayDuration>(_cabinet) && _em.HasComponent<CApplianceSinkBin>(_cabinet) && _em.HasComponent<CIsInactive>(_cabinet) && _em.HasComponent<CRequiresActivation>(_cabinet), "");
 		yield return StartDay();
 		Check("setup.day", Count(typeof(SIsDayTime)) > 0 && Exists(_cabinet) && Exists(_stack), "day=" + Count(typeof(SIsDayTime)) + " blockers: " + Core.QolSelfTestDay.Blockers(_em));
+		if (HasArgument(Argument + "-diag"))
+		{
+			yield return DiagCustomers();
+		}
 		if (Count(typeof(SIsDayTime)) == 0 || !Exists(_cabinet) || !Exists(_stack))
 		{
 			yield break;
@@ -728,6 +741,18 @@ internal sealed class DishSelfTest : MonoBehaviour
 		{
 			yield break;
 		}
+		// Handles may be stale after a day start (full save): the test appliances are found again by tile and id. The whole
+		// appliance count is no measure across a day start (vanilla removes the shop blueprints and opens the granted parcels).
+		List<(Vector3 tile, int id)> placed = new List<(Vector3, int)>();
+		if (_cabinetTile != default || _stackTile != default)
+		{
+			placed.Add((Tile(_cabinetTile), DishCabinetGdo.Id));
+			placed.Add((Tile(_stackTile), PlateStackId));
+			if (_backTile.HasValue)
+			{
+				placed.Add((Tile(_backTile.Value), PlateStackId));
+			}
+		}
 		int removed = 0;
 		foreach (Entity e in _spawned.ToList())
 		{
@@ -736,10 +761,17 @@ internal sealed class DishSelfTest : MonoBehaviour
 				removed++;
 			}
 		}
+		foreach ((Vector3 tile, int id) in placed)
+		{
+			if (Remove(Core.QolSelfTestDay.ApplianceAt(_em, tile, id)))
+			{
+				removed++;
+			}
+		}
 		_spawned.Clear();
 		yield return Frames(6);
-		int after = Count(typeof(CAppliance));
-		Check("cleanup.no-test-appliance-left", after == _appliancesBefore, "appliances " + _appliancesBefore + " -> " + after + ", removed " + removed);
+		int left = placed.Count(p => Core.QolSelfTestDay.ApplianceAt(_em, p.tile, p.id) != Entity.Null);
+		Check("cleanup.no-test-appliance-left", left == 0 && removed >= placed.Count, "test appliances placed " + placed.Count + ", removed " + removed + ", left " + left + " (appliances " + _appliancesBefore + " before the test, " + Count(typeof(CAppliance)) + " now)");
 	}
 
 	// ---------------------------------------------------------------- spots and game actions
@@ -866,6 +898,8 @@ internal sealed class DishSelfTest : MonoBehaviour
 
 	private IEnumerator StartDay()
 	{
+		DiagEntities("pre-day");
+		Dictionary<int, int> before = ApplianceHistogram();
 		// Night 0: the starting parcels (CPreventStartDayPost) block vanilla StartNewDay even with the trigger (batch test: day 0 -> 0).
 		float until = Time.realtimeSinceStartup + 60f;
 		while (Count(typeof(SIsDayTime)) == 0 && Time.realtimeSinceStartup < until)
@@ -875,6 +909,88 @@ internal sealed class DishSelfTest : MonoBehaviour
 		}
 		yield return new WaitForSecondsRealtime(3f);
 		Info("start day: daytime=" + (Count(typeof(SIsDayTime)) > 0));
+		// The day-start full save moved every entity to a temporary world and back: the held handles are stale (round 3:
+		// "the cabinet vanished"; diagnostic run: same ids on the same tiles, new entities).
+		Entity oldCabinet = _cabinet;
+		_cabinet = Core.QolSelfTestDay.Refind(_em, _cabinet, Tile(_cabinetTile), DishCabinetGdo.Id);
+		_stack = Core.QolSelfTestDay.Refind(_em, _stack, Tile(_stackTile), PlateStackId);
+		if (_backTile.HasValue)
+		{
+			_backStack = Core.QolSelfTestDay.Refind(_em, _backStack, Tile(_backTile.Value), PlateStackId);
+		}
+		Info("after the day-start save: cabinet " + oldCabinet + " -> " + _cabinet + ", stack " + _stack + ", back " + _backStack);
+		Dictionary<int, int> after = ApplianceHistogram();
+		Info("appliance ids changed over the day start: " + string.Join("; ", before.Keys.Union(after.Keys).Where(k => (before.TryGetValue(k, out int b) ? b : 0) != (after.TryGetValue(k, out int a) ? a : 0))
+			.Select(k => Name(k) + " " + (before.TryGetValue(k, out int b) ? b : 0) + "->" + (after.TryGetValue(k, out int a) ? a : 0))));
+	}
+
+	private static Vector3 Tile(Vector2Int t) => new Vector3(t.x, 0f, t.y);
+
+	// ---------------------------------------------------------------- diagnostics (INFO lines only; round 3: the test appliances vanished at the day start)
+
+	private static string Name(int id) => GameData.Main.TryGet<GameDataObject>(id, out GameDataObject g, warn_if_fail: false) ? g.name : "#" + id;
+
+	private Dictionary<int, int> ApplianceHistogram()
+	{
+		Dictionary<int, int> h = new Dictionary<int, int>();
+		using EntityQuery q = _em.CreateEntityQuery(typeof(CAppliance));
+		using NativeArray<CAppliance> all = q.ToComponentDataArray<CAppliance>(Allocator.Temp);
+		foreach (CAppliance a in all)
+		{
+			h[a.ID] = (h.TryGetValue(a.ID, out int n) ? n : 0) + 1;
+		}
+		return h;
+	}
+
+	private string Components(Entity e)
+	{
+		if (e == Entity.Null || !_em.Exists(e))
+		{
+			return "gone";
+		}
+		using NativeArray<ComponentType> types = _em.GetComponentTypes(e, Allocator.Temp);
+		return string.Join(",", types.Select(t => t.GetManagedType()?.Name ?? "?").OrderBy(n => n));
+	}
+
+	private string Flags() => "frame " + Time.frameCount + " night " + Count(typeof(SIsNightTime)) + " day " + Count(typeof(SIsDayTime)) + " dayFirst " + Count(typeof(SIsDayFirstUpdate)) + " appliances " + Count(typeof(CAppliance));
+
+	private void DiagEntities(string when)
+	{
+		try
+		{
+			foreach (Entity e in new[] { _cabinet, _stack, _backStack })
+			{
+				if (e == Entity.Null || !_em.Exists(e))
+				{
+					continue;
+				}
+				IntVector3 p = _em.GetComponentData<CPosition>(e).Position;
+				CLayoutRoomTile tile = _tiles.GetTile(p);
+				Info("diag " + when + " " + e + " at " + p + " tile type " + tile.Type + " room " + tile.RoomID + " occupant " + _tiles.GetOccupant(p) + " components " + Components(e));
+			}
+			Info("diag " + when + " " + Flags() + " destroy-at-day " + Count(typeof(CDestroyApplianceAtDay)) + " letters " + Count(typeof(CLetter)) + " parcels " + Count(typeof(CLetterAppliance))
+				+ " shop entities " + Count(typeof(CShopEntity)) + " tables " + Count(typeof(CApplianceTable)) + " table sets " + Count(typeof(CTableSet)));
+		}
+		catch (Exception ex)
+		{
+			Info("diag " + when + " failed: " + ex.Message);
+		}
+	}
+
+	/// <summary>Diagnostic run only (--qol-dishes-selftest-diag): how far customers get on this map (order bar / buffet self-tests).</summary>
+	private IEnumerator DiagCustomers()
+	{
+		float until = Time.realtimeSinceStartup + 75f;
+		while (Time.realtimeSinceStartup < until)
+		{
+			using (EntityQuery q = _em.CreateEntityQuery(ComponentType.ReadOnly<CGroupReadyToOrder>(), ComponentType.Exclude<CGroupPromptedForOrder>()))
+			{
+				_em.AddComponent<CGroupPromptedForOrder>(q);
+			}
+			Info("diag customers " + Flags() + " groups " + Count(typeof(CCustomerGroup)) + " assigned " + Count(typeof(CAssignedTable)) + " ready " + Count(typeof(CGroupReadyToOrder))
+				+ " waiting " + Count(typeof(CWaitingForItem)) + " queued " + Count(typeof(CQueuePosition)) + " tables " + Count(typeof(CApplianceTable)) + " table sets " + Count(typeof(CTableSet)) + " letters " + Count(typeof(CLetter)));
+			yield return new WaitForSecondsRealtime(5f);
+		}
 	}
 
 	private static IEnumerator Frames(int n)

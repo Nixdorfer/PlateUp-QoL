@@ -84,6 +84,9 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 
 	private Entity _platterSauce;
 
+	/// <summary>Tiles of the 4 test appliances (stack, counter, slice platter, sauce platter): the handles go stale at the day-start save.</summary>
+	private readonly List<Vector2Int> _spots = new List<Vector2Int>();
+
 	private Entity _group;
 
 	private Entity _table;
@@ -227,7 +230,7 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 			PlatterMax = BuffetSettings.PlatterMax?.Value ?? BuffetSettings.PlatterMaxDefault,
 			Shop = BuffetSettings.AlwaysInShop?.Value ?? false
 		};
-		IEnumerator body = Run();
+		IEnumerator body = Core.QolSelfTestDay.Flatten(Run());
 		while (true)
 		{
 			object current;
@@ -325,6 +328,9 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		Check("setup.night", Count(typeof(SIsNightTime)) > 0 && GameInfo.IsPreparationTime, "prep=" + GameInfo.IsPreparationTime);
 		SetupChecks();
 		AllOn();
+		// Night 0 of a fresh run has no dining table yet (vanilla grants it as a parcel once the starting card is picked):
+		// the card is picked and the parcels opened as a player would, else a vanilla table is placed (round 3: no table).
+		yield return Core.QolSelfTestDay.SettleNightZero(_world, _tiles, Info);
 		ReadLayout();
 		yield return PlaceNight();
 		if (_counter == Entity.Null || _stack == Entity.Null || _platterSlice == Entity.Null || _platterSauce == Entity.Null)
@@ -363,6 +369,8 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		{
 			yield break;
 		}
+		_spots.Clear();
+		_spots.AddRange(spots.Take(4));
 		yield return Spawn(BuffetRules.PlateStack, spots[0], e => _stack = e);
 		yield return Spawn(BuffetRules.BuffetCounter, spots[1], e => _counter = e);
 		yield return Spawn(BuffetRules.BuffetPlatter, spots[2], e => _platterSlice = e);
@@ -473,7 +481,28 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 		yield return new WaitForSecondsRealtime(2f);
 		ClosePopups();
 		Check("setup.day-started", Count(typeof(SIsDayTime)) > 0, "day " + day + " -> " + Day());
+		Refind();
 	}
+
+	/// <summary>
+	/// Vanilla's day-start full save moves every entity to a temporary world and back, so the held handles are stale
+	/// (round 3: "removed 0 test appliance(s)"): the test appliances are found again by tile and id.
+	/// </summary>
+	private void Refind()
+	{
+		if (_spots.Count < 4)
+		{
+			return;
+		}
+		Entity before = _counter;
+		_stack = Core.QolSelfTestDay.Refind(_em, _stack, Tile(_spots[0]), BuffetRules.PlateStack);
+		_counter = Core.QolSelfTestDay.Refind(_em, _counter, Tile(_spots[1]), BuffetRules.BuffetCounter);
+		_platterSlice = Core.QolSelfTestDay.Refind(_em, _platterSlice, Tile(_spots[2]), BuffetRules.BuffetPlatter);
+		_platterSauce = Core.QolSelfTestDay.Refind(_em, _platterSauce, Tile(_spots[3]), BuffetRules.BuffetPlatter);
+		Info("test appliances after the day start: counter " + before + " -> " + _counter + ", ok " + (Ok(_stack) && Ok(_counter) && Ok(_platterSlice) && Ok(_platterSauce)));
+	}
+
+	private static Vector3 Tile(Vector2Int t) => new Vector3(t.x, 0f, t.y);
 
 	private IEnumerator CustomerWalk()
 	{
@@ -935,9 +964,10 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 			MarkSatisfied(_turkeyOrder);
 			MarkSatisfied(_pizzaOrder);
 		}
+		Refind();
 		ClearCounter();
 		int removed = 0;
-		foreach (Entity e in _spawned)
+		foreach (Entity e in _spawned.Concat(new[] { _stack, _counter, _platterSlice, _platterSauce }).Distinct())
 		{
 			if (e != Entity.Null && _em.Exists(e) && _em.HasComponent<CAppliance>(e))
 			{
@@ -988,15 +1018,30 @@ internal sealed class BuffetSelfTest : MonoBehaviour
 	private Entity FirstTable(out Vector3 position)
 	{
 		position = Vector3.zero;
-		using EntityQuery q = _em.CreateEntityQuery(typeof(CTableSet), typeof(CTableSetParts));
-		using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
-		foreach (Entity t in all)
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CTableSet), typeof(CTableSetParts)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
 		{
-			if (BuffetEcs.TablePosition(_em, t, out position) && RoomAt(position) != 0)
+			foreach (Entity t in all)
 			{
-				return t;
+				if (BuffetEcs.TablePosition(_em, t, out position) && RoomAt(position) != 0)
+				{
+					return t;
+				}
 			}
 		}
+		// No table set yet (vanilla builds them in its table update): the table appliance itself.
+		using (EntityQuery q = _em.CreateEntityQuery(typeof(CApplianceTable), typeof(CPosition)))
+		using (NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp))
+		{
+			foreach (Entity t in all)
+			{
+				if (BuffetEcs.TablePosition(_em, t, out position) && RoomAt(position) != 0)
+				{
+					return t;
+				}
+			}
+		}
+		position = Vector3.zero;
 		return Entity.Null;
 	}
 

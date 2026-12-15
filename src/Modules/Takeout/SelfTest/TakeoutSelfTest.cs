@@ -89,6 +89,8 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 
 	private int _appliancesBefore;
 
+	private int _shelvesBefore;
+
 	private int _livesBefore = -1;
 
 	private readonly List<Entity> _spawned = new List<Entity>();
@@ -205,7 +207,7 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		bool diagnostics = QolGdoSaveSwap.Diagnostics;
 		QolGdoSaveSwap.SidecarOverride = Path.Combine(OutDir, "gdo-swap.json");
 		yield return StartRun();
-		IEnumerator body = Run();
+		IEnumerator body = Core.QolSelfTestDay.Flatten(Run());
 		while (true)
 		{
 			object current;
@@ -301,6 +303,7 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		QolGate.Takeout = true;
 		TakeoutSettings.Bubbles?.Set(true);
 		_appliancesBefore = Count(typeof(CAppliance));
+		_shelvesBefore = ShelfEntities().Count;
 		GdoChecks();
 		ReadLayout();
 		if (!FindSpots())
@@ -473,7 +476,8 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		// A third-party "auto open envelopes" mod opens the parcel at once: then a new shelf appliance stands at the door.
 		Entity unpacked = ShelfEntities().FirstOrDefault(e => !shelvesBefore.Contains(e) && e != _shelf && e != lost);
 		Check("validator.no-wall-parcelled", !_em.Exists(lost) && (letter != Entity.Null || unpacked != Entity.Null) && TakeoutNightValidator.Parcelled == parcelled + 1, "shelf exists " + _em.Exists(lost) + " letter " + letter + " unpacked " + unpacked);
-		if (letter != Entity.Null)
+		// The letter goes at once too: an auto-open mod (or a player) would unpack it into a second shelf before the day checks.
+		if (letter != Entity.Null && !Remove(letter))
 		{
 			_spawned.Add(letter);
 		}
@@ -583,6 +587,13 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		{
 			yield break;
 		}
+		// Vanilla's day-start full save moves every entity to a temporary world and back: the held shelf / player handles are
+		// stale afterwards (round 3: "order.slots-distinct" compared the orders' shelf with the old handle).
+		Entity oldShelf = _shelf;
+		_shelf = Core.QolSelfTestDay.Refind(_em, _shelf, new Vector3(_wall.x, 0f, _wall.y), TakeoutShelfGdo.Id);
+		// (round 3: GiveToPlayer threw on the stale player handle and the run hung until the runner's timeout)
+		_player = First(typeof(CPlayer));
+		Info("after the day-start save: shelf " + oldShelf + " -> " + _shelf + ", player " + _player + ", shelves " + ShelfEntities().Count);
 		Check("day.planned", TakeoutHost.PlannedDay == Day() && TakeoutHost.PlannedGroups > 0 && TakeoutHost.PlannedOrders == TakeoutHost.Times.Count, "groups " + TakeoutHost.PlannedGroups + " orders " + TakeoutHost.PlannedOrders + " times " + TakeoutHost.Times.Count);
 		TakeoutOrderSpawner spawner = _world.GetExistingSystem<TakeoutOrderSpawner>();
 		int mains = DistinctMains();
@@ -606,7 +617,23 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		yield return Capture("takeout_riders", new Vector3(_wall.x, 0f, _wall.y), 3.5f);
 		if (TakeoutBubbles.Allowed())
 		{
-			Check("view.bubbles", TakeoutBubbles.LastCells > 0, "cells " + TakeoutBubbles.LastCells);
+			// The bubbles are IMGUI: give the engine time for repaints, and tell a bubble fault from no IMGUI painting at all.
+			Core.QolOnGuiProbe.Ensure();
+			int probe = Core.QolOnGuiProbe.Repaints;
+			float bubblesUntil = Time.realtimeSinceStartup + 3f;
+			while (TakeoutBubbles.LastCells == 0 && Time.realtimeSinceStartup < bubblesUntil)
+			{
+				yield return new WaitForSecondsRealtime(0.25f);
+			}
+			int probeDelta = Core.QolOnGuiProbe.Repaints - probe;
+			if (TakeoutBubbles.LastCells == 0 && probeDelta == 0)
+			{
+				Skip("view.bubbles", "the engine painted no IMGUI at all in 3 s (window not presented)");
+			}
+			else
+			{
+				Check("view.bubbles", TakeoutBubbles.LastCells > 0, "cells " + TakeoutBubbles.LastCells + ", engine repaints (probe) +" + probeDelta);
+			}
 		}
 		else
 		{
@@ -743,7 +770,8 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 			_em.DestroyEntity(q);
 		}
 		int removed = 0;
-		foreach (Entity e in _spawned.ToList())
+		// _shelf is re-found after the day start; the other handles in _spawned may be stale then (full save) and are skipped.
+		foreach (Entity e in _spawned.Concat(new[] { _shelf }).Distinct().ToList())
 		{
 			if (Remove(e))
 			{
@@ -752,8 +780,10 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		}
 		_spawned.Clear();
 		yield return Frames(6);
+		// The whole appliance count is no measure across a day start (vanilla removes the shop blueprints, opens parcels).
 		int after = Count(typeof(CAppliance));
-		Check("cleanup.no-test-appliance-left", after == _appliancesBefore, "appliances " + _appliancesBefore + " -> " + after + ", removed " + removed);
+		int shelvesAfter = ShelfEntities().Count;
+		Check("cleanup.no-test-appliance-left", shelvesAfter == _shelvesBefore && removed > 0, "takeout shelves " + _shelvesBefore + " -> " + shelvesAfter + ", removed " + removed + " (appliances " + _appliancesBefore + " -> " + after + ")");
 		Check("cleanup.settings-restored", QolGate.Takeout == gate && QolGdoSaveSwap.Diagnostics == false, "gate " + QolGate.Takeout + " rate " + TakeoutSettings.RateValue + " patience " + TakeoutSettings.PatienceValue + " price " + TakeoutSettings.PriceValue);
 	}
 
