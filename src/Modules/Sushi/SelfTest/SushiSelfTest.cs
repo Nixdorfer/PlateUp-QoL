@@ -667,10 +667,10 @@ public sealed class SushiSelfTest : MonoBehaviour
 		_spawned.Add(set);
 		_spawned.Add(part);
 		int points = SushiHost.Stats.GrabPoints;
-		SushiCustomerProbeSystem.Enabled = true;
+		SushiCustomerProbeSystem.Probing = true;
 		SushiCustomerProbeSystem.Proposals = 0;
 		yield return new WaitForSecondsRealtime(1.5f);
-		SushiCustomerProbeSystem.Enabled = false;
+		SushiCustomerProbeSystem.Probing = false;
 		Check("customers.grab-points (U5)", SushiHost.Stats.GrabPoints > points, "+" + (SushiHost.Stats.GrabPoints - points));
 		// vanilla TakeForCustomerOrders turns them into proposals from the plates to the table (order matching is vanilla's)
 		Check("customers.vanilla-proposals", SushiCustomerProbeSystem.Proposals > 0, SushiCustomerProbeSystem.Proposals + " proposals plate -> table");
