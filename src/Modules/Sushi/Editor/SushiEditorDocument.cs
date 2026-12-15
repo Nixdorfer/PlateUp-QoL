@@ -294,6 +294,7 @@ public sealed class SushiEditorDocument : IEditDocument
 			EditHud.Toast(QolText.T(SushiNet.KeyBusy), error: true);
 			return;
 		}
+		req.Baseline = Model.Baseline.Clone();
 		_sent = req;
 		SushiHost.Pending = req;
 	}
@@ -310,9 +311,16 @@ public sealed class SushiEditorDocument : IEditDocument
 		if (req.Result != null)
 		{
 			EditHud.Toast(QolText.T(req.Result), error: true);
-			if (req.Result == SushiNet.KeyConflict && Model != null && !Model.Changed)
+			if (req.Result == SushiNet.KeyConflict && Model != null)
 			{
+				// the draft stays; its baseline becomes the belt applied meanwhile, so price, doors and checks are current and the
+				// next apply (a deliberate one, after this toast) goes through
 				Model.Rebase(SushiHost.Track);
+				_validatedVersion = -1;
+				if (SushiNet.Remote)
+				{
+					SushiNet.RequestSite();
+				}
 			}
 			return;
 		}

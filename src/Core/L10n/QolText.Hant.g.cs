@@ -9,7 +9,7 @@ public static partial class QolText
 	/// <summary>Chinese string literals scanned in src/ (offline test: the scan of the current sources must give the same hash).</summary>
 	public const int HantSourceCount = 1021;
 
-	public const string HantSourceHash = "22ad07be8988567447647f9a8c786e99649c4179503d3eb862563258a157fbbe";
+	public const string HantSourceHash = "51287a0eb700481d79be1513a2ba904a28c6e8b0f4bde0c5f0859dfb5986b99f";
 
 	/// <summary>Whole zh-Hans text → zh-Hant (only the texts that change).</summary>
 	private static readonly Dictionary<string, string> HantStrings = new Dictionary<string, string>(852, System.StringComparer.Ordinal)
@@ -103,7 +103,7 @@ public static partial class QolText
 		["传送带只能建在室内"] = "傳送帶只能建在室內",
 		["传送带已应用"] = "傳送帶已應用",
 		["传送带已应用，{0} 扇门已改为半墙"] = "傳送帶已應用，{0} 扇門已改為半牆",
-		["传送带已被他人修改，你的草稿已过期"] = "傳送帶已被他人修改，你的草稿已過期",
+		["传送带已被他人修改，请确认价格后再次应用以替换"] = "傳送帶已被他人修改，請確認價格後再次應用以替換",
 		["传送带应用失败"] = "傳送帶應用失敗",
 		["传送带托盘"] = "傳送帶託盤",
 		["传送带模块已关闭。"] = "傳送帶模組已關閉。",

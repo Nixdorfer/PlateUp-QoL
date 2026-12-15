@@ -32,6 +32,13 @@ public sealed class ConstructionJob
 
 	/// <summary>WP16: called when the job finished (true) or failed (false + the error key); for host-side callers such as the sushi belt.</summary>
 	public Action<bool, string> OnDone;
+
+	/// <summary>
+	/// WP16: a side change that is not an F8 step (e.g. the doors a sushi belt crosses becoming hatches): when set, the job keeps
+	/// the player's undo targets and applies this same change to them ("undo" / "undo all" then restore the player's own edits
+	/// and keep the side change) instead of making the pre-job layout the new undo target.
+	/// </summary>
+	public Action<LayoutBlueprint> CarryOver;
 }
 
 /// <summary>
@@ -316,7 +323,14 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 				}
 				SpentTonight += cost;
 			}
-			Undo = before;
+			if (job.CarryOver != null)
+			{
+				CarryOverHistory(job.CarryOver);
+			}
+			else
+			{
+				Undo = before;
+			}
 			Revision++;
 			Status = (job.UndoAll ? "srv.undoneAll" : "srv.applied");
 			Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt; cost=" + cost + "; refund=" + refund + (job.UndoAll ? "; undo all" : ""));
@@ -391,6 +405,26 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	/// <summary>Self-test: number of camera bound markers sitting on the corners derived from <paramref name="b"/>.</summary>
 	public int BoundMarkersAt(Bounds b) => ShapeEffects.CountBoundMarkers(base.EntityManager, b);
+
+	/// <summary>WP16: applies a side change to the undo targets (each on its own; a target it does not fit stays as it was).</summary>
+	private void CarryOverHistory(Action<LayoutBlueprint> change)
+	{
+		foreach (LayoutBlueprint target in new[] { Undo, Origin })
+		{
+			if (target == null)
+			{
+				continue;
+			}
+			try
+			{
+				change(target);
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Undo target not updated: " + ex.Message);
+			}
+		}
+	}
 
 	public LayoutBlueprint Read()
 	{

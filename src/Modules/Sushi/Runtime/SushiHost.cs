@@ -35,6 +35,11 @@ public static class SushiHost
 
 		/// <summary>WP16: called on the host when the request is done (a client's <c>sushi.apply</c> replies from here).</summary>
 		public System.Action<ApplyRequest> OnDone;
+
+		/// <summary>The track the draft was drawn on (the host's own editor): another apply since then = refused
+		/// (<c>sushi.edit.conflict</c>), so nobody's belt is replaced unseen. Null = no check (self-tests; a client's request is
+		/// checked by its hash on arrival).</summary>
+		public SushiTrack Baseline;
 	}
 
 	public static SushiTrack Track { get; private set; } = new SushiTrack();

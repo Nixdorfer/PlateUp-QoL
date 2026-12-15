@@ -154,7 +154,9 @@ public static class SushiNet
 	private static void OnTrack(string payload)
 	{
 		Stats.TrackPushesHeard++;
-		if (!Mirroring || payload == _lastTrack)
+		// a repeat of the last push is skipped only while the mirror still holds it: the local track may have been replaced since
+		// (own save restored after leaving without ClearMirror, e.g. the session state already back to offline)
+		if (!Mirroring || payload == _lastTrack && _mirrorHash == SushiWire.Hash(SushiHost.Track))
 		{
 			return;
 		}

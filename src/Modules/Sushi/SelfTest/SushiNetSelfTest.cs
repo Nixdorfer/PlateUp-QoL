@@ -433,6 +433,16 @@ public sealed class SushiNetSelfTest : MonoBehaviour
 			yield return null;
 		}
 		Check("remote.conflict", sent && stale.Done && stale.Result == SushiNet.KeyConflict && SushiHost.Track.SameAs(_ring), "result " + stale.Result);
+		// the host's own editor: a draft drawn on an older belt (here: none) must not replace the belt applied meanwhile
+		int? money = Money();
+		SushiHost.ApplyRequest local = new SushiHost.ApplyRequest { Track = stale.Track.Clone(), Baseline = new SushiTrack() };
+		SushiHost.Pending = local;
+		until = Time.realtimeSinceStartup + 5f;
+		while (!local.Done && Time.realtimeSinceStartup < until)
+		{
+			yield return null;
+		}
+		Check("local.conflict", local.Done && local.Result == SushiNet.KeyConflict && SushiHost.Track.SameAs(_ring) && Money() == money, "result " + (local.Done ? local.Result ?? "applied" : "time-out") + " money " + money + " -> " + Money());
 	}
 
 	/// <summary>F8 guard: no door / wall on the crossed edge (edge tools, host job, a real fb.apply request).</summary>

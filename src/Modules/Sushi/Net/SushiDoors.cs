@@ -14,7 +14,7 @@ namespace PlateUpQoL.Sushi.Net;
 /// Walls / doors and the belt (WP16, design §H "编辑器 / 穿普通门", P4):
 /// <list type="bullet">
 /// <item>an apply whose lanes pass ordinary doors turns them into hatches (half walls) in the same apply, through the Builder's
-/// host construction (<see cref="ConstructionSystem.ApplyNow"/>; free, silent = not an F8 "undo all" step);</item>
+/// host construction (<see cref="ConstructionSystem.ApplyNow"/>; free, silent = not an F8 step: undo / undo all keep the hatches);</item>
 /// <item>the Builder guard: F8 refuses a wall or any door on an edge a lane crosses (edge tools on every player,
 /// <see cref="EditContext.EdgeRefusal"/>; again on the host for every applied layout, <see cref="ConstructionSystem.LayoutGuard"/>),
 /// key <see cref="SushiCrossing.Key"/>. Module off: no guard (vanilla F8).</item>
@@ -117,6 +117,7 @@ public static class SushiDoors
 			return "srv.nightOnly";
 		}
 		LayoutBlueprint next;
+		List<SushiEdge> hatched = new List<SushiEdge>();
 		try
 		{
 			next = cs.Read();
@@ -130,6 +131,7 @@ public static class SushiDoors
 					return "srv.notApplied";
 				}
 				Editing.Set(next, a, b, FeatureType.Hatch);
+				hatched.Add(e);
 				n++;
 			}
 			if (n == 0)
@@ -146,7 +148,20 @@ public static class SushiDoors
 			Layout = next,
 			Paid = false,
 			Silent = true,
-			NoBackup = !Backup
+			NoBackup = !Backup,
+			// not an F8 step: "undo" / "undo all" keep the hatches (else the guard refuses them and the player's own undo is lost)
+			CarryOver = delegate(LayoutBlueprint target)
+			{
+				foreach (SushiEdge e in hatched)
+				{
+					LayoutPosition a = SushiSiteReader.Position(e.A);
+					LayoutPosition b = SushiSiteReader.Position(e.B);
+					if (Editing.EditableEdge(target, a, b) && SushiSiteReader.KindOf(Editing.EdgeType(target, a, b)) == SushiEdgeKind.Door)
+					{
+						Editing.Set(target, a, b, FeatureType.Hatch);
+					}
+				}
+			}
 		});
 		if (error == null)
 		{

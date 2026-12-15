@@ -69,7 +69,7 @@ public static partial class QolText
 		Def("sushi.why.applianceCutOff", "An appliance could no longer be reached", "会使某个设备无法到达", "Ein Gerät wäre nicht mehr erreichbar");
 		Def("sushi.why.doorFirst", "Make the door a hatch first (F8) before a belt passes it", "请先在 F8 中把门改成传菜口，再让传送带穿过", "Erst die Tür in F8 zur Durchreiche machen");
 		// WP16: multiplayer, doors
-		Def("sushi.edit.conflict", "The belt was changed meanwhile; your draft is out of date", "传送带已被他人修改，你的草稿已过期", "Das Band wurde inzwischen geändert; dein Entwurf ist veraltet");
+		Def("sushi.edit.conflict", "The belt was changed meanwhile; check the price and apply again to replace it", "传送带已被他人修改，请确认价格后再次应用以替换", "Das Band wurde inzwischen geändert; Preis prüfen und erneut anwenden, um es zu ersetzen");
 		Def("sushi.edit.busy", "Another belt change is being applied; try again", "正在应用另一项传送带改动，请稍后再试", "Eine andere Banderänderung läuft; bitte erneut versuchen");
 		Def("sushi.edit.noHost", "No connection to the host", "无法连接房主", "Keine Verbindung zum Host");
 		Def("sushi.edit.timeout", "The host did not answer", "房主没有响应", "Der Host hat nicht geantwortet");

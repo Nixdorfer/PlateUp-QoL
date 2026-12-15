@@ -429,6 +429,11 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 			req.Result = "sushi.edit.moduleOff";
 			return;
 		}
+		if (req.Baseline != null && !req.Baseline.SameAs(SushiHost.Track))
+		{
+			req.Result = Net.SushiNet.KeyConflict;
+			return;
+		}
 		if (SushiHost.IsDay || !SushiHost.IsNight)
 		{
 			req.Result = "sushi.edit.prepOnly";
