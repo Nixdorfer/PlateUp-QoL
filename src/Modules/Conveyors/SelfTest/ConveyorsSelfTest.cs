@@ -288,7 +288,6 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 			Check("mono.exception", ok: false, ex.ToString());
 		}
 		Check("mono.offline-checks", fail == 0 && pass >= 60, pass + " passed, " + fail + " failed on " + Environment.Version);
-		yield return WaitGameDataHooks();
 		GameData data = GameData.Main;
 		bool have = data.TryGet<Appliance>(SmartCornerAppliance.FixedId, out Appliance mine, warn_if_fail: false);
 		Check("gdo.registered", have && ConveyorsModule.SmartCornerId == SmartCornerAppliance.FixedId, "id " + ConveyorsModule.SmartCornerId);
@@ -306,7 +305,7 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		CConveyPushItems vanillaPush = corner.Properties.OfType<CConveyPushItems>().FirstOrDefault();
 		Check("gdo.vanilla-untouched", !vanillaPush.GrabSpecificType && smart.Properties.OfType<CConveyPushItems>().First().GrabSpecificType && !smart.Properties.OfType<CConveyPushRotatable>().Any(), "corner smart flag " + vanillaPush.GrabSpecificType);
 		Check("gdo.shop", mine.IsPurchasable && (mine.ShoppingTags & ShoppingTags.Automation) != 0 && mine.PriceTier == smart.PriceTier && mine.RarityTier == smart.RarityTier, "purchasable " + mine.IsPurchasable + " tags " + mine.ShoppingTags + " price " + mine.PriceTier + "/" + smart.PriceTier + " rarity " + mine.RarityTier + "/" + smart.RarityTier);
-		Check("gdo.upgrades", smart.Upgrades.Contains(mine) && corner.Upgrades.Contains(mine) && mine.Upgrades.Contains(smart) && mine.Upgrades.Contains(corner), "smart→ " + smart.Upgrades.Contains(mine) + ", corner→ " + corner.Upgrades.Contains(mine) + ", mine→ " + string.Join(",", mine.Upgrades.Select(u => u.ID)));
+		UpgradesCheck();
 		Check("gdo.swap-rule", QolGdoSaveSwap.IsCustom(SmartCornerAppliance.FixedId) && QolGdoSaveSwap.ToVanilla(SmartCornerAppliance.FixedId) == SmartCornerAppliance.GrabberRotatable);
 		bool names = true;
 		string nameDetail = "";
@@ -366,6 +365,37 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 
 	private Vector2Int _cross2;
 
+	/// <summary>
+	/// The upgrade links are set by the module's game data hook, which runs once the game world exists (round 3: still 0 runs
+	/// after 180 s on the title screen): checked on the title when the hook ran, else in the kitchen.
+	/// </summary>
+	private bool _upgradesChecked;
+
+	private void UpgradesCheck(bool final = false)
+	{
+		if (_upgradesChecked)
+		{
+			return;
+		}
+		if (Core.Modules.ModuleRegistry.GameDataBuilds == 0)
+		{
+			if (final)
+			{
+				_upgradesChecked = true;
+				Check("gdo.upgrades", ok: false, "game data hooks never ran");
+				return;
+			}
+			Info("gdo.upgrades: game data hooks not run yet, checked in the kitchen");
+			return;
+		}
+		_upgradesChecked = true;
+		GameData data = GameData.Main;
+		Appliance mine = data.Get<Appliance>(SmartCornerAppliance.FixedId);
+		Appliance corner = data.Get<Appliance>(SmartCornerAppliance.GrabberRotatable);
+		Appliance smart = data.Get<Appliance>(SmartCornerAppliance.GrabberSmart);
+		Check("gdo.upgrades", smart.Upgrades.Contains(mine) && corner.Upgrades.Contains(mine) && mine.Upgrades.Contains(smart) && mine.Upgrades.Contains(corner), "smart→ " + smart.Upgrades.Contains(mine) + ", corner→ " + corner.Upgrades.Contains(mine) + ", mine→ " + string.Join(",", mine.Upgrades.Select(u => u.ID)));
+	}
+
 	private IEnumerator Run()
 	{
 		float until = Time.realtimeSinceStartup + 30f;
@@ -373,6 +403,7 @@ internal sealed class ConveyorsSelfTest : MonoBehaviour
 		{
 			yield return null;
 		}
+		UpgradesCheck(final: true);
 		_world = FindWorld();
 		Check("setup.restaurant", _world != null, "scene=" + GameInfo.CurrentScene);
 		if (_world == null)

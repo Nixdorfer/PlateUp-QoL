@@ -477,7 +477,9 @@ internal sealed class TakeoutSelfTest : MonoBehaviour
 		{
 			_spawned.Add(letter);
 		}
-		if (unpacked != Entity.Null)
+		// Taken away at once: the day checks count orders on one shelf (round 3: the unpacked shelf at the door got its own
+		// order, "2 orders (main dishes 1)").
+		if (unpacked != Entity.Null && !Remove(unpacked))
 		{
 			_spawned.Add(unpacked);
 		}

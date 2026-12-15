@@ -260,10 +260,12 @@ internal sealed class DishSelfTest : MonoBehaviour
 	{
 		MonoChecks();
 		ExportChecks();
+		// The module's game data hook runs once the game world exists, not on the title (round 3: 0 runs after 180 s):
+		// the GDO and prefab checks come after the run started.
+		yield return StartRun();
 		yield return WaitGameDataHooks();
 		GdoChecks();
 		yield return PrefabChecks();
-		yield return StartRun();
 		yield return Run();
 	}
 

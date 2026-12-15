@@ -39,6 +39,9 @@ public sealed class TablesAxisOverlay : MonoBehaviour
 		public LineRenderer Line;
 
 		public float Top;
+
+		/// <summary>The view's renderers (refreshed by the scan); the top is measured from them every frame.</summary>
+		public Renderer[] Renderers;
 	}
 
 	private readonly Dictionary<ApplianceView, Mark> _marks = new Dictionary<ApplianceView, Mark>();
@@ -175,7 +178,7 @@ public sealed class TablesAxisOverlay : MonoBehaviour
 			live.Add(view);
 			if (_marks.TryGetValue(view, out Mark known))
 			{
-				known.Top = TopOf(view); // the prefab may load after the view appears
+				known.Renderers = view.GetComponentsInChildren<Renderer>(); // the prefab may load after the view appears
 			}
 			else
 			{
@@ -228,20 +231,21 @@ public sealed class TablesAxisOverlay : MonoBehaviour
 		{
 			Go = go,
 			Line = line,
-			Top = TopOf(view)
+			Renderers = view.GetComponentsInChildren<Renderer>(),
+			Top = TopOf(view, view.GetComponentsInChildren<Renderer>())
 		};
 	}
 
 	/// <summary>Height of the table top (highest renderer bound of the view; 0.8 when it has none yet).</summary>
-	private static float TopOf(ApplianceView view)
+	private static float TopOf(ApplianceView view, Renderer[] renderers)
 	{
 		// Only renderers whose top is table-like count: one far above (a label, an effect) used to throw the whole value
 		// away for the 0.8 fallback, which can sit inside a higher table top (batch test: no line visible on a dropped table).
 		float baseY = view.transform.position.y;
 		float top = float.MinValue;
-		foreach (Renderer r in view.GetComponentsInChildren<Renderer>())
+		foreach (Renderer r in renderers ?? Array.Empty<Renderer>())
 		{
-			if (r.enabled && !(r is ParticleSystemRenderer))
+			if (r != null && r.enabled && !(r is ParticleSystemRenderer))
 			{
 				float y = r.bounds.max.y;
 				if (y > baseY + 0.1f && y < baseY + 3f)
@@ -276,6 +280,9 @@ public sealed class TablesAxisOverlay : MonoBehaviour
 			{
 				continue;
 			}
+			// Measured every frame: a scan's value (4×/s) taken while a dropped table was still settling left the line
+			// inside the table top (round 3: line at 0.47, round metal table top at 0.58).
+			m.Top = TopOf(view, m.Renderers);
 			centre.y = m.Top + 0.03f;
 			m.Line.SetPosition(0, centre - dir * (LineLength / 2f));
 			m.Line.SetPosition(1, centre + dir * (LineLength / 2f));
