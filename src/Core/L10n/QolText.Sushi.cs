@@ -47,7 +47,6 @@ public static partial class QolText
 		Def("sushi.edit.balanceUnknown", "Coin balance not known yet", "金币余额未知", "Münzstand noch unbekannt");
 		Def("sushi.edit.wait", "Reading the restaurant…", "正在读取餐厅…", "Restaurant wird gelesen…");
 		Def("sushi.edit.applied", "Belt applied", "传送带已应用", "Band übernommen");
-		Def("sushi.edit.hostOnly", "Only the host can edit the belt for now", "目前只有房主能编辑传送带", "Nur der Host kann das Band bearbeiten");
 		Def("sushi.edit.prepOnly", "The belt can only be edited while preparing", "只能在准备阶段编辑传送带", "Das Band nur in der Vorbereitung bearbeiten");
 		Def("sushi.edit.needBuilder", "The belt editor needs the Builder module (F1)", "传送带编辑器需要开启建造模块（F1）", "Der Band-Editor braucht das Modul „Bauen“ (F1)");
 		Def("sushi.edit.moduleOff", "Conveyor sushi is switched off (F1)", "回转寿司已关闭（F1）", "Sushi-Band ist aus (F1)");
@@ -69,5 +68,15 @@ public static partial class QolText
 		Def("sushi.why.enclosed", "Floor would be cut off from the door", "会把部分地面与入口隔开", "Boden wäre von der Tür abgeschnitten");
 		Def("sushi.why.applianceCutOff", "An appliance could no longer be reached", "会使某个设备无法到达", "Ein Gerät wäre nicht mehr erreichbar");
 		Def("sushi.why.doorFirst", "Make the door a hatch first (F8) before a belt passes it", "请先在 F8 中把门改成传菜口，再让传送带穿过", "Erst die Tür in F8 zur Durchreiche machen");
+		// WP16: multiplayer, doors
+		Def("sushi.edit.conflict", "The belt was changed meanwhile; check the price and apply again to replace it", "传送带已被他人修改，请确认价格后再次应用以替换", "Das Band wurde inzwischen geändert; Preis prüfen und erneut anwenden, um es zu ersetzen");
+		Def("sushi.edit.busy", "Another belt change is being applied; try again", "正在应用另一项传送带改动，请稍后再试", "Eine andere Banderänderung läuft; bitte erneut versuchen");
+		Def("sushi.edit.noHost", "No connection to the host", "无法连接房主", "Keine Verbindung zum Host");
+		Def("sushi.edit.timeout", "The host did not answer", "房主没有响应", "Der Host hat nicht geantwortet");
+		Def("sushi.edit.failed", "The belt could not be applied", "传送带应用失败", "Das Band konnte nicht übernommen werden");
+		Def("sushi.edit.doorsFailed", "The doors on the belt could not be made half walls; nothing was changed", "无法把传送带经过的门改成半墙，未做任何改动", "Die Türen am Band konnten nicht zu Halbwänden werden; nichts geändert");
+		Def("sushi.edit.doors", "{0} door(s) on the belt become half walls", "传送带经过的 {0} 扇门将改为半墙", "{0} Tür(en) am Band werden zu Halbwänden");
+		Def("sushi.edit.appliedDoors", "Belt applied; {0} door(s) became half walls", "传送带已应用，{0} 扇门已改为半墙", "Band übernommen; {0} Tür(en) wurden zu Halbwänden");
+		Fb("why.sushiCrossing", "A sushi belt runs through here: only a half wall or nothing", "这里有寿司传送带经过：只能是半墙或空", "Hier läuft ein Sushi-Band durch: nur Halbwand oder nichts");
 	}
 }

@@ -26,6 +26,20 @@ public static class SushiHost
 		public bool Done;
 
 		public SushiQuote Quote;
+
+		/// <summary>Coins actually charged (negative = refunded); 0 when nothing was applied.</summary>
+		public int Net;
+
+		/// <summary>WP16: ordinary doors turned into hatches by this apply.</summary>
+		public int DoorsConverted;
+
+		/// <summary>WP16: called on the host when the request is done (a client's <c>sushi.apply</c> replies from here).</summary>
+		public System.Action<ApplyRequest> OnDone;
+
+		/// <summary>The track the draft was drawn on (the host's own editor): another apply since then = refused
+		/// (<c>sushi.edit.conflict</c>), so nobody's belt is replaced unseen. Null = no check (self-tests; a client's request is
+		/// checked by its hash on arrival).</summary>
+		public SushiTrack Baseline;
 	}
 
 	public static SushiTrack Track { get; private set; } = new SushiTrack();

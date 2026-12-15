@@ -399,10 +399,39 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 
 	private void HandleApply(SushiHost.ApplyRequest req, bool on)
 	{
-		req.Done = true;
+		try
+		{
+			RunApply(req, on);
+		}
+		catch (Exception ex)
+		{
+			SushiModule.WarnOnce("apply", ex);
+			req.Result = req.Result ?? SushiApplyRules.KeyFailed;
+		}
+		finally
+		{
+			req.Done = true;
+			try
+			{
+				req.OnDone?.Invoke(req);
+			}
+			catch (Exception ex)
+			{
+				SushiModule.WarnOnce("apply reply", ex);
+			}
+		}
+	}
+
+	private void RunApply(SushiHost.ApplyRequest req, bool on)
+	{
 		if (!on)
 		{
 			req.Result = "sushi.edit.moduleOff";
+			return;
+		}
+		if (req.Baseline != null && !req.Baseline.SameAs(SushiHost.Track))
+		{
+			req.Result = Net.SushiNet.KeyConflict;
 			return;
 		}
 		if (SushiHost.IsDay || !SushiHost.IsNight)
@@ -420,6 +449,19 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		{
 			req.Result = why;
 			return;
+		}
+		// WP16: ordinary doors the belt passes become hatches in the same apply (free; the belt is paid below). Done first, so a
+		// failed layout change leaves belt and coins untouched.
+		if (v.DoorsToHatch.Count > 0)
+		{
+			string doors = Net.SushiDoors.ConvertToHatches(v.DoorsToHatch);
+			if (doors != null)
+			{
+				SushiModule.Warn("belt not applied: crossed doors not converted (" + doors + ")");
+				req.Result = SushiApplyRules.KeyDoorsFailed;
+				return;
+			}
+			req.DoorsConverted = v.DoorsToHatch.Count;
 		}
 		void Apply()
 		{
@@ -447,6 +489,7 @@ public class SushiBuildSystem : GameSystemBase, IModSystem
 		}
 		SushiHost.Stats.Applies++;
 		req.Result = null;
+		req.Net = charge ? quote.Net : 0;
 		_validatePending = false;
 		SushiModule.Log("belt applied: " + req.Track.Count + " lanes, " + SushiHost.Layout.Loops.Count + " loops, net " + (charge ? quote.Net : 0));
 		Sync();

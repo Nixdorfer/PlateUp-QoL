@@ -5,6 +5,7 @@ using PlateUpQoL.Core.L10n;
 using PlateUpQoL.Core.UI;
 using PlateUpQoL.Sushi.Geometry;
 using PlateUpQoL.Sushi.Logic;
+using PlateUpQoL.Sushi.Net;
 using PlateUpQoL.Sushi.Runtime;
 using PlateUpQoL.Sushi.View;
 using UnityEngine;
@@ -17,7 +18,8 @@ namespace PlateUpQoL.Sushi.Editor;
 /// travel direction; the half of the tile pressed picks the lane), a left click on a lane makes its whole loop the tool's speed,
 /// right click / right drag removes. Ctrl+Z / Ctrl+Y, Enter = apply, Esc = close. The draft is drawn as one procedural mesh;
 /// the applied belt's tile views hide meanwhile. "Apply" is greyed with the reason (rule, coins) and runs on the host
-/// (<see cref="SushiHost.Pending"/>). WP14 is single player: a client gets "host only" (WP16 adds the request channel).
+/// (<see cref="SushiHost.Pending"/>). WP16: on a client the editor validates against the host's site (<c>sushi.site</c>, refreshed
+/// every 2 s) and applies through <c>sushi.apply</c> (<see cref="SushiNet"/>); doors the lanes pass become hatches in the same apply.
 /// </summary>
 public sealed class SushiEditorDocument : IEditDocument
 {
@@ -76,9 +78,9 @@ public sealed class SushiEditorDocument : IEditDocument
 			EditHud.Toast(QolText.T("sushi.edit.needBuilder"), error: true);
 			return;
 		}
-		if (Kitchen.Session.NetworkedPlayState == Platforms.NetworkedPlayState.Client)
+		if (SushiNet.Remote && !Core.Net.QolNet.Connected)
 		{
-			EditHud.Toast(QolText.T("sushi.edit.hostOnly"), error: true);
+			EditHud.Toast(QolText.T(SushiNet.KeyNoHost), error: true);
 			return;
 		}
 		if (!Kitchen.GameInfo.IsPreparationTime)
@@ -104,6 +106,11 @@ public sealed class SushiEditorDocument : IEditDocument
 		_previewVersion = -1;
 		_leftDown = _rightDown = false;
 		_sent = null;
+		if (SushiNet.Remote)
+		{
+			SushiHost.Balance = null;
+			SushiNet.RequestSite();
+		}
 		SushiEditorGui.Keep();
 		SushiModule.Log("belt editor opened (" + SushiHost.Track.Count + " lanes)");
 	}
@@ -270,20 +277,61 @@ public sealed class SushiEditorDocument : IEditDocument
 			EditHud.Toast(QolText.T(Blocker), error: true);
 			return;
 		}
-		_sent = new SushiHost.ApplyRequest { Track = Model.Track.Clone() };
-		SushiHost.Pending = _sent;
+		SushiHost.ApplyRequest req = new SushiHost.ApplyRequest { Track = Model.Track.Clone() };
+		if (SushiNet.Remote)
+		{
+			// a client: the host applies (same rules, coins, doors) on the belt this draft was drawn on
+			if (!SushiNet.SendApply(Model.Baseline, req))
+			{
+				EditHud.Toast(QolText.T(SushiNet.KeyNoHost), error: true);
+				return;
+			}
+			_sent = req;
+			return;
+		}
+		if (SushiHost.Pending != null)
+		{
+			EditHud.Toast(QolText.T(SushiNet.KeyBusy), error: true);
+			return;
+		}
+		req.Baseline = Model.Baseline.Clone();
+		_sent = req;
+		SushiHost.Pending = req;
 	}
+
+	/// <summary>The apply request in flight (self-test).</summary>
+	public SushiHost.ApplyRequest Sent => _sent;
+
+	/// <summary>The last finished apply request (self-test).</summary>
+	public SushiHost.ApplyRequest LastFinished { get; private set; }
 
 	private void Finish(SushiHost.ApplyRequest req)
 	{
+		LastFinished = req;
 		if (req.Result != null)
 		{
 			EditHud.Toast(QolText.T(req.Result), error: true);
+			if (req.Result == SushiNet.KeyConflict && Model != null)
+			{
+				// the draft stays; its baseline becomes the belt applied meanwhile, so price, doors and checks are current and the
+				// next apply (a deliberate one, after this toast) goes through
+				Model.Rebase(SushiHost.Track);
+				_validatedVersion = -1;
+				if (SushiNet.Remote)
+				{
+					SushiNet.RequestSite();
+				}
+			}
 			return;
 		}
 		Model.Reset(SushiHost.Track);
 		_validatedVersion = -1;
-		EditHud.Toast(QolText.T("sushi.edit.applied"));
+		if (SushiNet.Remote)
+		{
+			// the host's restaurant changed (doors, coins): read it again
+			SushiNet.RequestSite();
+		}
+		EditHud.Toast(req.DoorsConverted > 0 ? QolText.F("sushi.edit.appliedDoors", req.DoorsConverted) : QolText.T("sushi.edit.applied"));
 	}
 
 	private void DrawPreview()
@@ -413,7 +461,7 @@ public sealed class SushiEditorGui : MonoBehaviour
 		GUI.skin.button.fontSize = fontSize;
 		float w = 380f * scale;
 		float line = fontSize * 1.9f;
-		float h = line * 9.5f;
+		float h = line * 10.4f;
 		Rect panel = new Rect(16f * scale, 16f * scale, w, h);
 		doc.Panel = panel;
 		GUI.Box(panel, QolText.T("sushi.edit.title"));
@@ -454,6 +502,9 @@ public sealed class SushiEditorGui : MonoBehaviour
 		}
 		string balance = SushiHost.Balance.HasValue ? "   " + QolText.F("sushi.edit.balance", SushiHost.Balance.Value) : "";
 		GUI.Label(new Rect(x, y, inner, line), price + balance, _label);
+		y += line * 0.9f;
+		int doors = doc.Validation?.DoorsToHatch.Count ?? 0;
+		GUI.Label(new Rect(x, y, inner, line), doors > 0 && SushiApplyRules.ConvertDoors ? QolText.F("sushi.edit.doors", doors) : "", _label);
 		y += line * 0.9f;
 		string why = doc.Blocker;
 		GUI.Label(new Rect(x, y, inner, line * 1.2f), why == null ? QolText.T("sushi.edit.ready") : QolText.T(why), why == null || why == SushiApplyRules.KeyNothing ? _label : _bad);

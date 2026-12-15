@@ -29,6 +29,16 @@ public sealed class ConstructionJob
 
 	/// <summary>Channel request to answer when the job finishes (null for local jobs).</summary>
 	public NetRequest Request;
+
+	/// <summary>WP16: called when the job finished (true) or failed (false + the error key); for host-side callers such as the sushi belt.</summary>
+	public Action<bool, string> OnDone;
+
+	/// <summary>
+	/// WP16: a side change that is not an F8 step (e.g. the doors a sushi belt crosses becoming hatches): when set, the job keeps
+	/// the player's undo targets and applies this same change to them ("undo" / "undo all" then restore the player's own edits
+	/// and keep the side change) instead of making the pre-job layout the new undo target.
+	/// </summary>
+	public Action<LayoutBlueprint> CarryOver;
 }
 
 /// <summary>
@@ -39,6 +49,12 @@ public sealed class ConstructionJob
 public class ConstructionSystem : RestaurantSystem, IModSystem
 {
 	public static ConstructionSystem Current;
+
+	/// <summary>
+	/// WP16: other modules may refuse a layout change (before, next) with a UiText key, e.g. a door on an edge a sushi belt crosses
+	/// ("why.sushiCrossing"). Checked on the host for every job; null = allowed. Exceptions count as allowed.
+	/// </summary>
+	public static Func<LayoutBlueprint, LayoutBlueprint, string> LayoutGuard;
 
 	public LayoutBlueprint Snapshot;
 
@@ -140,6 +156,31 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 		job?.Request?.Reply(ok: false, null, reason);
 	}
 
+	/// <summary>
+	/// WP16: applies a job at once on the host (inside the caller's update), e.g. the doors a sushi belt crosses becoming hatches in
+	/// the same apply as the belt. Returns null when applied, else the error (a UiText key or message).
+	/// </summary>
+	public string ApplyNow(ConstructionJob job)
+	{
+		if (!global::PlateUpQoL.Core.QolGate.Builder || !Ready)
+		{
+			return "srv.nightOnly";
+		}
+		if (Pending != null)
+		{
+			return "srv.applying";
+		}
+		string error = "srv.notApplied";
+		Action<bool, string> done = job.OnDone;
+		job.OnDone = delegate(bool ok, string why)
+		{
+			error = ok ? null : (why ?? "srv.notApplied");
+			done?.Invoke(ok, why);
+		};
+		Process(job);
+		return error;
+	}
+
 	/// <summary>Queues a job. Returns an error message (a UiText key, see UiText.Message) or null.</summary>
 	public string Enqueue(ConstructionJob job)
 	{
@@ -236,6 +277,19 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			{
 				throw new InvalidOperationException(shapeProblem);
 			}
+			string guard = null;
+			try
+			{
+				guard = LayoutGuard?.Invoke(before, next);
+			}
+			catch (Exception guardEx)
+			{
+				Debug.LogWarning("[FreeBuild] Layout guard failed: " + guardEx.Message);
+			}
+			if (guard != null)
+			{
+				throw new InvalidOperationException(guard);
+			}
 			LayoutView view = LayoutViews.Find(before, UnityEngine.Object.FindObjectsOfType<LayoutView>());
 			if (view == null)
 			{
@@ -269,7 +323,14 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 				}
 				SpentTonight += cost;
 			}
-			Undo = before;
+			if (job.CarryOver != null)
+			{
+				CarryOverHistory(job.CarryOver);
+			}
+			else
+			{
+				Undo = before;
+			}
 			Revision++;
 			Status = (job.UndoAll ? "srv.undoneAll" : "srv.applied");
 			Debug.Log("[FreeBuild] Applied layout; tile and navigation data rebuilt; cost=" + cost + "; refund=" + refund + (job.UndoAll ? "; undo all" : ""));
@@ -279,6 +340,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 				Cost = cost,
 				Refund = refund
 			}));
+			job.OnDone?.Invoke(true, null);
 		}
 		catch (Exception ex)
 		{
@@ -300,6 +362,7 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 			Status = UiText.Msg("srv.notApplied", ex.Message);
 			Debug.LogException(ex);
 			job.Request?.Reply(ok: false, null, ex.Message);
+			job.OnDone?.Invoke(false, ex.Message);
 		}
 		PushState(force: true);
 	}
@@ -342,6 +405,26 @@ public class ConstructionSystem : RestaurantSystem, IModSystem
 
 	/// <summary>Self-test: number of camera bound markers sitting on the corners derived from <paramref name="b"/>.</summary>
 	public int BoundMarkersAt(Bounds b) => ShapeEffects.CountBoundMarkers(base.EntityManager, b);
+
+	/// <summary>WP16: applies a side change to the undo targets (each on its own; a target it does not fit stays as it was).</summary>
+	private void CarryOverHistory(Action<LayoutBlueprint> change)
+	{
+		foreach (LayoutBlueprint target in new[] { Undo, Origin })
+		{
+			if (target == null)
+			{
+				continue;
+			}
+			try
+			{
+				change(target);
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[FreeBuild] Undo target not updated: " + ex.Message);
+			}
+		}
+	}
 
 	public LayoutBlueprint Read()
 	{
